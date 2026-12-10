@@ -23,6 +23,16 @@ from services.feed_discovery import DiscoveryError, discover_feeds, validate_fet
 router = APIRouter(prefix="/discover", tags=["discover"])
 
 
+def _existing_feed_ids(db: Client, feed_urls: set[str]) -> dict[str, str]:
+    """Blocking PostgREST lookups run off the event loop (see the caller)."""
+    existing: dict[str, str] = {}
+    for feed_url in feed_urls:
+        row = db.table("feeds").select("id,url").eq("participation_mode", "normal").eq("url", feed_url).maybe_single().execute()
+        if row and row.data:
+            existing[row.data["url"]] = row.data["id"]
+    return existing
+
+
 @router.post(
     "",
     response_model=DiscoverResponse,
@@ -48,11 +58,7 @@ async def discover(
     # own via .eq().maybe_single() keeps every third-party string out of
     # PostgREST's filter mini-language entirely, matching the pattern
     # services/discovery_candidates.py already uses for the same reason.
-    existing: dict[str, str] = {}
-    for feed_url in {c.feed_url for c in candidates}:
-        row = db.table("feeds").select("id,url").eq("participation_mode", "normal").eq("url", feed_url).maybe_single().execute()
-        if row and row.data:
-            existing[row.data["url"]] = row.data["id"]
+    existing = await asyncio.to_thread(_existing_feed_ids, db, {c.feed_url for c in candidates})
 
     result = [
         DiscoveredFeed(
@@ -93,6 +99,11 @@ async def discover_and_import(
     except Exception:
         raise HTTPException(status_code=400, detail="Failed to fetch feed")
 
+    return await asyncio.to_thread(_store_discovered, db, user, safe_url, parsed)
+
+
+def _store_discovered(db: Client, user: AuthUser, safe_url: str, parsed) -> Feed:
+    """All PostgREST work of an import, in one worker thread off the event loop."""
     screened = screen_new_source(db, safe_url, parsed)
     if screened and screened[0] == "comment_feed":
         raise HTTPException(status_code=422, detail="Comment feeds cannot be imported")
@@ -125,14 +136,14 @@ async def discover_and_import(
     ).execute()
 
     now = datetime.now(timezone.utc).isoformat()
-    await asyncio.to_thread(
-        upsert_articles, db, str(feed.id), parsed.articles,
+    upsert_articles(
+        db, str(feed.id), parsed.articles,
         origin="discover_import", backfill=True, backfill_reason="discover_import",
     )
     # Ingestion reports changed rows, which is zero for an unchanged reimport.
     # The catalog count must reflect every stored article, including old items
     # no longer present in the RSS document.
-    total_articles = await asyncio.to_thread(reconcile_article_count, db, str(feed.id))
+    total_articles = reconcile_article_count(db, str(feed.id))
     db.table("feeds").update(
         {"last_fetched_at": now}
     ).eq("id", str(feed.id)).execute()

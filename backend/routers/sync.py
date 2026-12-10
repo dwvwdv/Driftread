@@ -23,7 +23,7 @@ class ReplayOperation(BaseModel):
 
 
 @router.post("/sync/operations", status_code=204)
-async def replay_operation(
+def replay_operation(
     body: ReplayOperation,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -56,7 +56,7 @@ def decode_sync_cursor(cursor: str, user_id: str) -> int:
 
 
 @router.get("/sync")
-async def sync(response: Response, cursor: str | None = Query(None, max_length=500),
+def sync(response: Response, cursor: str | None = Query(None, max_length=500),
                pending_ids: list[UUID] = Query(default=[], max_length=100),
                user: AuthUser = Depends(get_current_user),
                db: Client = Depends(get_client)) -> dict:

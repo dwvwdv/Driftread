@@ -1,3 +1,4 @@
+import asyncio
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 
@@ -84,7 +85,7 @@ async def import_opml(
             failed.append(f"{raw_url}: failed to fetch")
             continue
 
-        screened = screen_new_source(db, feed_url, parsed)
+        screened = await asyncio.to_thread(screen_new_source, db, feed_url, parsed)
         if screened and screened[0] == "comment_feed":
             failed.append(f"{feed_url}: comment feeds cannot be imported")
             continue
@@ -110,19 +111,20 @@ async def import_opml(
             # A mirror of an existing source: subscribe to that one instead.
             feed_id = screened[1]["id"]
         else:
-            row = import_readable_source(db, feed_data)
+            row = await asyncio.to_thread(import_readable_source, db, feed_data)
             if not row:
                 failed.append(f"{feed_url}: feed not available")
                 continue
             feed_id = row["id"]
-            db.rpc("record_source_fetch", {"p_feed_id": feed_id, "p_at": datetime.now(timezone.utc).isoformat(), "p_ok": True}).execute()
+            fetched_at = datetime.now(timezone.utc).isoformat()
+            await asyncio.to_thread(lambda: db.rpc("record_source_fetch", {"p_feed_id": feed_id, "p_at": fetched_at, "p_ok": True}).execute())
         imported += 1
         seen.append((feed_id, feed_url, items))
 
-        sub = db.table("user_feeds").upsert(
+        sub = await asyncio.to_thread(lambda: db.table("user_feeds").upsert(
             {"user_id": user.id, "feed_id": feed_id},
             on_conflict="user_id,feed_id",
-        ).execute()
+        ).execute())
         if sub.data:
             subscribed += 1
 
@@ -130,7 +132,7 @@ async def import_opml(
 
 
 @router.get("/export/opml")
-async def export_opml(
+def export_opml(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> Response:

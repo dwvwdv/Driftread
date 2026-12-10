@@ -11,7 +11,7 @@ router = APIRouter(prefix="/me", tags=["consumption"])
 
 
 @router.get("/digest")
-async def digest(response: Response, day: date | None = Query(None, alias="date"),
+def digest(response: Response, day: date | None = Query(None, alias="date"),
                  timezone: str = Query("UTC", max_length=100),
                  limit: int = Query(100, ge=1, le=100),
                  user: AuthUser = Depends(get_current_user),
@@ -22,7 +22,7 @@ async def digest(response: Response, day: date | None = Query(None, alias="date"
 
 
 @router.get("/rss")
-async def rss(limit: int = Query(50, ge=1, le=100),
+def rss(limit: int = Query(50, ge=1, le=100),
               user: AuthUser = Depends(get_current_user),
               db: Client = Depends(get_client)) -> Response:
     return Response(rss_remix(db, user.id, limit), media_type="application/rss+xml",

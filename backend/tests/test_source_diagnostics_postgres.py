@@ -230,7 +230,7 @@ async def test_candidate_review_admission_refresh_ingestion_and_public_detail(pg
               patch('services.feed_refresh.fetch_and_parse_conditional', return_value=ConditionalFetch(not_modified=False, parsed=parsed))):
             result = await refresh_one(db, feed)
         assert result.status == 'updated' and result.new_articles == result.total_articles == 6
-        public = await get_feed(UUID(feed['id']), db)
+        public = get_feed(UUID(feed['id']), db)
         assert public.article_count == len(public.articles) == 6
         assert public.admitted_at is not None
         assert public.last_fetch_result['outcome'] == 'updated'

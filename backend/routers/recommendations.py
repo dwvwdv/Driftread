@@ -421,7 +421,7 @@ def _fetch_candidate_pool(
     response_model=list[RecommendedFeed],
     dependencies=[Depends(rate_limit("recommendations"))],
 )
-async def get_recommendations(
+def get_recommendations(
     liked: list[UUID] = Query(default=[], max_length=50),
     disliked: list[UUID] = Query(default=[], max_length=50),
     # A caller-side-only skip list (anonymous callers have no persisted

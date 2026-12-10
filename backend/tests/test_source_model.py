@@ -60,24 +60,24 @@ def test_hidden_sources_return_no_readable_metadata(role):
 async def test_catalog_filter_precedes_count_and_page():
     from routers.feeds import list_feeds
     db=DB([source(),source(participation_mode='private'),source(participation_mode='signal_only')])
-    result=await list_feeds(page=1,page_size=20,search=None,db=db)
+    result=list_feeds(page=1,page_size=20,search=None,db=db)
     assert result.total==1 and len(result.items)==1
 @pytest.mark.asyncio
 async def test_source_patch_preserves_omitted_metadata():
     from routers.admin import update_source_metadata
     row=source(first_party=True,signal_group='publisher');db=DB([row])
-    await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(participation_mode='signal_only'),db=db)
+    update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(participation_mode='signal_only'),db=db)
     assert row['first_party'] is True and row['signal_group']=='publisher' and row['participation_mode']=='signal_only'
 @pytest.mark.asyncio
 async def test_source_patch_sets_and_clears_article_cap_override():
     from routers.admin import update_source_metadata
     row=source(article_cap=None);db=DB([row])
-    saved=await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=300),db=db)
+    saved=update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=300),db=db)
     assert row['article_cap']==300 and saved.article_cap==300 and row['participation_mode']=='normal'
     # Explicit null falls back to the article.cap setting; omission keeps it.
-    await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(first_party=True),db=db)
+    update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(first_party=True),db=db)
     assert row['article_cap']==300
-    saved=await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=None),db=db)
+    saved=update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=None),db=db)
     assert row['article_cap'] is None and saved.article_cap is None
     for invalid in [99,100001,1.5]:
         with pytest.raises(ValidationError): SourceMetadataUpdate(article_cap=invalid)
@@ -112,8 +112,8 @@ async def test_hidden_source_cannot_be_subscribed_or_liked(role):
     from routers.me import subscribe,set_feed_feedback
     row=source(participation_mode=role);db=DB([row],single=True)
     user=AuthUser(user_id=str(uuid4()),email='reader@example.test')
-    with pytest.raises(HTTPException): await subscribe(feed_id=UUID(row['id']),user=user,db=db)
-    with pytest.raises(HTTPException): await set_feed_feedback(feed_id=UUID(row['id']),body=FeedFeedbackCreate(feedback_type='liked'),user=user,db=db)
+    with pytest.raises(HTTPException): subscribe(feed_id=UUID(row['id']),user=user,db=db)
+    with pytest.raises(HTTPException): set_feed_feedback(feed_id=UUID(row['id']),body=FeedFeedbackCreate(feedback_type='liked'),user=user,db=db)
     assert all(name=='feeds' for name,_,_ in db.calls)
 
 @pytest.mark.asyncio
@@ -126,8 +126,8 @@ async def test_admin_legacy_reimport_preserves_source_metadata():
         def upsert(self,data,**kwargs): row.update(data); return self
         def execute(self): return SimpleNamespace(data=[row])
     db=ImportDB()
-    await import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'])]),db=db)
+    import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'])]),db=db)
     assert row['participation_mode']=='private' and row['first_party'] is True
     assert row['signal_group']=='publisher' and row['fulltext_policy']=='summary_only'
-    await import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'],participation_mode='normal',fulltext_policy='rss')]),db=db)
+    import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'],participation_mode='normal',fulltext_policy='rss')]),db=db)
     assert row['participation_mode']=='normal' and row['fulltext_policy']=='rss'
