@@ -10,6 +10,10 @@ import {
   GlobalSettingsResponse,
   ArticleCapSummary,
   ArticleTtlSummary,
+  MaintenanceAction,
+  MaintenancePlan,
+  MaintenanceRun,
+  MaintenanceTable,
   ArticleStorageStats,
   StorageHistory,
   OperationsStatus,
@@ -356,6 +360,24 @@ export class AdminService {
       {},
       dryRun ? '預覽到期文章失敗' : '刪除到期文章失敗',
       params,
+    );
+  }
+
+  /** Catalog statistics; `measure` additionally runs pgstattuple on the server. */
+  maintenancePlan(measure = false): Observable<MaintenancePlan> {
+    return this.get<MaintenancePlan>(
+      '/admin/maintenance/plan',
+      measure ? '量測可重用空間失敗' : '讀取資料庫維護狀態失敗',
+      new HttpParams().set('measure', measure),
+    );
+  }
+
+  /** Starts one VACUUM in the background (202); poll the plan for its outcome. */
+  startMaintenance(table: MaintenanceTable, action: MaintenanceAction): Observable<MaintenanceRun> {
+    return this.post<MaintenanceRun>(
+      '/admin/maintenance/runs',
+      { table, action },
+      action === 'vacuum_full' ? 'VACUUM FULL 未執行' : 'VACUUM 未執行',
     );
   }
 

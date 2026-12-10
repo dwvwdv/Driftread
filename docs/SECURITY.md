@@ -386,6 +386,10 @@ public origin 只能來自環境設定，不能信任 Host／forwarded headers�
 
 抓取診斷對公開來源只提供安全結果碼、時間及計數；原始外連／DB 例外不進結果、回應或批次錯誤日誌。舊 `last_failure_reason` 僅在管理列表提供，不擴大公開權限；最新抓取結果不含 URL、token、樣本或正文。部署與正式驗證邊界見 [#106 調查](ISSUE_106.md)。
 
+### #37 — 資料庫維護使用 migration 角色的直連（#120）
+
+VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL` 不走 PostgREST RPC，而是以 `DATABASE_URL` 的 autocommit 連線、以表擁有者（migration 角色）身分執行，和管理登入狀態（`services/manage_auth.py`）一樣不切換到 service_role。限制：端點沿用管理 session 或機器 key，不授權任何 MCP；表名只接受 `articles`／`article_discoveries`／`article_revisions` 三者（pydantic Literal 加服務層再檢查），SQL 是固定語句加 `psycopg2.sql.Identifier`，請求內容不進 SQL；`pgstattuple_approx` 以 `%s::regclass` 參數傳入固定字串。statement／lock timeout 由模組常數設定；FULL 另需預設關閉的 `DB_VACUUM_FULL_ENABLED`、伺服器重新量測的回收量與配額餘裕閘門，避免重寫時超過配額讓資料庫進入唯讀。日誌與 `db_maintenance_runs` 只存 SQLSTATE 或例外類別，不存連線字串或例外文字。`database_capacity()` 與 `reloption_or_setting()` 為 INVOKER、只授權 service_role；`db_maintenance_runs` 開 RLS 零 policy。
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
@@ -394,7 +398,7 @@ public origin 只能來自環境設定，不能信任 Host／forwarded headers�
 
 後台清理使用 service_role-only／INVOKER RPC，選取 ID 有界且預設 dry-run；永久刪除需暫存及明確確認。管理 MCP 另驗 `catalog:manage`，既有評審憑證不擴權。取消探索及刪文防重新入庫的交易／鎖、OAuth 同意與部署契約見 [後台清理](ADMIN_CLEANUP.md)。
 
-正式永久刪除使用既有 DATABASE_URL，連線後 SET LOCAL ROLE service_role 執行原 INVOKER RPC；不以 migration 角色的額外權限刪資料。SQL／等鎖分別限 45／3 秒，錯誤回滾整筆、日誌僅記 SQLSTATE，不輸出連線字串或原始例外。預覽、暫存與還原保留 Data API 路徑。
+正式永久刪除使用既有 DATABASE_URL，連線後 SET LOCAL ROLE service_role 執行原 INVOKER RPC；不以 migration 角色的額外權限刪資料。SQL／等鎖分別限 45／3 秒，錯誤回滾整筆、日誌僅記 SQLSTATE，不輸出連線字串或原始例外。預覽、暫存與還原保留 Data API 路徑。資料庫維護則因 VACUUM 需要表擁有者權限而以 migration 角色執行固定語句，表名限三張 allowlist，FULL 預設關閉並有回收量／配額閘門（見 #37）。
 
 文章計數修復 RPC `reconcile_feed_article_count(uuid)` 為 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，僅 service_role 可執行；與批次入庫共用來源列鎖，不擴大公開寫入權限。失敗階段只保存固定碼，日誌不加入原始 DB／外連例外。
 
@@ -428,6 +432,7 @@ public origin 只能來自環境設定，不能信任 Host／forwarded headers�
 10. **任何寫入公開表的第三方文字** → 先過 `sanitize_text()` / `sanitize_http_url()`，前端只能用插值呈現，並且把我們自己算出的識別資訊（host）顯示在旁邊。
 11. **任何用 `asyncio.to_thread()` 把阻塞呼叫丟到執行緒池的地方，若原本的呼叫受某個逾時約束** → 記得把那個逾時一併帶進 `asyncio.wait_for(...)`，不要假設「換成 to_thread 就自動安全」（#25 第八輪的教訓：卡住事件迴圈的問題解決了，但無界等待的問題還在，只是換了個形狀）。
 12. **任何 `asyncio.wait_for(...)` 包住的阻塞工作，若逾時後底層呼叫仍可能繼續佔用執行緒** → 評估是否該走專屬、大小固定的 `ThreadPoolExecutor`（`loop.run_in_executor(executor, ...)`）而非 `asyncio.to_thread()`（一律用 process 共用的預設池），把可能累積的占用範圍限制在一個小池子裡，而不是波及 app 其他所有共用預設執行緒池的阻塞工作（#25 第九輪的教訓）。
+13. **任何以 `DATABASE_URL` 直連、且不 `SET ROLE service_role` 的語句**（目前有 `services/manage_auth.py` 的登入狀態與 `services/db_maintenance.py` 的 VACUUM／pgstattuple）→ 只能是固定語句；識別字用 allowlist + `psycopg2.sql.Identifier`，值用 `%s` 參數，請求內容一律不拼進 SQL。需要鎖整張表的操作要預設關閉、人工確認、有 timeout，且不排程（#37）。
 
 
 ## 人工採納／不同意 AI 決策

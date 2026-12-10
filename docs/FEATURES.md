@@ -33,6 +33,7 @@
 |---|---|
 | PostgreSQL 工作佇列、租約重試、停機與 API watchdog | 管理首頁觀測；[BACKGROUND_JOBS.md](BACKGROUND_JOBS.md) |
 | 獨立可選的文章到期刪除（TTL） | 後台總覽設定、預覽／確認執行，預設停用、14 天；[文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
+| 資料庫容量與維護 | 高 churn 表的 Autovacuum 調參、容量等級／預估、容量逼近時 TTL／cap 追趕、後台量測可重用空間與人工 VACUUM，有條件 VACUUM FULL 預設關閉；[Autovacuum 調參與資料庫維護](CRAWLER_OPERATIONS.md#autovacuum-調參與資料庫維護120) |
 | 文章版本、來源證據、發佈／發現／backfill | [CONTENT_MODEL.md](CONTENT_MODEL.md) |
 | normal／signal_only／private 來源與正文政策 | 管理來源表單；[SOURCE_MODEL.md](SOURCE_MODEL.md) |
 | 全出口共用 publication 與 query-bound cursor | [PUBLICATION.md](PUBLICATION.md) |
@@ -400,6 +401,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/admin/retention/run` | 預設 dry-run 的正文縮減；`retention_days` 7–3650、`limit` 1–1000，明確 `dry_run=false` 才套用 |
 | POST | `/admin/retention/article-cap/run` | 預設 dry-run 的每來源文章上限；`max_per_feed` 100–100000（預設 `article.cap`，只套用到沒有覆寫的來源）、`limit` 1–1000（預設 500），明確 `dry_run=false` 才刪除；開關只控制排程；見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限) |
 | POST | `/admin/retention/article-ttl/run` | 預設 dry-run 的完整文章 TTL；`days` 1–3650（預設 `article.ttl`，14 天）、`limit` 1–1000（預設 500），明確 `dry_run=false` 才永久刪除；開關控制自動排程與 TTL 入庫政策，停用時仍可手動執行；回傳到期／保護／本批候選與已讀影響，見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
+| GET | `/admin/maintenance/plan` | 容量／配額／等級、14 天平均淨成長與預估到達配額天數、三張高 churn 表的大小／dead tuples／Autovacuum 觸發門檻、最近 20 筆維護紀錄；`measure=true` 才以 `DATABASE_URL` 執行 `pgstattuple_approx` 並回報可重用空間與 VACUUM FULL 條件；見 [資料庫維護](CRAWLER_OPERATIONS.md#後台量測與人工-vacuum) |
+| POST | `/admin/maintenance/runs` | body `{table, action}`，`table` 限 `articles`／`article_discoveries`／`article_revisions`，`action` 為 `vacuum` 或 `vacuum_full`；回 202 後背景執行。沒有 `DATABASE_URL` 回 503；FULL 未啟用、條件不符或已有作業執行中回 409 與 `detail.reasons` |
 | GET | `/admin/discovery/stats` | 各狀態的計數 |
 
 ## 4. 前端路由
@@ -433,7 +436,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 |------|------|------|
 | `/manage/login` | `admin-unlock` | 管理員 Email／密碼登入後輸入 Telegram OTP；獨立於後台 guard |
 | `/manage` | → `/manage/dashboard` | |
-| `/manage/dashboard` | `admin-dashboard` | 十個發現統計、手動觸發一輪、健康度警示、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、最近 24 小時 TTL 刪除與平均延遲 |
+| `/manage/dashboard` | `admin-dashboard` | 十個發現統計、手動觸發一輪、健康度警示、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、最近 24 小時 TTL 刪除與平均延遲、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
 | `/manage/candidates` | `admin-candidates` | 候選審核 |
 | `/manage/feeds` | `admin-feeds` | 使用中 / 已封存 / 健康度偏低 |
 | `/manage/cleanup` | `admin-cleanup` | 相似來源／文章分組與批量暫存、還原、刪除 |
@@ -512,6 +515,7 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `article_cleanup_tombstones` | 20261018033131 | 私有 feed＋URL 刪除標記，防止文章重新入庫；同 migration 新增 `articles.staged_at` 與 discovery target 的 `removed` 狀態，見 [後台清理](ADMIN_CLEANUP.md) |
 | `article_ttl_reingest_guard` | 20261030010000 | 每來源一列、最多 1000 個無日期／未來日期 TTL 刪文 URL hash；RLS 零 policy、service-only，TTL 停用時忽略，來源刪除時 cascade；見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
 | `app_settings` | 20261008034852 | service-only 的型別化版本設定；`discovery.control`、`discovery.profiles`、`source.review`、`article.cap`、`article.ttl`，見 [全域設定](GLOBAL_SETTINGS.md) |
+| `db_maintenance_runs` | 20261210070000 | 管理員執行的 VACUUM／VACUUM FULL 紀錄：表名、動作、狀態、原因碼、前後大小、SQLSTATE；部分唯一索引限一筆 `running`；RLS 零 policy、service-only，保留 180 天；見 [資料庫維護](CRAWLER_OPERATIONS.md#後台量測與人工-vacuum) |
 | `manage_login_state` / `manage_sessions` | 20261012020000 | OTP bcrypt hash、嘗試／冷卻與管理 token SHA-256 hash；RLS 無 policy，所有 Data API roles（含 service_role）均撤銷存取，只由 backend 直連 PostgreSQL 使用 |
 | `review_oauth_registration_key` / `review_oauth_clients` / `review_oauth_requests` / `review_oauth_grants` / `review_oauth_codes` / `review_oauth_tokens` | 20261014010000 | 持久 DCR 簽名金鑰、管理員同意後保留的 ChatGPT client、待同意請求、窄權限 grant 與 token hash／重放 fencing；grant／refresh 的 null 到期表示管理員明確設定永久，access 仍短效；匿名 DCR 不新增 client 記錄；RLS 零 policy，撤銷所有 Data API roles，僅 privileged DATABASE_URL 使用 |
 | `feeds` | 001 + 003 + 005 + 006 | RSS 源本體（title / url / category / tags / language / archived_at…）＋健康度欄位 `consecutive_failures`、`last_failure_at`、`last_failure_reason`、`health_score`＋排程欄位 `next_fetch_at`、`fetch_interval_minutes`、`etag`、`last_modified`＋收割游標 `last_harvested_at`、`next_harvest_at`＋`search_vector`（020，generated tsvector，供全文搜尋）＋文章上限覆寫 `article_cap` 與淘汰水位線 `article_cap_evicted_through`（20261022120000） |
@@ -660,6 +664,11 @@ DELETE FROM discovery_targets
 | 文章上限排程 | 每 60 分鐘一批、每批最多刪 500 篇（程式碼常數）| `services/article_cap.py::TICK_SECONDS`、`BATCH_SIZE` |
 | 文章 TTL | 預設停用、14 天（`article.ttl`，1–3650 天）；嚴格早於截止時間才刪，收藏／稍後讀、人工引用、暫存受保護；訂閱與已讀不保護 | `services/settings.py::ArticleTtlValue`、`migrations/20261030010000_article_ttl.sql` |
 | TTL 排程／防回填快取 | 每 60 分鐘最多刪 500 篇、timeout 900 秒；每來源最多 1000 個無日期／未來日期 URL hash；手動批次上限 1000 | `services/article_ttl.py`、`migrations/20261030010000_article_ttl.sql` |
+| 容量配額與等級 | `DATABASE_QUOTA_MB` 預設 500（< 50 或格式錯誤退回 500）；≥ 80% warning、≥ 90% critical、≥ 100% exceeded | `services/db_capacity.py` |
+| TTL／cap 追趕 | 容量 ≥ 80% 且本批滿 500 時，同一輪最多再跑 3 批；每批前重讀設定，容量探測失敗不追趕 | `services/article_ttl.py`、`services/article_cap.py::CATCHUP_BATCHES` |
+| 高 churn 表 Autovacuum | articles／article_discoveries／article_revisions：vacuum scale 0.05、threshold 500；articles insert／analyze scale 0.05，article_discoveries analyze 0.05，article_revisions insert 0.1；其他表與資料庫預設不變 | `migrations/20261210070000_db_maintenance.sql` |
+| 人工 VACUUM | 限上述三張表；VACUUM 30 分鐘、FULL 10 分鐘 statement timeout，等鎖 3 秒，量測 60 秒；同時最多一個作業；不自動重試 | `services/db_maintenance.py` |
+| VACUUM FULL 條件 | `DB_VACUUM_FULL_ENABLED` 預設關；需量到可回收量 ≥ 16 MiB 且 ≥ 表大小 20%、配額餘裕 ≥（表大小 − 可回收量）× 1.2、同表 24 小時內無成功 FULL | `services/db_maintenance.py::assess_full` |
 | 來源入庫觀察視窗 | 最近 24 小時（預設）或 7 天；列出前 `limit`（1–50，預設 10）個來源 | `services/ingest_activity.py::WINDOW_HOURS`、`WINDOW_CHOICES` |
 | 新增量標示門檻 | 單一來源 24 小時新增 ≥ 500 篇；7 天視窗為 ≥ 3,500 篇（只標示，不限額） | `services/ingest_activity.py::INGEST_ALERT_NEW_ARTICLES` |
 | 版本更新標示門檻 | 單一來源在視窗內版本更新 ≥ 200 次，或至少 30 次且每篇平均 ≥ 3 次；24 小時與 7 天視窗相同，不隨視窗放大（每篇只保留 10 版，放大會讓 7 天漏掉 24 小時已標示的來源），所以 7 天也會標示較慢但持續的重送（只標示，不節流或封存；版本數為下限） | `services/ingest_activity.py::REVISION_ALERT_*` |

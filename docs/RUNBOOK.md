@@ -154,7 +154,7 @@ PostgREST 的每一次查詢都會是空的 exposed-schema 錯誤，而不是慢
 
 - `GET /api/admin/operations` 的 `latest_runs.article_ttl` 應有狀態與 summary；後台也列出最近一輪。失敗沿用 queue 的有界重試，只有錯誤類別，不回傳原始連線錯誤。`skipped_feeds` 表示來源正忙，後續批次再處理。
 - `article_ttl_24h.deleted` 是最近 24 小時成功排程的刪除總數；`average_delay_seconds` 是文章超過期限到被刪除的平均延遲，沒有刪除時為 null，不包含手動執行。吞吐上限約 12,000 篇／天，需與實際到期量比對；若 backlog 持續上升，先確認 worker、開關、失敗／鎖競爭與受保護比例，必要時以有界手動批次追趕，不直接放大交易或新增 FULL 排程。
-- 連續 7–14 天觀察存活資料、dead tuples、每表容量／Autovacuum 次數、I/O 與入庫延遲。一般 VACUUM 回收的是表內可重用空間，`pg_database_size()` 沒立刻下降不代表失敗；接近配額時先暫停不必要寫入並評估活資料窗口與方案容量。#120 P1 的 per-table Autovacuum 調參與前後實測仍待正式環境量測，本版不直接改全 DB 或其他 schema。
+- 連續 7–14 天觀察存活資料、dead tuples、每表容量／Autovacuum 次數、I/O 與入庫延遲。一般 VACUUM 回收的是表內可重用空間，`pg_database_size()` 沒立刻下降不代表失敗；接近配額時先暫停不必要寫入並評估活資料窗口與方案容量。per-table Autovacuum 調參與前後對照步驟見 [Autovacuum 調參與資料庫維護](#autovacuum-調參與資料庫維護120)。
 
 **停用與回滾**：在後台儲存關閉，或以上述版本化 API 寫 `enabled:false`，worker 不再開始新批次；已送入資料庫的那一批仍可能完成。其他排程不受影響，已刪資料只能從備份還原。停用後 TTL 不再拒絕舊日期的新項目，也忽略無日期 URL hash 快取；cap 水位線及人工刪文 tombstone 仍各自生效。重新啟用 TTL 會繼續使用私有快取，延長保存天數也不清除它。
 
@@ -166,6 +166,52 @@ DELETE FROM driftread.article_ttl_reingest_guard WHERE feed_id = '<feed id>'::uu
 
 此操作不還原已刪文章，也不清除 `feeds.article_cap_evicted_through` 或人工刪文標記。每來源快取只保存最近 1000 個無日期／未來日期 URL hash；超過此數量且持續重送的特殊來源，擠出的舊項目仍可能被重新收回。若應用程式回滾到沒有 TTL 的版本，**先關閉持久化 `article.ttl`**，再停止新 worker／回退程式；資料庫 guard 仍存在，單回退 image 不會取消已儲存的入庫期限。
 
+## Autovacuum 調參與資料庫維護（#120）
+
+`20261210070000_db_maintenance.sql` 由 API 的 migration runner 套用：對 `articles`、`article_discoveries`、`article_revisions` 設定 Autovacuum reloptions，擴充 `table_storage_stats()`，新增 `database_capacity()`、`reloption_or_setting()` 與私有 `db_maintenance_runs`。`ALTER TABLE ... SET (...)` 只取 SHARE UPDATE EXCLUSIVE 鎖，不重寫表、不擋讀寫。沒有 Dashboard 設定；新增環境變數 `DATABASE_QUOTA_MB`（api + worker，預設 500）與 `DB_VACUUM_FULL_ENABLED`（只給 api，預設 false）。設計見 [Autovacuum 調參與資料庫維護](CRAWLER_OPERATIONS.md#autovacuum-調參與資料庫維護120)。
+
+**部署順序**
+
+1. 記錄基準（下方 SQL），確認備份可還原。
+2. 停止舊 worker，更新 API，確認 healthy 與 ledger 有這支 migration；再更新 worker 與 frontend。worker 先於 migration 啟動時，`database_capacity()` 不存在，容量探測失敗視為沒有壓力，只是不追趕。
+3. 後台「總覽 → 資料庫容量與維護」應顯示容量等級、三張表「已調整 Autovacuum」與觸發門檻。`DATABASE_QUOTA_MB` 要同時進 api 與 worker 容器（compose 兩個區塊都有）；方案配額不是 500 MB 時兩邊一起改。
+4. 要量測可重用空間時，先在 Supabase Dashboard → Database → Extensions 啟用 `pgstattuple`（migration 不自動安裝擴充），再按「量測可重用空間」。若回報沒有權限，代表 `DATABASE_URL` 的角色不能執行 `pgstattuple_approx`，FULL 會一直維持不可執行，這是預期的安全結果。
+
+**7–14 天前後對照**：部署前記錄一次、之後每天同時段記錄一次，存成表格比較。不要只比 `pg_database_size()`：
+
+```sql
+SELECT now(), pg_database_size(current_database()) AS db_bytes;
+SELECT c.relname, pg_total_relation_size(c.oid) total, pg_relation_size(c.oid) heap,
+       pg_indexes_size(c.oid) idx, c.reltuples::bigint, s.n_live_tup, s.n_dead_tup,
+       s.autovacuum_count, s.last_autovacuum, s.n_tup_ins, s.n_tup_upd, s.n_tup_del
+FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+LEFT JOIN pg_stat_user_tables s ON s.relid=c.oid
+WHERE n.nspname='driftread' AND c.relname IN ('articles','article_discoveries','article_revisions');
+-- 啟用 pgstattuple 後：表內可重用空間（heap；TOAST 另以 reltoastrelid 量測）
+SELECT * FROM extensions.pgstattuple_approx('driftread.articles'::regclass);
+```
+
+- **存活資料**：`n_live_tup` 與 `total − 可重用空間`；應隨 TTL／cap 趨穩。
+- **可重用空間**：`approx_free_space + dead_tuple_len`；一般 VACUUM 後 dead 轉為 free，之後的寫入重用它，檔案不一定縮小。
+- **真正歸還磁碟的 bytes**：只有 FULL／repack 或表尾整頁被截斷時才會出現，看 `db_maintenance_runs` 的前後大小。
+- **頻率與延遲**：`autovacuum_count` 每日增量、`last_autovacuum`，以及入庫延遲（後台「排程器狀態」各輪耗時）與 Supabase Dashboard 的 Disk IO。若 Autovacuum 每小時多次、I/O 吃緊，把對應表的 `autovacuum_vacuum_threshold` 調高（新 migration），不要改全資料庫預設。
+
+**容量告警時**：後台出現 80%／90% 提示時，已啟用的 TTL／cap 會在每輪多跑最多 3 批。先確認存活資料是否還在成長（TTL 是否已開、受保護比例、高入庫來源），必要時手動 `VACUUM (ANALYZE)` 讓空間盡快可重用；仍不足才評估下一節。
+
+### 有條件 VACUUM FULL（#120 P2）
+
+預設不可用，也沒有排程。只有在 7–14 天的觀察證明「Autovacuum／一般 VACUUM + TTL 控制新增量 + 表內重用」仍不足以避開容量告警時才開啟：
+
+1. 確認備份、選低流量時段。FULL 期間該表的 API 讀寫全部等待（2026-10-13 對 472 MB 的 `articles` 約一分多鐘）。
+2. 在 api 設 `DB_VACUUM_FULL_ENABLED=true` 並重啟 api（worker 不需要）。
+3. 後台按「量測可重用空間」，確認目標表顯示可回收量且沒有原因碼，再按「VACUUM FULL」並確認。伺服器會重新量測；回收量不足 16 MiB 或 20%、配額餘裕不足以容納（表大小 − 可回收量）× 1.2、24 小時內做過，都會拒絕並留下 `skipped` 紀錄。
+4. 等鎖超過 3 秒（有長交易或其他鎖）會以 `55P03` 失敗、10 分鐘未完成以 `57014` 中止，都不自動重試；先查 `pg_stat_activity` 再決定是否重來。客戶端斷線時伺服器會在 5 秒內取消語句，仍以 `pg_stat_progress_cluster` 確認。
+5. 完成後把 `DB_VACUUM_FULL_ENABLED` 改回 false。
+
+**pg_repack 評估**：Supabase 支援 `pg_repack`（正式環境可用 1.5.2，未安裝），鎖住時間比 FULL 短，但需要獨立 CLI、主鍵或唯一 NOT NULL 索引，以及約目標表加索引兩倍的額外空間。容量接近 500 MB 時同樣不能假定安全，本版不整合；需要時照 [Supabase 文件](https://supabase.com/docs/guides/database/extensions/pg_repack) 由人工離峰執行。若長期仍需經常實體縮檔，應另案評估依日期分區 + DROP 過期 partition，牽涉 article_id、FK、唯一約束與收藏保護，不在此版重構。
+
+**回滾**：reloptions 可用新 migration 執行 `ALTER TABLE driftread.articles RESET (autovacuum_vacuum_scale_factor, autovacuum_vacuum_threshold, autovacuum_vacuum_insert_scale_factor, autovacuum_analyze_scale_factor);`（另兩張表同理）。回退 image 不影響 reloptions、`database_capacity()` 與 `db_maintenance_runs`，舊版程式碼不讀它們；舊版 `table_storage_stats()` 的呼叫者會忽略新增欄位。
+
 ## 收錄前來源身分檢查
 
 `20261015040607_source_mirror_gate.sql` 新增 `feeds.admitted_at`（已抓取過的既有來源回填為已收錄）與 service-only RPC `find_mirror_sources`，由 API 啟動時的 runner 套用；沒有 Dashboard 設定或環境變數。照一般順序先更新 API、確認 ledger 後再更新 worker。worker 先於 migration 啟動時，讀到的來源沒有 `admitted_at` 欄位，排程維持原本行為、不做檢查，也不會寫入不存在的欄位。行為見 [SOURCE_MODEL.md](SOURCE_MODEL.md#收錄前的來源身分檢查)。
@@ -176,12 +222,12 @@ Free plan 的資料庫上限是 500 MB，超額可能進入唯讀。先區分存
 
 1. 用 `pg_total_relation_size` 找出最大的表，並逐來源加總 `pg_column_size(articles.*)`；先處理重複或非文章來源（別名 feed、留言 feed、套件發版通知等）。
 2. 刪除前確認該來源沒有訂閱、已讀與收藏。保留 feed 列並設 `archived_at`，只刪文章：feed 列是之後同 URL 再匯入的墓碑；刪除 feed 會讓 `discovery_candidates.feed_id` 變成 NULL。文章刪除會 cascade 清掉 revisions、discoveries、已讀與收藏。
-3. 大量清理後優先讓 Autovacuum 處理；必要時以可執行交易外 SQL 的獨立維運連線執行一般 `VACUUM (ANALYZE)`，不能放進 PL/pgSQL／PostgREST RPC 交易。量測後才評估 Driftread 個別高 churn 表的 Autovacuum 參數，不改其他 schema 或全資料庫預設。
+3. 大量清理後優先讓 Autovacuum 處理（三張高 churn 表已調低門檻）；必要時在後台「資料庫容量與維護」執行一般 `VACUUM (ANALYZE)`，它走交易外的獨立連線，不能放進 PL/pgSQL／PostgREST RPC 交易。要再調參數時只改 Driftread 的個別表，不改其他 schema 或全資料庫預設。
 4. 已進入唯讀模式時，Supabase 會設定 `default_transaction_read_only`；清理用的連線先執行 `SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE`。
 
 只有確認可回收 bloat 顯著、一般回收與存活資料治理仍不足、且有備份、額外磁碟空間與離峰維護窗口時，才人工評估 `VACUUM (FULL, ANALYZE)`。它會重寫表並持有 `ACCESS EXCLUSIVE` 鎖；2026-10-13 對 472 MB 的 `articles` 約一分多鐘，期間該表 API 讀寫等待。不要以接近固定容量數字為唯一觸發，也不新增每日／每週排程。`pg_repack` 同樣需要額外空間、權限與獨立工具，接近配額時不能假定安全。客戶端逾時不代表伺服器維護已停止，須以 `pg_stat_activity`／`pg_stat_progress_cluster` 確認。
 
-歷史紀錄：2026-10-13 DB 551 MB，刪除 18,435 篇後 FULL 降至 195 MB；2026-10-29 的另一次 FULL 只回收 0.09 MiB（#120）。前者不是固定重整必然有收益的證據。#120 的正式量測、調參與有條件維護仍分別由 P1／P2 追蹤。
+歷史紀錄：2026-10-13 DB 551 MB，刪除 18,435 篇後 FULL 降至 195 MB；2026-10-29 的另一次 FULL 只回收 0.09 MiB（#120）。前者不是固定重整必然有收益的證據。後台的量測、人工 VACUUM 與有條件 FULL 見 [Autovacuum 調參與資料庫維護](#autovacuum-調參與資料庫維護120)。
 
 ## issue #63 非 AI 功能升級
 

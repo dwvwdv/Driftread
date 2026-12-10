@@ -17,7 +17,7 @@ services:
       JEV_API_KEY: ${JEV_API_KEY:-}
       MANAGE_OWNER_USER_ID: ${MANAGE_OWNER_USER_ID:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
-      DATABASE_URL: ${DATABASE_URL} # migration、後台驗證與永久刪除（可 SET ROLE service_role）
+      DATABASE_URL: ${DATABASE_URL} # migration、後台驗證、永久刪除（SET ROLE service_role）與 VACUUM 維護（session 連線，port 5432）
       DISCOVERY_USER_AGENT: ${DISCOVERY_USER_AGENT:-Driftread/1.0}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # api reads these too: POST /api/admin/feeds/refresh-due drives the same
@@ -52,6 +52,10 @@ services:
       ARTICLE_RETENTION_DAYS: ${ARTICLE_RETENTION_DAYS:-30}
       ARTICLE_RETENTION_BATCH_SIZE: ${ARTICLE_RETENTION_BATCH_SIZE:-200}
       ARTICLE_RETENTION_INTERVAL_MINUTES: ${ARTICLE_RETENTION_INTERVAL_MINUTES:-1440}
+      # #120: capacity level + projection on the admin page; VACUUM FULL stays
+      # off unless explicitly true (manual, gated, never scheduled).
+      DATABASE_QUOTA_MB: ${DATABASE_QUOTA_MB:-500}
+      DB_VACUUM_FULL_ENABLED: ${DB_VACUUM_FULL_ENABLED:-false}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 30s
@@ -129,6 +133,9 @@ services:
       ARTICLE_RETENTION_DAYS: ${ARTICLE_RETENTION_DAYS:-30}
       ARTICLE_RETENTION_BATCH_SIZE: ${ARTICLE_RETENTION_BATCH_SIZE:-200}
       ARTICLE_RETENTION_INTERVAL_MINUTES: ${ARTICLE_RETENTION_INTERVAL_MINUTES:-1440}
+      # #120: at >= 80 % of this quota, enabled TTL / cap runs take up to three
+      # extra batches. Same value as api.
+      DATABASE_QUOTA_MB: ${DATABASE_QUOTA_MB:-500}
       # No ADMIN_API_KEY / CORS_ORIGINS (serves no HTTP) and no DATABASE_URL
       # (runs no migrations) — it writes through the Supabase service_role key.
     networks:
