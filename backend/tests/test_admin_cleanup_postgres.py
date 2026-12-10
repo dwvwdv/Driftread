@@ -61,16 +61,21 @@ def test_cleanup_indexes_replay_and_cover_cascade_keys(pg_database):
     migration = Path(__file__).parents[1] / 'migrations/20261020132503_cleanup_cascade_indexes.sql'
     with connection(pg_database) as conn:
         with conn.cursor() as cur:
+            # A ledger-cleared replay recreates article_discoveries in its
+            # original migration before this one runs; the lean pipeline
+            # migration drops it again afterwards. Rolled back below.
+            cur.execute('CREATE TABLE IF NOT EXISTS driftread.article_discoveries(feed_id uuid)')
             cur.execute(migration.read_text())
             cur.execute(migration.read_text())
         for table, column in [('discovery_targets', 'source_feed_id'),
-                              ('discovery_candidates', 'feed_id'), ('article_discoveries', 'feed_id'),
+                              ('discovery_candidates', 'feed_id'),
                               ('user_feeds', 'feed_id'), ('user_article_reads', 'article_id'),
                               ('user_bookmarks', 'article_id'), ('user_feed_feedback', 'feed_id')]:
             assert scalar(conn, """SELECT EXISTS(SELECT 1 FROM pg_index i
                 JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0]
                 WHERE i.indrelid=%s::regclass AND a.attname=%s AND i.indisvalid
                  AND i.indpred IS NULL)""", (f'driftread.{table}', column))
+        conn.rollback()
 
 
 @pytest.mark.parametrize('role', ['anon', 'authenticated'])

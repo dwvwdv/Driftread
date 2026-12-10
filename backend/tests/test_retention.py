@@ -30,9 +30,30 @@ async def test_default_is_single_atomic_preview(monkeypatch):
     summary = await compact_content(db)
     assert summary.compacted == 0
     db.rpc.assert_called_once_with("compact_article_content", {
-        "p_retention_days": 30, "p_limit": 200, "p_dry_run": True,
+        "p_retention_days": 14, "p_limit": 1000, "p_dry_run": True,
+        "p_require_extraction": False,
     })
     db.table.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deployment,runtime,required", [
+    (False, True, False),   # discovery off: nothing would ever mark extraction
+    (True, False, False),   # persisted pause: same
+    (True, True, True),     # running discovery mines links before bodies go
+    (True, RuntimeError("unreadable"), True),  # unknown keeps the safe rule
+])
+async def test_extraction_is_required_only_while_discovery_runs(monkeypatch, deployment, runtime, required):
+    from services import retention
+    monkeypatch.setattr(retention, "discovery_enabled", lambda: deployment)
+    def control(_db):
+        if isinstance(runtime, Exception):
+            raise runtime
+        return runtime
+    monkeypatch.setattr(retention, "runtime_enabled", control)
+    db = _db()
+    await compact_content(db)
+    assert db.rpc.call_args.args[1]["p_require_extraction"] is required
 
 
 @pytest.mark.asyncio
@@ -41,6 +62,7 @@ async def test_explicit_apply_forwards_bounded_params():
     assert (await compact_content(db, days=60, limit=10, dry_run=False)).compacted == 4
     db.rpc.assert_called_once_with("compact_article_content", {
         "p_retention_days": 60, "p_limit": 10, "p_dry_run": False,
+        "p_require_extraction": False,
     })
 
 
@@ -69,7 +91,7 @@ async def test_rpc_failure_has_no_unsafe_row_update_fallback():
 @pytest.mark.parametrize("data", [
     {"dry_run": False, "eligible": 1, "compacted": 1, "content_bytes": 2},
     {"dry_run": True, "eligible": 1, "compacted": 1, "content_bytes": 2},
-    {"dry_run": True, "eligible": 201, "compacted": 0, "content_bytes": 2},
+    {"dry_run": True, "eligible": 1001, "compacted": 0, "content_bytes": 2},
 ])
 async def test_invalid_rpc_contract_is_detected(data):
     db = _db()
@@ -101,9 +123,9 @@ def test_environment_bounds_and_invalid_values(monkeypatch):
     monkeypatch.setenv("ARTICLE_RETENTION_DAYS", "2")
     monkeypatch.setenv("ARTICLE_RETENTION_BATCH_SIZE", "invalid")
     monkeypatch.setenv("ARTICLE_RETENTION_INTERVAL_MINUTES", "0")
-    assert retention_days() == 30
-    assert batch_size() == 200
-    assert tick_seconds() == 86400
+    assert retention_days() == 14
+    assert batch_size() == 1000
+    assert tick_seconds() == 3600
     monkeypatch.setenv("ARTICLE_RETENTION_DAYS", "999999")
     monkeypatch.setenv("ARTICLE_RETENTION_BATCH_SIZE", "999999")
     monkeypatch.setenv("ARTICLE_RETENTION_INTERVAL_MINUTES", "999999")

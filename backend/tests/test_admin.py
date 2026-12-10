@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+from services.articles import IngestResult
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -162,8 +163,8 @@ def test_refresh_feed_success_keeps_inserted_key(client):
                 parsed=ParsedFeed(title="F", url="https://example.com", articles=[]),
             ),
         ),
-        patch("services.feed_refresh.upsert_articles", return_value=4),
-        patch("services.feed_refresh.count_articles", side_effect=[1, 5]),
+        patch("services.feed_refresh.ingest_articles",
+              return_value=IngestResult(touched=4, inserted=4, total=5)),
     ):
         resp = c.post(
             f"/api/admin/feeds/{feed_id}/refresh",
@@ -173,7 +174,7 @@ def test_refresh_feed_success_keeps_inserted_key(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["inserted"] == 4          # rows touched, as before
-    assert body["new_articles"] == 4      # count delta 5 - 1
+    assert body["new_articles"] == 4      # rows the RPC inserted
     assert body["total_articles"] == 5
     assert body["feed_id"] == str(feed_id)
     assert body["status"] == "updated"

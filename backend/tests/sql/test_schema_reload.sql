@@ -4,7 +4,7 @@ BEGIN
  IF to_regclass('driftread.article_publications') IS NULL
     OR to_regclass('driftread.event_objects') IS NULL
     OR to_regclass('driftread.user_heat_snapshots') IS NULL
-    OR to_regprocedure('driftread.personal_sync_snapshot(uuid,bigint,uuid[])') IS NULL
+    OR to_regprocedure('driftread.personal_sync_snapshot(uuid,text,uuid[])') IS NULL
     OR to_regprocedure('driftread.personal_publication_search(uuid,text,integer)') IS NULL
     OR to_regprocedure('driftread.replay_personal_article_state(uuid,uuid,text,boolean)') IS NULL
     OR to_regprocedure('driftread.prune_article_revisions()') IS NULL THEN

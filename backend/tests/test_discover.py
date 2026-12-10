@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import time
+from services.articles import IngestResult
 from unittest.mock import MagicMock, patch
 
 import jwt
@@ -76,8 +77,8 @@ def test_discover_import_succeeds_for_authenticated_user(client):
         patch("routers.discover.validate_fetch_url", new=fake_validate),
         patch("routers.discover.fetch_and_parse", new=fake_fetch),
         patch("routers.discover.screen_new_source", return_value=None),
-        patch("routers.discover.upsert_articles", return_value=0),
-        patch("routers.discover.reconcile_article_count", return_value=37) as reconcile,
+        patch("routers.discover.ingest_articles", return_value=IngestResult(total=37)),
+        patch("routers.discover.reconcile_article_count") as reconcile,
     ):
         resp = c.post(
             "/api/discover/import",
@@ -91,7 +92,8 @@ def test_discover_import_succeeds_for_authenticated_user(client):
     assert resp.json()["last_fetched_at"]
     catalog_update = mock_db.table.return_value.update.call_args.args[0]
     assert "article_count" not in catalog_update
-    reconcile.assert_called_once_with(mock_db, feed_row["id"])
+    # The ingestion RPC reports the maintained count; no separate count(*).
+    reconcile.assert_not_called()
     # Auto-subscribes the importer, unconditionally now that the caller is
     # always a real signed-in user.
     user_feeds_upsert = mock_db.table.return_value.upsert.call_args_list
@@ -242,7 +244,7 @@ def _import_with_screen(c, screened):
         patch("routers.discover.fetch_and_parse", new=fake_fetch),
         patch("routers.discover.screen_new_source", return_value=screened),
         patch("routers.discover.import_readable_source") as create,
-        patch("routers.discover.upsert_articles") as upsert,
+        patch("routers.discover.ingest_articles") as upsert,
     ):
         resp = c.post(
             "/api/discover/import",

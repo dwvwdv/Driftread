@@ -138,17 +138,12 @@ def test_complete_migration_chain_and_sql_fixtures(pg_database):
                 cur.execute((Path(__file__).parent / "sql" / name).read_text())
 
 
-@pytest.mark.parametrize("kind", ["bookmark", "read", "subscription"])
-def test_uncommitted_user_reference_prevents_compaction(pg_database, kind):
+@pytest.mark.parametrize("kind", ["favorite", "read_later"])
+def test_uncommitted_bookmark_prevents_compaction(pg_database, kind):
     with connection(pg_database) as setup, connection(pg_database) as user_conn, connection(pg_database, "service_role") as maintenance:
         feed, article, _, user = seed_article(setup)
         with user_conn.cursor() as cur:
-            if kind == "bookmark":
-                cur.execute("INSERT INTO driftread.user_bookmarks VALUES(%s,%s,'favorite',now())", (user, article))
-            elif kind == "read":
-                cur.execute("INSERT INTO driftread.user_article_reads VALUES(%s,%s,now())", (user, article))
-            else:
-                cur.execute("INSERT INTO driftread.user_feeds(user_id,feed_id) VALUES(%s,%s)", (user, feed))
+            cur.execute("INSERT INTO driftread.user_bookmarks VALUES(%s,%s,%s,now())", (user, article, kind))
         # FK KEY SHARE is still held by an independent, uncommitted session.
         assert compact(maintenance)["compacted"] == 0
         maintenance.commit()

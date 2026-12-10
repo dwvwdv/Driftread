@@ -52,7 +52,7 @@ def test_explicit_apply_works_with_scheduler_disabled(retention_client, monkeypa
     response = client.post(f"{BASE}?dry_run=false&retention_days=90&limit=50", headers=KEY)
     assert response.status_code == 200
     assert db.rpc.call_args.args[1] == {
-        "p_retention_days": 90, "p_limit": 50, "p_dry_run": False,
+        "p_retention_days": 90, "p_limit": 50, "p_dry_run": False, "p_require_extraction": False,
     }
 
 

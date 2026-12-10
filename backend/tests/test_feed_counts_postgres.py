@@ -58,6 +58,8 @@ def test_reconcile_repairs_history_and_has_no_public_execute(pg_database):
         with conn.cursor() as cur:
             cur.execute(migration.read_text())
             cur.execute(migration.read_text())
+            # The lean pipeline migration supersedes this ingest definition.
+            cur.execute((migration.parent / '20261210000300_lean_pipeline.sql').read_text())
             cur.execute((Path(__file__).parent / 'sql/test_feed_counts.sql').read_text())
         conn.commit()
     with connection(pg_database, 'service_role') as conn:

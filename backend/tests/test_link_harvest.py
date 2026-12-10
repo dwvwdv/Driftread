@@ -55,6 +55,41 @@ class FakeDB(BaseFakeDB):
                             count += 1
                     return FakeResult(count)
             return Initialize()
+        if name == "mark_article_discovery":
+            self.ops.append(("articles", "mark_article_discovery", (params,)))
+            class Mark:
+                def execute(inner):
+                    now = datetime.now(timezone.utc)
+                    marked = 0
+                    for key, retry in (("p_done", False), ("p_retry", True)):
+                        for mark in params[key]:
+                            for row in self.rows("articles"):
+                                if (row["feed_id"] == params["p_feed_id"] and row["url"] == mark["url"]
+                                        and row.get("content_hash") == mark["hash"]):
+                                    if retry:
+                                        row["discovery_retry_at"] = (now + timedelta(hours=24)).isoformat()
+                                    else:
+                                        row.update(discovery_retry_at=None, discovery_extracted_hash=mark["hash"],
+                                                   discovery_extracted_at=now.isoformat())
+                                    marked += 1
+                    return FakeResult(marked)
+            return Mark()
+        if name == "known_discovery_hosts":
+            self.ops.append(("discovery_targets", "known_discovery_hosts", (params,)))
+            class Known:
+                def execute(inner):
+                    from services.link_harvest import normalize_host
+                    wanted = set(params["p_hosts"])
+                    feed_hosts = sorted({h for r in self.rows("feeds") for h in
+                                         (normalize_host(r.get("url")), normalize_host(r.get("website_url")))
+                                         if h in wanted})
+                    targets = {}
+                    for r in self.rows("discovery_targets"):
+                        if r.get("host") in wanted and r["host"] not in targets:
+                            targets[r["host"]] = {"id": r["id"], "status": r.get("status")}
+                    pending = sum(1 for r in self.rows("discovery_targets") if r.get("status") == "pending")
+                    return FakeResult({"feed_hosts": feed_hosts, "targets": targets, "pending": pending})
+            return Known()
         assert name == "pending_article_discovery"
         query = self.table("articles").select("*").eq("feed_id", params["p_feed_id"])
         class Pending:
@@ -777,12 +812,12 @@ async def test_extraction_completion_cannot_mark_concurrent_source_version():
     db = _db_with_articles('<a href="https://friend.example.org">x</a>')
     article = db.rows("articles")[0]
     article["content_hash"] = content_fingerprint(article["content"], None)
-    original = link_harvest.record_targets
+    original = link_harvest._create_targets
     def update_during_record(*args, **kwargs):
         result = original(*args, **kwargs)
         article["content_hash"] = "new-source-version"
         return result
-    with patch("services.link_harvest.record_targets", side_effect=update_during_record):
+    with patch("services.link_harvest._create_targets", side_effect=update_during_record):
         await harvest_one(db, db.rows("feeds")[0], HostIndex(frozenset(), {}))
     assert not article.get("discovery_extracted_at")
 
@@ -841,12 +876,12 @@ async def test_truncated_document_defers_and_does_not_starve_later_article(monke
 async def test_legacy_hash_initialization_rejects_concurrent_raw_update():
     db = _db_with_articles('<p>old source</p>')
     article = db.rows("articles")[0]
-    original = link_harvest.record_targets
+    original = link_harvest._create_targets
     def update_legacy(*args, **kwargs):
         result = original(*args, **kwargs)
         article["content"] = "new unhashed source"
         return result
-    with patch("services.link_harvest.record_targets", side_effect=update_legacy):
+    with patch("services.link_harvest._create_targets", side_effect=update_legacy):
         await harvest_one(db, db.rows("feeds")[0], HostIndex(frozenset(), {}))
     assert not article.get("content_hash")
     assert not article.get("discovery_extracted_at")
@@ -891,7 +926,11 @@ def test_prefetched_pending_rows_do_not_repeat_the_queue_rpc():
     db = _db_with_articles("<p>fully scanned zero links</p>")
     article = db.rows("articles")[0]
     article["content_hash"] = content_fingerprint(article["content"], article["summary"])
-    with patch.object(db, "rpc", side_effect=AssertionError("duplicate pending query")):
+    original_rpc = db.rpc
+    def no_queue_query(name, params):
+        assert name != "pending_article_discovery", "duplicate pending query"
+        return original_rpc(name, params)
+    with patch.object(db, "rpc", side_effect=no_queue_query):
         result = harvest_pending_articles(
             db, db.rows("feeds")[0], HostIndex(frozenset(), {}), 200,
             pending_rows=[dict(article)],
@@ -989,3 +1028,28 @@ async def test_disabled_blogroll_does_not_claim_or_write_attempt_timestamp(monke
         await harvest_one(db, db.rows("feeds")[0], EMPTY_INDEX)
     assert not db.rows("feeds")[0].get("last_blogroll_attempt_at")
     assert "claim_blogroll_attempt" not in db.op_names("feeds")
+
+
+def test_refresh_harvest_looks_up_only_linked_hosts_and_writes_in_batches():
+    """index=None (the refresh path): no full feed/frontier paging, one lookup
+    for the linked hosts, one frontier insert and one marking RPC per batch."""
+    from services.link_harvest import content_fingerprint, harvest_pending_articles
+    db = _db_with_articles(
+        '<a href="https://friend.example.org">a</a><a href="https://known.example.org">b</a>',
+        targets=[{"id": "known-target", "host": "known.example.org", "status": "pending",
+                  "url": "https://known.example.org/"}],
+    )
+    rows = db.rows("articles")
+    rows.append(dict(rows[0], url="https://source.example.com/p1"))
+    for row in rows:
+        row["content_hash"] = content_fingerprint(row["content"], row.get("summary"))
+    with patch("services.link_harvest._paged", side_effect=AssertionError("full scan")):
+        result = harvest_pending_articles(db, db.rows("feeds")[0], None, 200)
+    assert result.scanned == 2 and result.created == 1
+    names = [name for name, _ in db.ops_for("discovery_targets")]
+    assert names.count("known_discovery_hosts") == 1 and names.count("insert") == 1
+    lookup = next(args[0] for name, args in db.ops_for("discovery_targets") if name == "known_discovery_hosts")
+    assert lookup["p_hosts"] == ["friend.example.org", "known.example.org"]
+    marks = [args[0] for name, args in db.ops_for("articles") if name == "mark_article_discovery"]
+    assert len(marks) == 1 and len(marks[0]["p_done"]) == 2
+    assert all(row["discovery_extracted_at"] for row in db.rows("articles"))

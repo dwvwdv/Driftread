@@ -16,7 +16,7 @@ from models import (
 )
 from rate_limit import rate_limit
 from rss_parser import fetch_and_parse
-from services.articles import reconcile_article_count, upsert_articles
+from services.articles import ingest_articles, reconcile_article_count
 from services.source_visibility import import_readable_source, screen_new_source
 from services.feed_discovery import DiscoveryError, discover_feeds, validate_fetch_url
 
@@ -136,14 +136,13 @@ def _store_discovered(db: Client, user: AuthUser, safe_url: str, parsed) -> Feed
     ).execute()
 
     now = datetime.now(timezone.utc).isoformat()
-    upsert_articles(
+    stored = ingest_articles(
         db, str(feed.id), parsed.articles,
         origin="discover_import", backfill=True, backfill_reason="discover_import",
     )
-    # Ingestion reports changed rows, which is zero for an unchanged reimport.
-    # The catalog count must reflect every stored article, including old items
-    # no longer present in the RSS document.
-    total_articles = reconcile_article_count(db, str(feed.id))
+    # The RPC reports the source's maintained count, which covers old items no
+    # longer present in the RSS document; an empty document stores nothing.
+    total_articles = stored.total if stored.total is not None else reconcile_article_count(db, str(feed.id))
     db.table("feeds").update(
         {"last_fetched_at": now}
     ).eq("id", str(feed.id)).execute()

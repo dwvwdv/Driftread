@@ -21,15 +21,18 @@ BEGIN
   OR payload->>'current_revision_id' IS NULL OR payload->>'fulltext_allowed'<>'true' THEN
   RAISE EXCEPTION 'excerpt projection lost public metadata';
  END IF;
- SELECT to_jsonb(a) INTO payload FROM driftread.personal_publication_search(alice,'bodyneedle') a WHERE a.id=article;
+ IF EXISTS(SELECT 1 FROM driftread.personal_publication_search(alice,'bodyneedle')) THEN
+  RAISE EXCEPTION 'search must not index body words';
+ END IF;
+ SELECT to_jsonb(a) INTO payload FROM driftread.personal_publication_search(alice,'Visible') a WHERE a.id=article;
  IF payload IS NULL OR payload ? 'content' OR payload ? 'search_vector' OR length(payload::text)>2000 THEN
-  RAISE EXCEPTION 'permitted fulltext search failed or transferred body/vector';
+  RAISE EXCEPTION 'excerpt search failed or transferred body/vector';
  END IF;
  IF payload->>'feed_title'<>'Personal title' THEN
   RAISE EXCEPTION 'personal search lost owner custom title';
  END IF;
  IF EXISTS(SELECT 1 FROM driftread.list_personal_publications(bob)) OR
-  EXISTS(SELECT 1 FROM driftread.personal_publication_search(bob,'bodyneedle')) THEN
+  EXISTS(SELECT 1 FROM driftread.personal_publication_search(bob,'Visible')) THEN
   RAISE EXCEPTION 'excerpt/search crossed subscription owners';
  END IF;
  IF (SELECT content FROM driftread.article_publications WHERE id=article) IS DISTINCT FROM body THEN

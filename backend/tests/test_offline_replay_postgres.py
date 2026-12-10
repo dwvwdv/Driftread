@@ -91,26 +91,18 @@ def test_replay_holds_authorization_until_commit_and_is_idempotent_owner_scoped(
                 replay(conn, user, article)
 
 
-def test_batch_update_contention_rolls_back_intent_and_ledger_then_can_retry(pg_database):
+def test_batch_update_contention_returns_retry_without_intent_then_applies(pg_database):
     with connection(pg_database) as setup:
-        _, first, _, _ = seed_article(setup)
         _, article, user = subscribed(setup)
     with connection(pg_database) as batch, connection(pg_database, 'service_role') as writer, connection(pg_database) as observer:
-        pid = scalar(writer, 'SELECT pg_backend_pid()')
-        before = scalar(observer, 'SELECT sequence FROM driftread.sync_clock')
-        scalar(batch, "UPDATE driftread.articles SET title='first update' WHERE id=%s RETURNING id", (first,))
-        def replay_raw():
-            return scalar(writer, 'SELECT driftread.replay_personal_article_state(%s,%s,%s,%s)', (user, article, 'favorite', True))
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            future = pool.submit(replay_raw)
-            assert_blocked(observer, pid, future)
-            second = pool.submit(scalar, batch, "UPDATE driftread.articles SET title='second update' WHERE id=%s RETURNING id", (article,))
-            assert future.result(timeout=3) == 'retry'
-            assert str(second.result(timeout=3)) == str(article)
+        # An in-flight ingestion holds the article row; replay waits at most
+        # its 250ms lock timeout, persists nothing and asks the client to retry.
+        scalar(batch, "UPDATE driftread.articles SET title='batch update' WHERE id=%s RETURNING id", (article,))
+        assert scalar(writer, 'SELECT driftread.replay_personal_article_state(%s,%s,%s,%s)',
+                      (user, article, 'favorite', True)) == 'retry'
         writer.commit()
-        batch.commit()
         assert scalar(observer, 'SELECT count(*) FROM driftread.user_bookmarks WHERE user_id=%s AND article_id=%s', (user, article)) == 0
-        assert scalar(observer, "SELECT count(*) FROM driftread.sync_changes WHERE user_id=%s AND entity='user_bookmarks' AND sequence>%s", (user, before)) == 0
+        batch.commit()
         assert replay(writer, user, article, 'favorite') is True
         writer.commit()
         assert scalar(observer, 'SELECT count(*) FROM driftread.user_bookmarks WHERE user_id=%s AND article_id=%s', (user, article)) == 1

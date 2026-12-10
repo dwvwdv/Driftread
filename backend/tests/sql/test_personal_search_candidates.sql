@@ -40,15 +40,15 @@ BEGIN
    RAISE EXCEPTION 'candidate search changed policy matching/rank for %: % != %',query,actual,expected;
   END IF;
  END LOOP;
- IF NOT EXISTS(SELECT 1 FROM driftread.personal_publication_search(owner,'visible') WHERE id=clipped)
-  OR (SELECT search_vector @@ websearch_to_tsquery('simple','visible')
-      FROM driftread.articles WHERE id=clipped) THEN
-  RAISE EXCEPTION 'fixture did not preserve the summary-clipped lexeme';
+ -- The stored vector is the excerpt every policy may show, so the raw index
+ -- and the publication projection can never disagree.
+ IF EXISTS(SELECT 1 FROM driftread.articles a JOIN driftread.article_publications p ON p.id=a.id
+           WHERE a.search_vector IS DISTINCT FROM p.search_vector) THEN
+  RAISE EXCEPTION 'raw search vector diverged from the publication vector';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM driftread.personal_publication_search(owner,'"visible authorword"') WHERE id=phrase)
-  OR (SELECT search_vector @@ websearch_to_tsquery('simple','"visible authorword"')
-      FROM driftread.articles WHERE id=phrase) THEN
-  RAISE EXCEPTION 'fixture did not cover phrase-position fallback';
+ IF NOT EXISTS(SELECT 1 FROM driftread.personal_publication_search(owner,'visible') WHERE id=clipped)
+  OR NOT EXISTS(SELECT 1 FROM driftread.personal_publication_search(owner,'"visible authorword"') WHERE id=phrase) THEN
+  RAISE EXCEPTION 'summary excerpt or phrase positions lost';
  END IF;
  IF (SELECT id FROM driftread.personal_publication_search(owner,'visible',1))<>stronger THEN
   RAISE EXCEPTION 'forbidden body changed personal search ranking';

@@ -86,23 +86,25 @@ async def test_failure_records_attempt_but_not_success():
     from services.feed_refresh import refresh_one
     db=DB();row=source()
     with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(side_effect=ValueError('fetch failed'))): result=await refresh_one(db,row)
-    assert result.status=='failed' and [a['p_ok'] for _,a in db.rpcs]==[False]
+    assert result.status=='failed' and [n for n,_ in db.rpcs]==['begin_feed_refresh','finish_feed_refresh']
+    assert db.rpcs[-1][1]['p_ok'] is False
 @pytest.mark.asyncio
 async def test_304_advances_ok_without_article_writes():
     from services.feed_refresh import refresh_one
     db=DB();row=source();fetched=SimpleNamespace(not_modified=True,etag='e',last_modified=None)
     with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)): result=await refresh_one(db,row)
-    assert result.status=='not_modified' and [a['p_ok'] for n,a in db.rpcs if n=='record_source_fetch']==[False,True]
+    assert result.status=='not_modified' and [a['p_ok'] for n,a in db.rpcs if n=='finish_feed_refresh']==[True]
     assert not any(n=='articles' for n,_,_ in db.calls)
 
 @pytest.mark.asyncio
 async def test_success_record_survives_article_ingestion_failure():
     from services.feed_refresh import refresh_one
     db=DB();row=source();fetched=SimpleNamespace(not_modified=False,parsed=SimpleNamespace(articles=[]))
-    with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)),patch('services.feed_refresh.upsert_articles',side_effect=RuntimeError('business write failed')):
+    with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)),patch('services.feed_refresh.ingest_articles',side_effect=RuntimeError('business write failed')):
         result = await refresh_one(db,row)
     assert result.status == 'failed' and result.error == 'ingest_failed'
-    assert [a['p_ok'] for n,a in db.rpcs if n=='record_source_fetch']==[False,True]
+    # The source answered: reachability advances even though our write failed.
+    assert [a['p_ok'] for n,a in db.rpcs if n=='finish_feed_refresh']==[True]
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('role',['signal_only','private'])
