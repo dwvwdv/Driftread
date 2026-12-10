@@ -1491,7 +1491,7 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 
 驗證：文件一致性 `scripts/check_docs.py` 與 `git diff --check` 通過；backend／frontend 自動化結果於完成全套檢查後補入。**未驗證**：正式 Supabase 套用與刪除、Docker 容器部署、實機瀏覽器及 7–14 天容量趨勢。
 
-## 階段六十：高寫入表 Autovacuum 調參、容量逼近時追趕清理與有條件人工 VACUUM（PR 待定，issue #120，2026-12-10）
+## 階段六十：高寫入表 Autovacuum 調參、容量逼近時追趕清理與有條件人工 VACUUM（PR #122，issue #120，2026-12-10）
 
 #120 的 P1／P2。P0（PR #121）讓存活文章窗口可控，但空間回收仍依賴預設 Autovacuum 門檻（`articles` 約 7,086 dead tuples 才觸發），容量逼近時也沒有比反覆 `VACUUM FULL` 更好的操作路徑。本次讓一般回收跟上寫入，把「接近配額時怎麼做」變成有界、可觀測、預設安全的流程。
 
