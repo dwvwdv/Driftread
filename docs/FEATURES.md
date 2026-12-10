@@ -100,19 +100,22 @@ category 不命中 / 無 category）各對應一個 `p_mode` 字面值，由後�
 `If-None-Match` / `If-Modified-Since`。304 視為「成功但無變更」——更新 `last_fetched_at`
 與排程，不動文章、**不計失敗**。304 未回帶 validator 時保留舊值，否則後續每輪都會退回無條件抓取。
 
-> 「有沒有新文章」一律以 **upsert 前後的 article count 差值** 判定，不用 `upsert_articles()`
-> 的回傳值 —— 後者是被碰到的列數（含更新既有列），而 RSS feed 每輪都回同一批最新文章，
-> 拿它判斷會讓每個源都被視為永遠活躍、退避失效。
+> 「有沒有新文章」一律以入庫 RPC `ingest_feed_items` 回報的 **`inserted`（實際新增列數）** 判定，
+> 不用被碰到的列數（`touched`，含更新既有列）—— RSS feed 每輪都回同一批最新文章，
+> 拿它判斷會讓每個源都被視為永遠活躍、退避失效。項目指紋（URL＋內容 hash）與上次相同時
+> 整個略過入庫，視為無新增。
 
 **執行者**：`worker` 容器每 `FEED_REFRESH_TICK_SECONDS` 掃一輪；也可用
 `POST /api/admin/feeds/refresh-due` 手動踢，或由外部排程器驅動（此時可不啟用 worker）。
-單輪並發由 `asyncio.Semaphore` 限制，逐 feed 隔離例外 —— 一個壞源不會拖垮整批。
+單輪並發由 `asyncio.Semaphore` 限制，逐 feed 隔離例外 —— 一個壞源不會拖垮整批。每個 tick 在
+80% 的時間預算內連續消化多批到期來源（同一輪每個來源最多嘗試一次），並在開始前檢查
+[儲存護欄](CRAWLER_OPERATIONS.md#容量上限)：`driftread` schema 超過 `DRIFTREAD_STORAGE_LIMIT_MB` 時暫停抓取。
 
-單筆管理更新會無條件下載；零文章或上次入庫失敗的排程也重新下載。文章計數在每批入庫交易內維護，刷新（含 304）與 discover/import 以來源鎖重算歷史落差，應用層不寫回舊計數。最新抓取結果、失敗階段與欄位語義見 [來源抓取診斷](CRAWLER_OPERATIONS.md#來源抓取診斷106)。來源評審的 stale／舊引擎設定失敗恢復與最新佇列統計見 [評審恢復](SOURCE_REVIEW.md#恢復與佇列診斷106)。
+單筆管理更新會無條件下載；零文章或上次入庫失敗的排程也重新下載。文章計數由 `articles` 的 statement-level trigger 增量維護，所有文章寫入／刪除路徑都先鎖來源列；刷新（含 304）直接使用維護中的計數，discover/import 與人工修復仍可用 `reconcile_feed_article_count` 重算，應用層不寫回舊計數。最新抓取結果、失敗階段與欄位語義見 [來源抓取診斷](CRAWLER_OPERATIONS.md#來源抓取診斷106)。來源評審的 stale／舊引擎設定失敗恢復與最新佇列統計見 [評審恢復](SOURCE_REVIEW.md#恢復與佇列診斷106)。
 
 ## 2c. 主動發現管道
 
-增量版本抽取、中文種子優先名額、worker 狀態與正文縮減的現行行為及操作方式，見 [CRAWLER_OPERATIONS.md](CRAWLER_OPERATIONS.md)。文章以內容 hash 追蹤抽取，失敗保留待處理工作；正文縮減在 Compose 部署預設開啟（程式碼層未設定時仍關閉），保留文章身份與使用者關聯。另有**每來源文章上限**（全域設定 `article.cap`，預設啟用、每來源 1000 篇，來源可覆寫）：worker 每小時刪除超過上限的最舊文章，收藏、稍後讀與人工事件引用的文章不刪除也不計入，已讀紀錄隨文章刪除，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)。
+增量版本抽取、中文種子優先名額、worker 狀態與正文縮減的現行行為及操作方式，見 [CRAWLER_OPERATIONS.md](CRAWLER_OPERATIONS.md)。文章以內容 hash 追蹤抽取，失敗保留待處理工作；正文縮減在 Compose 部署預設開啟（程式碼層未設定時仍關閉），每小時一批、超過 14 天且沒有收藏／稍後讀的正文清成 NULL（主動發現執行中時另等外連抽取完成），保留文章身份與使用者關聯。另有**每來源文章上限**（全域設定 `article.cap`，預設啟用、每來源 1000 篇，來源可覆寫）：worker 每小時刪除超過上限的最舊文章，收藏、稍後讀與人工事件引用的文章不刪除也不計入，已讀紀錄隨文章刪除，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)。
 
 > ⚠ **預設關閉。** 這是唯一一個會主動對「沒人要求過的第三方網站」發出請求的迴圈，
 > 啟用前請先讀 [SECURITY.md 的自主發現章節](SECURITY.md)，特別是 DNS rebinding 那一節。
@@ -331,7 +334,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/personal-heat/history/repair` | 補算本人最近至多 20 筆 source-time 證據，保留當時健康觀測 |
 | GET | `/me/digest` | 指定日期／IANA timezone 的確定性日報，最多 100 篇 |
 | GET | `/me/rss` | Bearer 認證的私人摘要 RSS，最多 100 篇 |
-| GET | `/me/sync` | 帳號綁定 invalidation cursor 與有界 authoritative snapshot |
+| GET | `/me/sync` | 帳號綁定的快照 digest cursor 與有界 authoritative snapshot（快照改變才回 items） |
 | POST | `/me/sync/operations` | 離線 intent 的同交易授權／冪等寫入；失權 404，鎖繁忙 503 且保留 queue；見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md) |
 
 日報、RSS、同步契約及同 FastAPI 程序的 `/api/mcp/` 唯讀 MCP 工具見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md)。MCP 使用官方 SDK；提供讀取工具不需要啟用任何 AI 功能。
@@ -515,7 +518,7 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `manage_login_state` / `manage_sessions` | 20261012020000 | OTP bcrypt hash、嘗試／冷卻與管理 token SHA-256 hash；RLS 無 policy，所有 Data API roles（含 service_role）均撤銷存取，只由 backend 直連 PostgreSQL 使用 |
 | `review_oauth_registration_key` / `review_oauth_clients` / `review_oauth_requests` / `review_oauth_grants` / `review_oauth_codes` / `review_oauth_tokens` | 20261014010000 | 持久 DCR 簽名金鑰、管理員同意後保留的 ChatGPT client、待同意請求、窄權限 grant 與 token hash／重放 fencing；grant／refresh 的 null 到期表示管理員明確設定永久，access 仍短效；匿名 DCR 不新增 client 記錄；RLS 零 policy，撤銷所有 Data API roles，僅 privileged DATABASE_URL 使用 |
 | `feeds` | 001 + 003 + 005 + 006 | RSS 源本體（title / url / category / tags / language / archived_at…）＋健康度欄位 `consecutive_failures`、`last_failure_at`、`last_failure_reason`、`health_score`＋排程欄位 `next_fetch_at`、`fetch_interval_minutes`、`etag`、`last_modified`＋收割游標 `last_harvested_at`、`next_harvest_at`＋`search_vector`（020，generated tsvector，供全文搜尋）＋文章上限覆寫 `article_cap` 與淘汰水位線 `article_cap_evicted_through`（20261022120000） |
-| `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋） |
+| `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋；`20261210000300` 起只含標題＋摘要前 500 字元＋作者，不含正文） |
 | `user_feeds` | 002 + 021 + 022 | 訂閱關係＋`custom_title`（021，該使用者對這個訂閱的自訂顯示名稱，NULL 代表沿用 feed 原本的 title；只在這段 (user, feed) 關係內生效，不寫回 `feeds.title`）＋`muted_at`（022，靜音時間戳，NULL 代表未靜音；`list_reading_stream`／`reading_stream_unread_counts` 排除已靜音的訂閱，`GET /me/feeds` 與取消訂閱不受影響） |
 | `user_article_reads` | 002 | 已讀回報。一列的存在即代表「已讀」，`DELETE` 即「標為未讀」——沒有另外的已讀/未讀狀態欄位或新表。`GET /me/stream` 的 `is_read`／`GET /me/reads` 都直接查這張表 |
 | `user_bookmarks` | 002 | 收藏 / 稍後讀（`bookmark_type` 區分） |
@@ -531,11 +534,10 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `_migrations` | `migrate.py` 自建 | 已套用的 migration 檔名；RLS 開啟、anon/authenticated 無 table privilege |
 | `background_job_kinds` / `background_jobs` / `worker_alerts` | 20261009000000 / 20261009000100 | service-only 的佇列與 watchdog；見 [BACKGROUND_JOBS.md](BACKGROUND_JOBS.md) |
 | `article_storage_snapshots` | 20261013115249、20261022020000 | UTC 每日第一筆 aggregate 與每表容量／MVCC 統計（`tables`），保留 90 天；RLS 零 policy、service-only；見 [容量歷史](CRAWLER_OPERATIONS.md#每日容量歷史)、[每表容量與 MVCC 觀測](CRAWLER_OPERATIONS.md#每表容量與-mvcc-觀測)。同 migration 為 `worker_heartbeats` 新增 worker 自行回報的排程設定 `config`，並新增 `article_revisions(recorded_at)`、`worker_runs(kind, started_at DESC)` 索引 |
-| `article_revisions` / `article_discoveries` | 20261009000100、20261012000000、20261021100000 | service-only 版本 metadata／hash 與多入口證據，每篇最多保留 10 個版本；只有 `pubDate` 改變的重送不建立版本；`articles` 同時新增 canonical_url、discovered_at、timeline_at、backfill；見 [CONTENT_MODEL.md](CONTENT_MODEL.md) |
+| `article_revisions` | 20261009000100、20261012000000、20261021100000 | service-only 版本 metadata／hash（多入口證據表 `article_discoveries` 已於 20261210000300 移除），每篇最多保留 10 個版本；只有 `pubDate` 改變的重送不建立版本；`articles` 同時新增 canonical_url、discovered_at、timeline_at、backfill；見 [CONTENT_MODEL.md](CONTENT_MODEL.md) |
 | `article_publications`（view） | 20261009000300 | security_invoker、service-only 的閱讀 projection；見 [PUBLICATION.md](PUBLICATION.md) |
 | `event_objects` / `fact_articles` / `story_facts` / `event_relations` | 20261009000500 | service-only 人工集合、永久排除、關係與別名；見 [NON_AI_INTELLIGENCE.md](NON_AI_INTELLIGENCE.md) |
 | `user_heat_snapshots` | 20261009000650 | RLS 零 policy、service-only、沒有全文的本人熱度證據；最多 100 筆、30 日讀取／修復範圍，過期實體於本人下次 capture 清除；見 [NON_AI_INTELLIGENCE.md](NON_AI_INTELLIGENCE.md) |
-| `sync_clock` / `sync_changes` | 20261009000700 | service-only 序列與不含正文的 invalidation ledger；見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md) |
 
 來源 migration `20261009000200` 為 `feeds` 新增角色、鏡像群、first_party、正文政策及抓取／成功時間；設計與權限見 [SOURCE_MODEL.md](SOURCE_MODEL.md)。`20261015040607` 新增 `feeds.admitted_at`（收錄檢查完成時間）與 service-only RPC `find_mirror_sources`；見 [收錄前的來源身分檢查](SOURCE_MODEL.md#收錄前的來源身分檢查)。
 
@@ -551,7 +553,7 @@ db-side dedup，供 `GET /feeds/categories`、`GET /feeds/languages` 與偏好�
 
 目前文章列表／閱讀流／收藏／文章搜尋使用 `list_feed_publications`、`list_reading_publications`、`list_bookmark_publications`、`search_publications`；個人消費出口使用 `list_personal_publications`。排序為 `timeline_at,id`，搜尋加上 rank，cursor 綁定 endpoint／user／query。舊 `list_reading_stream`、`list_feed_articles`、`search_articles` 保持原 return contract 作為相容 wrapper，不代表可以繞過 publication。未讀數與範圍已讀同樣依 projection 與本人未靜音訂閱決定；詳見 [PUBLICATION.md](PUBLICATION.md)。
 
-這些 RPC 都是 service-only `SECURITY INVOKER`，後端顯式帶 user_id；RLS 是縱深防禦而非 service-role 查詢隔離本身。同步 trigger 的窄範圍 DEFINER 例外見 [SECURITY.md](SECURITY.md#32-非-ai-消費出口共用權限與持久化狀態issue-63)。
+這些 RPC 都是 service-only `SECURITY INVOKER`，後端顯式帶 user_id；RLS 是縱深防禦而非 service-role 查詢隔離本身。個人同步改為快照 digest，不再有同步 trigger 或 ledger（見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md#同步與離線快取的限制)）。
 
 Migration 020（全文搜尋）為 `articles`／`feeds` 各加一個 `search_vector`
 `GENERATED ALWAYS AS ... STORED` tsvector 欄位（固定用 `simple` config，不對任何語言做
@@ -643,7 +645,11 @@ DELETE FROM discovery_targets
 | 自動封存門檻 | 連續失敗 10 次 | `services/feed_refresh.py::AUTO_ARCHIVE_FAILURE_THRESHOLD`（`routers/admin.py` re-export）|
 | 排程掃描間隔 | 300 秒（`FEED_REFRESH_TICK_SECONDS`）| `services/feed_refresh.py::tick_seconds()` |
 | 單輪處理上限 | 50 個 feed（`FEED_REFRESH_BATCH_SIZE`，端點可指定 1–500）| `services/feed_refresh.py::batch_size()` |
-| 單輪並發抓取上限 | 5（`FEED_REFRESH_CONCURRENCY`，端點可指定 1–20）| `services/feed_refresh.py::concurrency()` |
+| 單輪並發抓取上限 | 10（`FEED_REFRESH_CONCURRENCY`，端點可指定 1–20）| `services/feed_refresh.py::concurrency()` |
+| 每個 tick 的消化時間預算 | tick 的 80%（預設 240 秒），每個來源每輪最多嘗試一次 | `services/feed_refresh.py::refresh_due()` |
+| 儲存護欄 | `driftread` schema 250 MB（`DRIFTREAD_STORAGE_LIMIT_MB`，0 關閉）；超過即暫停排程抓取 | `services/feed_refresh.py::storage_limit_bytes()` |
+| 正文縮減排程 | 14 天、每批 1000 篇、每 60 分鐘（`ARTICLE_RETENTION_*`）；只保護收藏／稍後讀 | `services/retention.py` |
+| 外連 host 查詢 | 每次最多 1000 個 host；完成／重試標記每次最多 400 篇 | `migrations/20261210000300_lean_pipeline.sql` |
 | 個別 feed 抓取間隔 | 15 分 ~ 1440 分，起始 60 分 | `services/feed_refresh.py::next_interval()` |
 | 留言 feed 判斷 | 至少 3 個項目、80% 以上連結為 `#comment-N` | `services/source_identity.py::items_look_like_comments()` |
 | 鏡像來源判斷 | 至少 5 個項目（取前 100），雙向重疊各 80%；`admitted_at` 寫入前（某次抓取的項目達 5 個且通過檢查，或管理者解除封存）每次排程抓取都檢查 | `services/source_identity.py::find_mirror_source()` |
@@ -663,8 +669,7 @@ DELETE FROM discovery_targets
 | 來源入庫觀察視窗 | 最近 24 小時（預設）或 7 天；列出前 `limit`（1–50，預設 10）個來源 | `services/ingest_activity.py::WINDOW_HOURS`、`WINDOW_CHOICES` |
 | 新增量標示門檻 | 單一來源 24 小時新增 ≥ 500 篇；7 天視窗為 ≥ 3,500 篇（只標示，不限額） | `services/ingest_activity.py::INGEST_ALERT_NEW_ARTICLES` |
 | 版本更新標示門檻 | 單一來源在視窗內版本更新 ≥ 200 次，或至少 30 次且每篇平均 ≥ 3 次；24 小時與 7 天視窗相同，不隨視窗放大（每篇只保留 10 版，放大會讓 7 天漏掉 24 小時已標示的來源），所以 7 天也會標示較慢但持續的重送（只標示，不節流或封存；版本數為下限） | `services/ingest_activity.py::REVISION_ALERT_*` |
-| 每表容量快照範圍 | `driftread` 依總量前 25 大的表，另固定包含 articles、article_revisions、article_discoveries、sync_changes、discovery_targets、background_jobs；與每日容量同樣保存 90 天 | `migrations/20261022020000_storage_observability.sql` |
-| 來源證據 `last_seen_at` 更新頻率 | 同一入口最多每 6 小時一次；觀測 hash 改變時立即更新 | `migrations/20261021100000_ingest_write_amplification.sql` |
+| 每表容量快照範圍 | `driftread` 依總量前 25 大的表，另固定包含 articles、article_revisions、discovery_targets、background_jobs（已移除的 article_discoveries、sync_changes 名稱仍在清單中但不再存在）；與每日容量同樣保存 90 天 | `migrations/20261022020000_storage_observability.sql` |
 | **主動發現總開關** | **關**（`FEED_DISCOVERY_ENABLED`）| `services/discovery_config.py` |
 | 發現週期間隔 | 900 秒（`FEED_DISCOVERY_TICK_SECONDS`）| `discovery_config.py::tick_seconds()` |
 | 單輪收割 feed 數 | 10（`..._HARVEST_BATCH_SIZE`）| `discovery_config.py` |

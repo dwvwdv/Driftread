@@ -15,7 +15,7 @@ RENEW_SECONDS = 30
 # an unavailable queue. Idle loops otherwise sleep until the next due job.
 POLL_SECONDS = 30
 TIMEOUT_SECONDS = {"refresh": 900, "discovery": 1800, "retention": 900, "source_review": 900,
-                   "storage": 300, "article_cap": 900, "article_ttl": 900, "storage_guard": 300}
+                   "storage": 300, "article_cap": 900, "article_ttl": 900}
 
 
 @dataclass(frozen=True)
