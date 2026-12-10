@@ -107,9 +107,6 @@ async def test_review_loop_disabled_then_hot_enabled_preserves_queue(monkeypatch
     class TrackingQueue(MemoryQueue):
         async def reconcile(self):
             calls.append('reconcile')
-            if calls.count('reconcile') == 2:
-                db.rows('app_settings').append({'key': SOURCE_REVIEW_KEY, 'version': 1,
-                                                 'value': {'enabled': True}})
             return 0
 
         async def enqueue(self, kind, interval):
@@ -129,12 +126,23 @@ async def test_review_loop_disabled_then_hot_enabled_preserves_queue(monkeypatch
 
     recorder = SimpleNamespace(worker_id='review-worker', pulse=AsyncMock(side_effect=pulse),
                                begin=AsyncMock(return_value='run'), finish=AsyncMock())
+    real_sleep = worker._sleep
+
+    async def disabled_wait(stop_event, seconds):
+        # The disabled switch is re-read after each wait; enable it while idle.
+        calls.append('disabled')
+        db.rows('app_settings').append({'key': SOURCE_REVIEW_KEY, 'version': 1,
+                                         'value': {'enabled': True}})
+        await real_sleep(stop_event, 0.001)
+
     with patch.object(worker, 'get_client', return_value=db), \
          patch.object(worker, 'JobQueue', TrackingQueue), \
+         patch.object(worker, '_sleep', disabled_wait), \
          patch.object(worker, '_prepare_source_reviews', action), \
          patch.object(worker, 'OperationsRecorder', return_value=recorder):
         await asyncio.wait_for(worker.run_source_review_forever(stop), 1)
-    assert calls == ['reconcile', 'reconcile', 'enqueue', 'claim', 'prepare']
+    # Nothing touches the queue while disabled; one poll claims once enabled.
+    assert calls == ['disabled', 'reconcile', 'enqueue', 'claim', 'prepare']
     recorder.finish.assert_awaited_once_with('run', 'succeeded', {'processed': 1, 'failed': 0}, None)
 
 
