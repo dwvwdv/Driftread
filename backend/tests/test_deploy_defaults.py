@@ -37,14 +37,28 @@ def compose_environment(service: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("service", ["api", "worker"])
-def test_compose_example_enables_retention_but_keeps_override(service):
+def test_compose_example_enables_retention_but_keeps_override(service, monkeypatch):
+    for name in ("ARTICLE_RETENTION_DAYS", "ARTICLE_RETENTION_BATCH_SIZE", "ARTICLE_RETENTION_INTERVAL_MINUTES"):
+        monkeypatch.delenv(name, raising=False)
     env = compose_environment(service)
     # `${VAR:-true}`: unset or empty → true; an explicit false in .env wins.
     assert env["ARTICLE_RETENTION_ENABLED"] == "${ARTICLE_RETENTION_ENABLED:-true}"
-    # The schedule itself is unchanged by #117.
-    assert env["ARTICLE_RETENTION_DAYS"] == "${ARTICLE_RETENTION_DAYS:-30}"
-    assert env["ARTICLE_RETENTION_BATCH_SIZE"] == "${ARTICLE_RETENTION_BATCH_SIZE:-200}"
-    assert env["ARTICLE_RETENTION_INTERVAL_MINUTES"] == "${ARTICLE_RETENTION_INTERVAL_MINUTES:-1440}"
+    # Compose mirrors the code defaults in services.retention.
+    assert env["ARTICLE_RETENTION_DAYS"] == "${ARTICLE_RETENTION_DAYS:-%d}" % retention.retention_days()
+    assert env["ARTICLE_RETENTION_BATCH_SIZE"] == "${ARTICLE_RETENTION_BATCH_SIZE:-%d}" % retention.batch_size()
+    assert env["ARTICLE_RETENTION_INTERVAL_MINUTES"] == (
+        "${ARTICLE_RETENTION_INTERVAL_MINUTES:-%d}" % (retention.tick_seconds() // 60))
+
+
+@pytest.mark.parametrize("service", ["api", "worker"])
+def test_compose_refresh_defaults_match_code(service, monkeypatch):
+    from services import feed_refresh
+    monkeypatch.delenv("FEED_REFRESH_CONCURRENCY", raising=False)
+    monkeypatch.delenv("DRIFTREAD_STORAGE_LIMIT_MB", raising=False)
+    env = compose_environment(service)
+    assert env["FEED_REFRESH_CONCURRENCY"] == "${FEED_REFRESH_CONCURRENCY:-%d}" % feed_refresh.concurrency()
+    assert env["DRIFTREAD_STORAGE_LIMIT_MB"] == (
+        "${DRIFTREAD_STORAGE_LIMIT_MB:-%d}" % (feed_refresh.storage_limit_bytes() // (1024 * 1024)))
 
 
 def test_retention_switch_is_independent_of_other_compose_switches():
