@@ -548,3 +548,22 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 ### 驗證
 
 - 守門加上後 backend 全部 1909 項通過（含本機 PostgreSQL 16）。第一版把解析失敗做成一般 `OSError` 時有 7 項 SSRF 測試失敗，改成 `gaierror` 子類並放行 IP 字面值後全數通過；`scripts/check_docs.py` 通過。
+
+## 階段七十二：匯入來源時就決定語言（PR #134，2026-12-11）
+
+排程刷新早就用 `services/language.py` 的規則決定來源語言（保留既有值 → feed 宣告的語言正規化成主語言 → 從標題與摘要保守偵測），但 OPML 匯入、Auto-discover 匯入與後台網址匯入建立來源時只存 feed 宣告的原始值。結果是新來源在第一次排程抓取前，語言要嘛是空的、要嘛是 `en-US`／`EN_us` 這類值，不會出現在對應的語言篩選裡，`/feeds/languages` 也會多出一個只活到下次抓取的選項；使用者剛訂閱時的推薦訊號也少了語言。
+
+- 三個匯入路徑改用 `resolve_feed_language(parsed)`。OPML 與後台路徑在 async handler 裡，偵測丟到 thread 執行，不卡 event loop；Auto-discover 本來就整段在 worker thread。
+- 樣本上限沿用原模組（最多 12 篇、12,000 字），OPML 每個來源多一次有界的偵測，相較於逐一抓 feed 的時間可忽略。
+- TODO「OPML 與網址匯入完成後執行語言偵測」打勾。
+
+### 沒做的事
+
+- 後台網址匯入對既有 URL 仍是 upsert 覆寫 metadata（含語言），這是原本的行為，這次只把寫入的值換成正規化後的結果。
+- 收錄評審（`source_review.py`）的候選資料仍存原始宣告值，那是給審核看的證據，不是來源本身的語言。
+- 受控 category/tag vocabulary 與分類建議另案處理。
+
+### 驗證
+
+- 三個路徑各新增一項測試（`EN_us` → `en`、`en-GB` → `en`、`ja-JP` → `ja`，OPML 另驗沒有宣告時由中文內容偵測為 `zh`）；既有一項 OPML 測試的假文章補上真實型別的 `title`／`summary`。
+- backend 全部 1918 項通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。

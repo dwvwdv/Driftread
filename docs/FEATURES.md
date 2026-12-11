@@ -9,7 +9,7 @@
 
 | 功能 | 狀態 | 說明 | 相關程式 |
 |------|------|------|----------|
-| 信息源瀏覽 | ✅ | 分頁、分類 / 語言 / tag 組合篩選（可從卡片上的 tag 直接點擊篩選）、關鍵字搜尋 | `routers/feeds.py`、`components/feed-list` |
+| 信息源瀏覽 | ✅ | 分頁、分類 / 語言 / tag 組合篩選（可從卡片上的 tag 直接點擊篩選）、關鍵字搜尋。來源語言存 ISO-639-1 主語言（`en`、`zh`…），規則在 `services/language.py`：保留既有值，否則用 feed 宣告的語言，再否則從標題與摘要保守偵測，信心不足就留空；排程刷新、Auto-discover 匯入、OPML 匯入與後台網址匯入都用同一套規則，新來源一建立就在正確的語言篩選裡 | `routers/feeds.py`、`components/feed-list` |
 | 文章預覽與全文閱讀 | ✅ | feed 詳情帶完整文章列表（cursor 分頁「載入更多」，登入後每篇可直接切換已讀／收藏）；閱讀頁顯示快取的全文（`content` 走 `[innerHTML]` 由 DomSanitizer 過濾，`summary` 是純文字預覽）| `routers/articles.py`、`rss_parser.py`、`components/feed-detail`、`components/article-reader` |
 | 猜你喜歡 | ✅ | 以訂閱、偏好與已登入者的持久化回饋（喜歡／不喜歡／跳過、收藏來源）推出未訂閱的 feed，以「喜歡 / 跳過」按鈕表態（無滑動手勢），卡片附「推薦理由」，另有「再推薦一批」 | `routers/recommendations.py`、`components/recommendations` |
 | 用戶系統 | ✅ | Supabase Auth（email / password）；JWT 由後端驗證，依 token `alg` 分流 HS256 shared secret 或 JWKS（ES256／RS256，見 `docs/SECURITY.md` #31）。前端 Supabase 設定由 `frontend` 容器啟動時 render 進 `env.js`（runtime config），官方 GHCR image 帶對的環境變數即可用，見第 4 節 | `auth.py`、`services/auth.ts`、`services/runtime-config.ts` |

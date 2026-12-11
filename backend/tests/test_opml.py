@@ -159,7 +159,7 @@ def test_import_opml_subscribes_once_to_aliases_in_the_same_file(client):
       <outline text="feed" xmlUrl="https://a.example/feed"/>
       <outline text="rss" xmlUrl="https://a.example/rss"/>
     </body></opml>"""
-    items = [MagicMock(url=f"https://a.example/post/{i}") for i in range(6)]
+    items = [MagicMock(url=f"https://a.example/post/{i}", title=None, summary=None) for i in range(6)]
 
     async def fake_validate(url):
         return url
@@ -187,3 +187,48 @@ def test_import_opml_subscribes_once_to_aliases_in_the_same_file(client):
         "https://a.example/rss: same items as https://a.example/feed; subscribed to that feed only"
     ]
     create.assert_called_once()
+
+
+def test_import_opml_stores_the_resolved_language(client):
+    """An imported source gets the same language policy as a scheduled
+    refresh: metadata is normalized and a missing one is detected from text."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    c, mock_db = client
+    opml = b"""<opml version="2.0"><body>
+      <outline text="en" xmlUrl="https://en.example/rss"/>
+      <outline text="zh" xmlUrl="https://zh.example/rss"/>
+    </body></opml>"""
+    zh_posts = [SimpleNamespace(url=f"https://zh.example/p/{i}", title="今天在城市邊緣散步時看見的風景與想法",
+                                summary="漂流閱讀是一個幫助讀者發現新資訊來源的平台") for i in range(4)]
+
+    async def fake_validate(url):
+        return url
+
+    async def fake_fetch(url):
+        if url.startswith("https://en."):
+            return SimpleNamespace(title="En", description=None, website_url=None, language="EN_us", articles=[])
+        return SimpleNamespace(title="中文", description=None, website_url=None, language=None, articles=zh_posts)
+
+    stored = []
+
+    def create(db, data):
+        stored.append(data)
+        return {"id": f"feed-{len(stored)}"}
+
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[{"feed_id": "x"}])
+    with (
+        patch("routers.opml.validate_fetch_url", new=fake_validate),
+        patch("routers.opml.fetch_and_parse", new=fake_fetch),
+        patch("routers.opml.screen_new_source", return_value=None),
+        patch("routers.opml.import_readable_source", side_effect=create),
+    ):
+        resp = c.post(
+            "/api/me/import/opml",
+            headers={"Authorization": f"Bearer {_token()}"},
+            files={"file": ("feeds.opml", opml, "text/x-opml")},
+        )
+
+    assert resp.status_code == 200
+    assert [d["language"] for d in stored] == ["en", "zh"]
