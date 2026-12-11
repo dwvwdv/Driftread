@@ -61,6 +61,10 @@ export class Search {
   private activeQuery = signal('');
   language = signal<string | null>(null);
   languages = signal<string[]>([]);
+  /** 「只搜我訂閱的來源」: article tab only, and only while signed in (the
+   * backend answers 401 for an anonymous caller). Cleared on sign-out. */
+  subscribedOnly = signal(false);
+  signedIn = computed(() => !!this.auth.session()?.user?.id);
 
   articleItems = signal<ArticleSearchResult[]>([]);
   articleRows = computed(() =>
@@ -118,6 +122,7 @@ export class Search {
       const userId = this.auth.session()?.user?.id ?? null;
       if (this.articlesIdentity === userId) return;
       this.articlesIdentity = userId;
+      if (!userId) this.subscribedOnly.set(false);
       this.articleLoadedForKey = null;
       if (this.hasQuery && this.tabIndex() === 0) this.loadArticles();
     });
@@ -131,12 +136,17 @@ export class Search {
     return this.hasQuery ? '沒有符合的結果。' : '輸入關鍵字開始搜尋。';
   }
 
+  get articleEmptyMessage(): string {
+    return this.hasQuery && this.subscribedOnly() ? '你訂閱的來源裡沒有符合的文章。' : this.emptyMessage;
+  }
+
   /** Identifies "the same search" across a tab switch or a page-2 request —
    * query text plus the language filter, both of which change what the
    * backend returns. Re-submitting the same query with the same filter while
    * results are already loaded is a no-op rather than a wasted request. */
   private get searchKey(): string {
-    return `${this.activeQuery()}\u0000${this.language() ?? ''}`;
+    const scope = this.subscribedOnly() ? 'mine' : 'all';
+    return `${this.activeQuery()}\u0000${this.language() ?? ''}\u0000${scope}`;
   }
 
   submit(): void {
@@ -156,6 +166,11 @@ export class Search {
     if (this.hasQuery) this.loadActiveTab();
   }
 
+  onSubscribedOnly(checked: boolean): void {
+    this.subscribedOnly.set(checked);
+    if (this.hasQuery && this.tabIndex() === 0) this.loadActiveTab();
+  }
+
   private loadActiveTab(): void {
     if (this.tabIndex() === 0) {
       if (this.articleLoadedForKey !== this.searchKey) this.loadArticles();
@@ -172,7 +187,8 @@ export class Search {
     this.articleLoading.set(true);
     this.articleLoadingMore.set(false);
     this.articleError.set('');
-    this.search.searchArticles(q, this.language(), null, PAGE_SIZE).subscribe({
+    const mine = this.subscribedOnly();
+    this.search.searchArticles(q, this.language(), null, PAGE_SIZE, mine).subscribe({
       next: (page) => {
         if (generation !== this.articleGeneration) return;
         this.articleItems.set(page.items);
@@ -192,7 +208,9 @@ export class Search {
     if (!cursor || this.articleLoadingMore()) return;
     const generation = this.articleGeneration;
     this.articleLoadingMore.set(true);
-    this.search.searchArticles(this.activeQuery(), this.language(), cursor, PAGE_SIZE).subscribe({
+    const q = this.activeQuery();
+    const mine = this.subscribedOnly();
+    this.search.searchArticles(q, this.language(), cursor, PAGE_SIZE, mine).subscribe({
       next: (page) => {
         if (generation !== this.articleGeneration) return;
         this.articleItems.update((items) => [...items, ...page.items]);

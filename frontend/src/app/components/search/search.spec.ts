@@ -53,6 +53,9 @@ function resultPage<T>(items: T[], nextCursor: string | null = null) {
 describe('Search', () => {
   let articleCalls: { q: string; language: string | null | undefined; cursor: string | null | undefined }[];
   let feedCalls: { q: string; language: string | null | undefined; cursor: string | null | undefined }[];
+  /** The subscribedOnly flag of each searchArticles call, kept apart from
+   * articleCalls so the existing toEqual expectations stay as they are. */
+  let articleScopes: boolean[];
   let articleResponses: Subject<PaginatedArticleSearchResults>[];
   let feedResponses: Subject<PaginatedFeedSearchResults>[];
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
@@ -65,12 +68,20 @@ describe('Search', () => {
     articleCalls = [];
     feedCalls = [];
     articleResponses = [];
+    articleScopes = [];
     feedResponses = [];
     session = signal<{ user: { id: string } } | null>(null);
 
     const search = {
-      searchArticles: (q: string, language?: string | null, cursor?: string | null) => {
+      searchArticles: (
+        q: string,
+        language?: string | null,
+        cursor?: string | null,
+        _limit?: number,
+        subscribedOnly = false,
+      ) => {
         articleCalls.push({ q, language, cursor });
+        articleScopes.push(subscribedOnly);
         const subject = new Subject<PaginatedArticleSearchResults>();
         articleResponses.push(subject);
         return subject;
@@ -242,5 +253,58 @@ describe('Search', () => {
     p.onTab(0);
     // Switching back to the (now identity-invalidated) article tab reloads.
     expect(articleCalls.length).toBe(2);
+  });
+
+  it('searches only subscriptions when the box is ticked, and pages in the same scope', () => {
+    const p = setup();
+    session.set({ user: { id: 'user-1' } });
+    detect();
+    p.query = 'rust';
+    p.submit();
+    articleResponses[0].next(resultPage([articleResult(1)], 'cursor-1'));
+
+    p.onSubscribedOnly(true);
+    expect(articleScopes).toEqual([false, true]);
+    expect(articleCalls[1].cursor).toBeNull();
+    articleResponses[1].next(resultPage([articleResult(2)], 'cursor-2'));
+    expect(p.articleItems().map((a) => a.id)).toEqual(['article-2']);
+
+    p.loadMoreArticles();
+    expect(articleScopes[2]).toBe(true);
+    expect(articleCalls[2].cursor).toBe('cursor-2');
+  });
+
+  it('does not refetch when ticking the box with no query yet', () => {
+    const p = setup();
+    session.set({ user: { id: 'user-1' } });
+    detect();
+    p.onSubscribedOnly(true);
+    expect(articleCalls.length).toBe(0);
+  });
+
+  it('clears the subscriptions-only scope on sign-out', () => {
+    const p = setup();
+    session.set({ user: { id: 'user-1' } });
+    detect();
+    p.query = 'rust';
+    p.submit();
+    p.onSubscribedOnly(true);
+    expect(p.signedIn()).toBe(true);
+
+    session.set(null);
+    detect();
+    expect(p.subscribedOnly()).toBe(false);
+    expect(p.signedIn()).toBe(false);
+    expect(articleScopes[articleScopes.length - 1]).toBe(false);
+  });
+
+  it('says the empty result came from the subscriptions-only scope', () => {
+    const p = setup();
+    session.set({ user: { id: 'user-1' } });
+    detect();
+    p.query = 'rust';
+    p.submit();
+    p.onSubscribedOnly(true);
+    expect(p.articleEmptyMessage).toBe('你訂閱的來源裡沒有符合的文章。');
   });
 });

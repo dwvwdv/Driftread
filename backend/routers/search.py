@@ -34,6 +34,7 @@ _MAX_QUERY_LEN = 200
 def search_articles(
     q: str = Query(..., min_length=1, max_length=_MAX_QUERY_LEN),
     language: str | None = None,
+    subscribed_only: bool = False,
     cursor: str | None = None,
     limit: int = Query(20, ge=1, le=100),
     user: AuthUser | None = Depends(get_optional_user),
@@ -44,7 +45,17 @@ def search_articles(
     caller gets their own read/bookmark state resolved per row, an anonymous
     one gets both false rather than the request failing. Kept separate from
     search_feeds below per that item's "Feed 名稱／描述搜尋與文章搜尋分開呈現"."""
-    scope = cursor_scope("search_publications", q=q, language=language, user_id=user.id if user else None)
+    if subscribed_only and user is None:
+        # 「只搜我訂閱的來源」 needs to know whose subscriptions; an anonymous
+        # caller has none, so say so instead of returning an empty page.
+        raise HTTPException(status_code=401, detail="Sign in to search your subscriptions")
+    # The flag joins the scope only when set, so cursors handed out for the
+    # public search before this option existed stay valid.
+    extra = {"subscribed_only": True} if subscribed_only else {}
+    scope = cursor_scope(
+        "search_publications", q=q, language=language,
+        user_id=user.id if user else None, **extra,
+    )
     cursor_rank: float | None = None
     cursor_sort_at: str | None = None
     cursor_id: str | None = None
@@ -54,18 +65,20 @@ def search_articles(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="Invalid cursor") from exc
 
-    result = db.rpc(
-        "search_publications",
-        {
-            "p_query": q,
-            "p_user_id": user.id if user else None,
-            "p_language": language,
-            "p_cursor_rank": cursor_rank,
-            "p_cursor_sort_at": cursor_sort_at,
-            "p_cursor_id": cursor_id,
-            "p_limit": limit,
-        },
-    ).execute()
+    params = {
+        "p_query": q,
+        "p_user_id": user.id if user else None,
+        "p_language": language,
+        "p_cursor_rank": cursor_rank,
+        "p_cursor_sort_at": cursor_sort_at,
+        "p_cursor_id": cursor_id,
+        "p_limit": limit,
+    }
+    # search_subscribed_publications (migration 20261211110000) is the same
+    # search limited to the caller's own subscriptions; p_user_id is required
+    # there and is always the authenticated caller.
+    function = "search_subscribed_publications" if subscribed_only else "search_publications"
+    result = db.rpc(function, params).execute()
 
     items = [ArticleSearchResult(**row) for row in result.data]
     next_cursor = None

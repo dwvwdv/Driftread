@@ -21,6 +21,16 @@
       }
     </select>
   </label>
+  @if (signedIn() && tabIndex() === 0) {
+    <label class="ob-checkbox">
+      <input
+        type="checkbox"
+        [checked]="subscribedOnly()"
+        (change)="onSubscribedOnly($any($event.target).checked)"
+      />
+      只搜我訂閱的來源
+    </label>
+  }
   <button type="submit" class="ob-btn ob-btn--primary" [disabled]="!query.trim()">搜尋</button>
 </form>
 
@@ -33,7 +43,7 @@
         <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="loadArticles()">重試</button>
       </ob-error>
     } @else if (!hasQuery || articleItems().length === 0) {
-      <ob-empty [message]="emptyMessage" />
+      <ob-empty [message]="articleEmptyMessage" />
     } @else {
       <div class="list">
         @for (row of articleRows(); track row.article.id) {
