@@ -29,6 +29,18 @@ describe('SearchService', () => {
     req.flush({ items: [], next_cursor: null });
   });
 
+  it('searchArticles sends subscribed_only only when asked', () => {
+    service.searchArticles('rust', null, null, 20, true).subscribe();
+    const req = httpMock.expectOne((r) => r.url.endsWith('/search/articles'));
+    expect(req.request.params.get('subscribed_only')).toBe('true');
+    req.flush({ items: [], next_cursor: null });
+
+    service.searchArticles('rust').subscribe();
+    const plain = httpMock.expectOne((r) => r.url.endsWith('/search/articles'));
+    expect(plain.request.params.has('subscribed_only')).toBe(false);
+    plain.flush({ items: [], next_cursor: null });
+  });
+
   it('searchArticles includes language and cursor when given', () => {
     service.searchArticles('rust', 'en', 'cursor-1', 10).subscribe();
 

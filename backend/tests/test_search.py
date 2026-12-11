@@ -167,6 +167,40 @@ def test_search_articles_decodes_cursor_into_rpc_params(client):
     assert params["p_cursor_id"] == "11111111-1111-1111-1111-111111111111"
 
 
+def test_search_articles_subscribed_only_uses_the_callers_scope(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_article_row()])
+
+    resp = c.get(
+        "/api/search/articles",
+        params={"q": "hello", "subscribed_only": "true", "limit": 1},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "search_subscribed_publications"
+    assert params["p_user_id"] == "user-abc"
+    assert params["p_query"] == "hello"
+    cursor = resp.json()["next_cursor"]
+    # A cursor from the subscribed scope can't continue the public search.
+    resp = c.get(
+        "/api/search/articles",
+        params={"q": "hello", "cursor": cursor},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert resp.status_code == 400
+
+
+def test_search_articles_subscribed_only_requires_sign_in(client):
+    c, mock_db = client
+
+    resp = c.get("/api/search/articles", params={"q": "hello", "subscribed_only": "true"})
+
+    assert resp.status_code == 401
+    mock_db.rpc.assert_not_called()
+
+
 # --- /search/feeds ----------------------------------------------------------
 
 

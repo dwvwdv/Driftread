@@ -317,6 +317,9 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       （`ts_headline` 命中摘要片段——只對已分頁過的那一頁呼叫，不是對每筆命中都算；
       文章搜尋帶 `feed_title`／`published_at`／`fetched_at`／`is_read`／`is_bookmarked`，
       未登入則後兩者皆為 false，同 `list_feed_articles` 既有模式）
+- [x] 登入後可只搜自己訂閱的來源。
+      （`GET /search/articles?subscribed_only=true` ← `search_subscribed_publications()`，
+      migration `20261211110000_search_subscribed.sql`；前端 `/search` 文章分頁的勾選框）
 
 ### 資料夾與來源控制
 

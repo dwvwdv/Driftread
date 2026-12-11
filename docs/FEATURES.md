@@ -25,7 +25,7 @@
 | 開放 API 匯入 | ✅ | `POST /api/admin/feeds/from-url`，供外部腳本 / 擴充使用 | `routers/admin.py` |
 | 瀏覽器擴充 | ✅ | 任何網站一鍵加入 feed（Chromium 系，開發版載入） | `extension/` |
 | **行動裝置閱讀出口（PWA）** | ✅ | 可安裝到主畫面（manifest + `@angular/service-worker`，SW 只快取 app shell、不快取 `/api/`）；`/me/offline` 依帳號在 IndexedDB 保存 `/me/sync` 最近 100 篇摘要，離線閱讀與已讀／收藏／稍後讀排隊，重新連線經 `/me/sync/operations` 重送；切換帳號／登出清空私人快取（[設計](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）| `frontend/ngsw-config.json`、`frontend/src/app/offline/`、`components/offline-reading` |
-| 全文搜尋 | ✅ | 文章（標題／摘要／作者／全文）與 Feed（名稱／描述）分開搜尋，PostgreSQL tsvector + GIN index，cursor 分頁依相關度排序，附命中摘要片段 | `routers/search.py`、`migrations/020_full_text_search.sql`、`components/search` |
+| 全文搜尋 | ✅ | 文章（標題／摘要／作者／全文）與 Feed（名稱／描述）分開搜尋，PostgreSQL tsvector + GIN index，cursor 分頁依相關度排序，附命中摘要片段；登入後文章搜尋可勾「只搜我訂閱的來源」 | `routers/search.py`、`migrations/020_full_text_search.sql`、`migrations/20261211110000_search_subscribed.sql`、`components/search` |
 
 ## 1b. 非 AI 功能與操作索引
 
@@ -292,7 +292,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 | Method | 路徑 | 說明 |
 |--------|------|------|
-| GET | `/search/articles` | 搜尋文章標題／摘要／作者／全文。`q`（必填，1–200 字）、`language` 可選、cursor 分頁（`cursor`／`limit`，上限 100，依相關度 `rank` 排序，同分再依日期／id 決勝）。帶有效 token 時每筆帶呼叫者自己的 `is_read`／`is_bookmarked`；每筆附命中摘要片段（`ts_headline`，從 summary／content 中實際命中查詢的那個取） |
+| GET | `/search/articles` | 搜尋文章標題／摘要／作者／全文。`q`（必填，1–200 字）、`language` 可選、cursor 分頁（`cursor`／`limit`，上限 100，依相關度 `rank` 排序，同分再依日期／id 決勝）。帶有效 token 時每筆帶呼叫者自己的 `is_read`／`is_bookmarked`；`subscribed_only=true` 只搜呼叫者自己訂閱的來源（含已靜音的訂閱，不含封存來源；未登入回 401，cursor 不能跨範圍沿用）；每筆附命中摘要片段（`ts_headline`，從 summary／content 中實際命中查詢的那個取） |
 | GET | `/search/feeds` | 搜尋 Feed 名稱／描述，排除已封存來源。參數形狀同上 |
 
 ### Discover（公開，有 rate limit）

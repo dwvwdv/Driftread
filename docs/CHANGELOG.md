@@ -591,3 +591,23 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - 新增 `tests/sql/test_stream_mute_keywords.sql` 與 `test_stream_mute_keywords_postgres.py`（真 PostgreSQL：大小寫、`50%_off` 字面比對、資料夾版本、未讀數、別人不受影響、全部已讀含被靜音文章、重複與前後空白被約束擋下、ledger 清空後重跑兩次、三個函式各只有一個 overload、anon／authenticated 不能呼叫）；`test_mute_keywords.py` 涵蓋 API 與熱度過濾。
 - backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過、`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：瀏覽器實際操作，以及正式環境套用 migration（部署由使用者決定）。
+
+## 階段七十四：搜尋可以只搜自己訂閱的來源（PR #136，2026-12-11）
+
+文章搜尋原本一律搜整個目錄。目錄越大，想找「我之前在哪個來源看過的那篇」就越難，結果會被沒訂閱的來源淹沒。這次在文章搜尋加上「只搜我訂閱的來源」。
+
+- 新函式 `search_subscribed_publications(p_user_id, ...)`（migration `20261211110000_search_subscribed.sql`）：本體與 `search_publications` 相同，從呼叫者的 `user_feeds` 出發 join。另開函式而不是替 `search_publications` 加參數，因為改簽章會讓 ledger 清空後重跑失敗；只給 service_role。
+- 已靜音的訂閱照樣搜得到：靜音只是暫時不想在閱讀流看到，找文章時仍是自己的來源。封存來源與公開搜尋一樣排除。
+- `GET /search/articles` 新增 `subscribed_only`；未登入時回 401 而不是空結果。這個旗標只在為 true 時才進 cursor 的 scope，所以上線前發出的公開搜尋 cursor 仍然有效；兩種範圍的 cursor 不能互用。
+- 前端 `/search` 的文章分頁在登入時多一個勾選框，切換時重新搜尋、載入更多沿用同一範圍，登出時自動取消；沒有結果時提示「你訂閱的來源裡沒有符合的文章」。
+
+### 沒做的事
+
+- 來源分頁不提供這個選項：自己訂閱的來源在「我的訂閱」就看得到。
+- 沒有依資料夾或單一來源縮小搜尋範圍；需要時可在同一個函式加條件，再開新函式名。
+
+### 驗證
+
+- 新增 `tests/sql/test_search_subscribed.sql` 與 `test_search_subscribed_postgres.py`（真 PostgreSQL：只回自己的訂閱、靜音仍命中、封存與別人的訂閱不出現、語言篩選、已讀狀態、keyset 分頁不重複、重跑兩次只有一個 overload、anon／authenticated 不能呼叫）；`test_search.py` 新增兩項（呼叫正確函式並帶呼叫者 id、cursor 不能跨範圍、未登入 401）。
+- backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過、`ng build` 通過；`scripts/check_docs.py` 通過。
+- 未驗證：瀏覽器實際操作，以及正式環境套用 migration（部署由使用者決定）。
