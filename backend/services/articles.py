@@ -2,16 +2,12 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from services.discovery_config import discovery_enabled
 from services.discovery_control import runtime_enabled
-from services.link_harvest import (
-    build_host_index,
-    content_fingerprint,
-    extract_document_hosts,
-    harvest_pending_articles,
-)
+from services.link_harvest import content_fingerprint, harvest_pending_articles
 
 if TYPE_CHECKING:
     from supabase import Client
@@ -45,17 +41,37 @@ def _discovery_active(db: "Client", feed_id: str) -> bool:
         return False
 
 
+@dataclass(frozen=True)
+class IngestResult:
+    """touched: rows written; inserted: new articles; total: the source's count."""
+    touched: int = 0
+    inserted: int = 0
+    total: int | None = None
+
+
 def upsert_articles(
     db: "Client", feed_id: str, articles: list["ParsedArticle"], *,
     origin: Literal["rss", "discover_import", "historical_import"] = "rss",
     backfill: bool = False, backfill_reason: str | None = None,
 ) -> int:
-    """Store unique feed URLs atomically, returning rows actually changed.
+    """Store unique feed URLs atomically, returning rows actually changed."""
+    return ingest_articles(
+        db, feed_id, articles, origin=origin, backfill=backfill, backfill_reason=backfill_reason,
+    ).touched
 
-    Parse links from incoming HTML before storage. Discovery failures never
-    discard an article: unmarked rows remain in the incremental retry queue.
-    The ingestion RPC skips identical rows and preserves compacted bodies when
-    the source hash is unchanged. Deploy its migration before this code.
+
+def ingest_articles(
+    db: "Client", feed_id: str, articles: list["ParsedArticle"], *,
+    origin: Literal["rss", "discover_import", "historical_import"] = "rss",
+    backfill: bool = False, backfill_reason: str | None = None,
+) -> IngestResult:
+    """Store unique feed URLs atomically and report what changed.
+
+    The ingestion RPC skips identical rows, preserves compacted bodies when the
+    source hash is unchanged and maintains feeds.article_count itself. Links are
+    parsed only for versions still pending extraction, after they are stored:
+    re-fetches of unchanged items cost no HTML parsing. Discovery failures never
+    discard an article; unmarked rows remain in the incremental retry queue.
     """
     if origin not in {"rss", "discover_import", "historical_import"}:
         raise ValueError("invalid article discovery origin")
@@ -79,49 +95,37 @@ def upsert_articles(
             "published_at": article.published_at.isoformat() if article.published_at else None,
         }
     rows = list(rows_by_url.values())
-    touched = 0
-    index = None
+    touched = inserted = 0
+    total: int | None = None
     feed = None
     for offset in range(0, len(rows), CHUNK_SIZE):
         chunk = rows[offset:offset + CHUNK_SIZE]
-        # Pure local parsing; never fetch a linked page here, even when discovery
-        # is enabled. Hash keys keep a concurrent source revision separate.
-        prepared = {}
-        enabled = _discovery_active(db, feed_id)
-        if enabled:
-            for row in chunk:
-                try:
-                    prepared[(row["url"], row["content_hash"])] = extract_document_hosts(
-                        row["content"] or row["summary"] or "", row["url"]
-                    )
-                except Exception:
-                    logger.exception("Deferred source parsing for feed %s", feed_id)
-        response = db.rpc("ingest_article_batch", {
+        data = db.rpc("ingest_feed_items", {
             "p_feed_id": feed_id, "p_articles": chunk,
-        }).execute()
-        touched += int(response.data or 0)
-        if not enabled:
+        }).execute().data or {}
+        touched += int(data.get("touched") or 0)
+        inserted += int(data.get("inserted") or 0)
+        if type(data.get("article_count")) is int:
+            total = data["article_count"]
+        if not _discovery_active(db, feed_id):
             continue
         try:
             # Unchanged input can still have a failed historical extraction.
-            # Ask the indexed per-feed queue first; do not scan the global feed
-            # and frontier catalogs when this feed has no work to extract.
+            # Ask the indexed per-feed queue first; never fetch a linked page.
             pending_rows = list(db.rpc("pending_article_discovery", {
                 "p_feed_id": feed_id, "p_limit": CHUNK_SIZE,
             }).execute().data or [])
             if not pending_rows:
                 continue
-            if index is None:
-                index = build_host_index(db)
+            if feed is None:
                 response = db.table("feeds").select("id,url,website_url").eq(
                     "id", feed_id
                 ).limit(1).execute()
                 feed = next(iter(response.data or []), {"id": feed_id})
-            harvest_pending_articles(
-                db, feed, index, CHUNK_SIZE, prepared=prepared, pending_rows=pending_rows
-            )
+            # index=None: the harvest looks up only the hosts these rows link to.
+            harvest_pending_articles(db, feed, None, CHUNK_SIZE, pending_rows=pending_rows)
         except Exception:
             # Article durability is independent of frontier availability. The
             # backlog worker retries unmarked versions, including zero-link HTML.
             logger.exception("Deferred article discovery for feed %s", feed_id)
-    return touched
+    return IngestResult(touched=touched, inserted=inserted, total=total)

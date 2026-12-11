@@ -24,7 +24,8 @@ OPTIONAL_REFRESH_DEFAULTS = {
     "FEED_REFRESH_ENABLED": "true",
     "FEED_REFRESH_TICK_SECONDS": "300",
     "FEED_REFRESH_BATCH_SIZE": "50",
-    "FEED_REFRESH_CONCURRENCY": "5",
+    "FEED_REFRESH_CONCURRENCY": "10",
+    "DRIFTREAD_STORAGE_LIMIT_MB": "250",
     "FEED_REFRESH_MIN_INTERVAL_MINUTES": "15",
     "FEED_REFRESH_MAX_INTERVAL_MINUTES": "1440",
 }
@@ -63,9 +64,9 @@ RETENTION_TRUE_VALUES = ("true", "1", "yes", "on")
 
 OPTIONAL_MISC_DEFAULTS = {
     "LOG_LEVEL": "INFO",
-    "ARTICLE_RETENTION_DAYS": "30",
-    "ARTICLE_RETENTION_BATCH_SIZE": "200",
-    "ARTICLE_RETENTION_INTERVAL_MINUTES": "1440",
+    "ARTICLE_RETENTION_DAYS": "14",
+    "ARTICLE_RETENTION_BATCH_SIZE": "1000",
+    "ARTICLE_RETENTION_INTERVAL_MINUTES": "60",
 }
 
 
@@ -213,7 +214,7 @@ def main():
     retention_flag = compose_value(existing.get("ARTICLE_RETENTION_ENABLED", "")).lower()
     if not retention_flag:
         print("\nℹ 舊正文縮減使用 docker-compose.yml 的預設（ARTICLE_RETENTION_ENABLED=true）：")
-        print("  worker 每天縮減一批超過保存天數、未受使用者保護的舊正文，")
+        print("  worker 每小時縮減一批超過保存天數、未被收藏或稍後讀的舊正文，")
         print("  保留文章 ID、URL、標題、摘要與使用者紀錄。不想啟用請在 .env 設為 false；")
         print("  第一次啟用前先備份並用後台 dry-run 預覽（見 README）。")
     elif retention_flag in RETENTION_TRUE_VALUES:

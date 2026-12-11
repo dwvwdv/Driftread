@@ -25,7 +25,7 @@ _FEED_COLUMNS = (
 
 
 @router.get("", response_model=PaginatedFeeds)
-async def list_feeds(
+def list_feeds(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     category: str | None = None,
@@ -59,19 +59,19 @@ async def list_feeds(
 
 
 @router.get("/categories", response_model=list[str])
-async def list_categories(db: Client = Depends(get_client)) -> list[str]:
+def list_categories(db: Client = Depends(get_client)) -> list[str]:
     result = db.rpc("list_feed_categories", {}).execute()
     return [row["category"] for row in result.data]
 
 
 @router.get("/languages", response_model=list[str])
-async def list_languages(db: Client = Depends(get_client)) -> list[str]:
+def list_languages(db: Client = Depends(get_client)) -> list[str]:
     result = db.rpc("list_feed_languages", {}).execute()
     return [row["language"] for row in result.data]
 
 
 @router.get("/{feed_id}", response_model=FeedWithArticles)
-async def get_feed(feed_id: UUID, db: Client = Depends(get_client)) -> FeedWithArticles:
+def get_feed(feed_id: UUID, db: Client = Depends(get_client)) -> FeedWithArticles:
     result = db.table("feeds").select(_FEED_COLUMNS).eq("id", str(feed_id)).eq("participation_mode", "normal").maybe_single().execute()
     # postgrest-py has shipped versions where maybe_single().execute() returns
     # bare None on 0 rows instead of a response object with data=None; guard

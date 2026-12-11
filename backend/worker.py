@@ -38,6 +38,7 @@ import os
 import signal
 import sys
 from dataclasses import asdict
+from datetime import datetime, timezone
 
 from database import get_client
 from services.discovery import run_cycle
@@ -65,6 +66,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("driftread.worker")
 SHUTDOWN_SECONDS = 20
+MIN_IDLE_SECONDS = 1
+MAX_IDLE_SECONDS = 900
 SOURCE_REVIEW_TICK_SECONDS = 60
 
 
@@ -112,6 +115,21 @@ def _install_signal_handlers(stop: asyncio.Event) -> None:
             signal.signal(sig, lambda *_: stop.set())
 
 
+async def _sleep(stop: asyncio.Event, seconds: float) -> None:
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+    except asyncio.TimeoutError:
+        pass
+
+
+def _idle_seconds(next_at: datetime | None) -> float:
+    """Sleep until the next queued occurrence, bounded so a lost wake-up heals."""
+    if next_at is None:
+        return POLL_SECONDS
+    remaining = (next_at - datetime.now(timezone.utc)).total_seconds()
+    return min(MAX_IDLE_SECONDS, max(MIN_IDLE_SECONDS, remaining))
+
+
 async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summary_of,
                     can_start=None) -> None:
     db = get_client()
@@ -124,34 +142,25 @@ async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summa
     logger.info("%s worker started (tick=%ds)", kind, interval)
     try:
         while not stop.is_set():
+            next_at = None
             try:
-                await queue.reconcile()
-                if stop.is_set():
-                    break
                 # A disabled hot-reloaded feature keeps its heartbeat but
                 # leaves queued/running retry state intact until re-enabled.
                 # In particular, it never starts sampling or paid requests.
                 allowed = await can_start(db) if can_start else True
                 if not allowed:
-                    try:
-                        await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
-                    except asyncio.TimeoutError:
-                        pass
+                    await _sleep(stop, POLL_SECONDS)
                     continue
                 if stop.is_set():
                     break
-                await queue.enqueue(kind, interval)
-                if stop.is_set():
-                    break
-                job = await queue.claim(kind, recorder.worker_id)
+                # One round trip: expired-lease sweep, periodic singleton and
+                # claim. The API watchdog also sweeps leases while this sleeps.
+                job, next_at = await queue.poll(kind, recorder.worker_id, interval)
             except Exception:
                 logger.warning("%s queue or settings unavailable; no work started", kind)
                 job = None
             if job is None:
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)
-                except asyncio.TimeoutError:
-                    pass
+                await _sleep(stop, _idle_seconds(next_at))
                 continue
             if stop.is_set():
                 # The claim can commit concurrently with SIGTERM. Do not start
@@ -195,10 +204,6 @@ async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summa
                     await queue.finish(job, False, type(exc).__name__)
                 except Exception:
                     logger.warning("%s job acknowledgement unavailable", kind)
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=min(interval, POLL_SECONDS))
-            except asyncio.TimeoutError:
-                pass
     finally:
         done.set()
         try:

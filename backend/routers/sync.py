@@ -1,6 +1,7 @@
-"""User-bound invalidation cursors; changed pages replace the whole bounded cache."""
+"""User-bound snapshot-digest cursors; changed pages replace the whole bounded cache."""
 import base64
 import json
+import re
 from typing import Literal
 
 from uuid import UUID
@@ -13,6 +14,7 @@ from auth import AuthUser, get_current_user
 from database import get_client
 
 router = APIRouter(prefix="/me", tags=["sync"])
+_DIGEST = re.compile(r"[0-9a-f]{32}")
 
 
 class ReplayOperation(BaseModel):
@@ -23,7 +25,7 @@ class ReplayOperation(BaseModel):
 
 
 @router.post("/sync/operations", status_code=204)
-async def replay_operation(
+def replay_operation(
     body: ReplayOperation,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -38,25 +40,34 @@ async def replay_operation(
         raise HTTPException(404, "Article is no longer available")
 
 
-def sync_cursor(user_id: str, sequence: int) -> str:
+def sync_cursor(user_id: str, digest: str) -> str:
     return base64.urlsafe_b64encode(json.dumps(
-        {"v":1,"user":user_id,"sequence":sequence}, separators=(",",":")
+        {"v":2,"user":user_id,"digest":digest}, separators=(",",":")
     ).encode()).decode().rstrip("=")
 
 
-def decode_sync_cursor(cursor: str, user_id: str) -> int:
+def decode_sync_cursor(cursor: str, user_id: str) -> str | None:
+    """The digest of the snapshot the client holds; None forces a full reset.
+
+    v1 cursors (ledger sequences, before the snapshot digest) stay valid for
+    their own account and simply resend the bounded snapshot once.
+    """
     try:
         value = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-        seq = value["sequence"]
-        if value["v"] != 1 or value["user"] != user_id or type(seq) is not int or not 0 <= seq <= 9223372036854775807:
+        if value["user"] != user_id:
             raise ValueError
-        return seq
+        if value["v"] == 1 and type(value["sequence"]) is int:
+            return None
+        digest = value["digest"]
+        if value["v"] != 2 or type(digest) is not str or not _DIGEST.fullmatch(digest):
+            raise ValueError
+        return digest
     except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
         raise HTTPException(400, "Invalid sync cursor") from exc
 
 
 @router.get("/sync")
-async def sync(response: Response, cursor: str | None = Query(None, max_length=500),
+def sync(response: Response, cursor: str | None = Query(None, max_length=500),
                pending_ids: list[UUID] = Query(default=[], max_length=100),
                user: AuthUser = Depends(get_current_user),
                db: Client = Depends(get_client)) -> dict:
@@ -65,4 +76,5 @@ async def sync(response: Response, cursor: str | None = Query(None, max_length=5
     # PostgREST jsonb scalar responses are dicts, not row arrays.
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
-    return {**data,"account_id":user.id,"cursor":sync_cursor(user.id,data["sequence"])}
+    digest = data.pop("digest")
+    return {**data,"account_id":user.id,"cursor":sync_cursor(user.id,digest)}

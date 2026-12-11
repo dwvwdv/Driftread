@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+from services.articles import IngestResult
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -162,8 +163,8 @@ def test_refresh_feed_success_keeps_inserted_key(client):
                 parsed=ParsedFeed(title="F", url="https://example.com", articles=[]),
             ),
         ),
-        patch("services.feed_refresh.upsert_articles", return_value=4),
-        patch("services.feed_refresh.count_articles", side_effect=[1, 5]),
+        patch("services.feed_refresh.ingest_articles",
+              return_value=IngestResult(touched=4, inserted=4, total=5)),
     ):
         resp = c.post(
             f"/api/admin/feeds/{feed_id}/refresh",
@@ -173,7 +174,7 @@ def test_refresh_feed_success_keeps_inserted_key(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["inserted"] == 4          # rows touched, as before
-    assert body["new_articles"] == 4      # count delta 5 - 1
+    assert body["new_articles"] == 4      # rows the RPC inserted
     assert body["total_articles"] == 5
     assert body["feed_id"] == str(feed_id)
     assert body["status"] == "updated"
@@ -245,6 +246,9 @@ def test_refresh_due_omitting_bounds_falls_back_to_env_defaults(client, monkeypa
     assert resp.status_code == 200
     assert refresh.await_args.kwargs["limit"] == 11
     assert refresh.await_args.kwargs["max_concurrency"] == 3
+    # One batch per request: only the worker drains for most of a tick, an
+    # external scheduler's request must stay inside proxy timeouts.
+    assert refresh.await_args.kwargs["budget_seconds"] == 0
 
 
 def test_refresh_due_rejects_out_of_range_bounds(client):

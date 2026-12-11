@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 import os
 import secrets
 from datetime import datetime, timezone
@@ -66,7 +67,7 @@ require_api_key = _require_api_key
 
 
 @router.post("/feeds", response_model=list[Feed], dependencies=[Depends(_require_api_key)])
-async def import_feeds(
+def import_feeds(
     body: ImportFeedsRequest,
     db: Client = Depends(get_client),
 ) -> list[Feed]:
@@ -91,7 +92,7 @@ async def import_feeds(
 
 
 @router.patch("/feeds/{feed_id}/source", response_model=AdminFeed, dependencies=[Depends(_require_api_key)])
-async def update_source_metadata(
+def update_source_metadata(
     feed_id: UUID,
     body: SourceMetadataUpdate,
     db: Client = Depends(get_client),
@@ -105,7 +106,7 @@ async def update_source_metadata(
 
 
 @router.get("/feeds/source-health", dependencies=[Depends(_require_api_key)])
-async def source_health_overview(db: Client = Depends(get_client)) -> dict:
+def source_health_overview(db: Client = Depends(get_client)) -> dict:
     from services.source_health import summarize_source_health
 
     # PostgREST has a row cap: page explicitly so missing sources cannot make
@@ -125,7 +126,7 @@ async def source_health_overview(db: Client = Depends(get_client)) -> dict:
 
 
 @router.patch("/feeds/{feed_id}/archive", response_model=Feed, dependencies=[Depends(_require_api_key)])
-async def archive_feed(
+def archive_feed(
     feed_id: UUID,
     db: Client = Depends(get_client),
 ) -> Feed:
@@ -147,7 +148,7 @@ async def archive_feed(
 
 
 @router.patch("/feeds/{feed_id}/unarchive", response_model=Feed, dependencies=[Depends(_require_api_key)])
-async def unarchive_feed(
+def unarchive_feed(
     feed_id: UUID,
     db: Client = Depends(get_client),
 ) -> Feed:
@@ -178,7 +179,9 @@ async def refresh_feed(
     feed_id: UUID,
     db: Client = Depends(get_client),
 ) -> FeedRefreshResult:
-    feed_result = db.table("feeds").select("*").eq("id", str(feed_id)).maybe_single().execute()
+    feed_result = await asyncio.to_thread(
+        lambda: db.table("feeds").select("*").eq("id", str(feed_id)).maybe_single().execute()
+    )
     if not feed_result or not feed_result.data:
         raise HTTPException(status_code=404, detail="Feed not found")
 
@@ -211,7 +214,7 @@ async def import_feed_from_url(
         parsed = await fetch_and_parse(safe_url)
     except Exception:
         raise HTTPException(status_code=400, detail="Failed to fetch feed")
-    screened = screen_new_source(db, safe_url, parsed)
+    screened = await asyncio.to_thread(screen_new_source, db, safe_url, parsed)
     if screened and screened[0] == "comment_feed":
         raise HTTPException(status_code=422, detail="Comment feeds cannot be imported")
     if screened:
@@ -230,7 +233,9 @@ async def import_feed_from_url(
         # the first article fetch.
         "next_fetch_at": datetime.now(timezone.utc).isoformat(),
     }
-    result = db.table("feeds").upsert(feed_data, on_conflict="url").execute()
+    result = await asyncio.to_thread(
+        lambda: db.table("feeds").upsert(feed_data, on_conflict="url").execute()
+    )
     if not result.data:
         raise HTTPException(status_code=500, detail="Failed to upsert feed")
     return Feed(**result.data[0])
@@ -246,25 +251,27 @@ async def refresh_due_feeds(
     max_concurrency: int | None = Query(None, ge=1, le=20),
     db: Client = Depends(get_client),
 ) -> RefreshDueSummary:
-    """Run one pass over the due queue.
+    """Run one batch of the due queue.
 
     The worker container does this on a timer; this endpoint exists to kick a
     cycle by hand and to let a deployment without the worker drive refreshes
-    from an external scheduler.
+    from an external scheduler. Unlike the worker it never drains further
+    batches (budget 0): `limit` bounds the request, so it finishes well inside
+    a reverse proxy's timeout and an external scheduler sees a real result.
 
-    Both bounds default to the FEED_REFRESH_* env values when omitted, so this
-    endpoint and the worker behave the same unless deliberately overridden.
+    Both bounds default to the FEED_REFRESH_* env values when omitted.
     """
     results = await refresh_due(
         db,
         limit=limit or batch_size(),
         max_concurrency=max_concurrency or concurrency(),
+        budget_seconds=0,
     )
     return RefreshDueSummary(**summarize(results))
 
 
 @router.get("/feeds", response_model=PaginatedAdminFeeds, dependencies=[Depends(_require_api_key)])
-async def list_all_feeds(
+def list_all_feeds(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     archived: bool | None = None,
@@ -301,7 +308,7 @@ async def list_all_feeds(
     response_model=list[FeedHealthSummary],
     dependencies=[Depends(_require_api_key)],
 )
-async def list_unhealthy_feeds(
+def list_unhealthy_feeds(
     threshold: int = 50,
     limit: int = Query(200, ge=1, le=1000),
     db: Client = Depends(get_client),
@@ -323,7 +330,7 @@ async def list_unhealthy_feeds(
 
 
 @router.get("/feeds/archived", response_model=list[AdminFeed], dependencies=[Depends(_require_api_key)])
-async def list_archived_feeds(
+def list_archived_feeds(
     limit: int = Query(200, ge=1, le=1000),
     db: Client = Depends(get_client),
 ) -> list[AdminFeed]:

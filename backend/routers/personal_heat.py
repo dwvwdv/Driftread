@@ -19,7 +19,7 @@ router = APIRouter(prefix="/me", tags=["personal-heat"])
     response_model=PaginatedStream,
     dependencies=[Depends(rate_limit("personal-heat"))],
 )
-async def personal_heat(
+def personal_heat(
     feed_id: UUID | None = None,
     unread_only: bool = False,
     limit: int = Query(100, ge=1, le=100),
@@ -47,7 +47,7 @@ async def personal_heat(
 
 
 @router.get("/personal-heat/history", dependencies=[Depends(rate_limit("heat-history"))])
-async def heat_history(
+def heat_history(
     limit: int = Query(20, ge=1, le=100),
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -72,7 +72,7 @@ async def heat_history(
 @router.post(
     "/personal-heat/history/repair", dependencies=[Depends(rate_limit("heat-repair"))]
 )
-async def repair_heat_history(
+def repair_heat_history(
     limit: int = Query(20, ge=1, le=20),
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -87,7 +87,7 @@ async def repair_heat_history(
     response_model=PaginatedStream,
     dependencies=[Depends(rate_limit("heat-history-read"))],
 )
-async def read_heat_history(
+def read_heat_history(
     snapshot_id: UUID,
     limit: int = Query(100, ge=1, le=100),
     user: AuthUser = Depends(get_current_user),

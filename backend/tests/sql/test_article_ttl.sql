@@ -2,7 +2,7 @@ BEGIN;
 DO $$
 DECLARE f uuid; owner uuid; other_owner uuid; fact uuid; marked uuid; later uuid; curated uuid;
  staged uuid; reader uuid; report jsonb; failed boolean; old_id uuid; fresh_id uuid;
- boundary_id uuid; undated_id uuid; future_id uuid; zone_id uuid; sync_before bigint;
+ boundary_id uuid; undated_id uuid; future_id uuid; zone_id uuid;
 BEGIN
  ASSERT (SELECT value->'enabled' FROM driftread.app_settings WHERE key='article.ttl')='false'::jsonb,
   'TTL must install disabled';
@@ -38,8 +38,6 @@ BEGIN
  INSERT INTO driftread.event_objects(kind,title) VALUES('fact','TTL curated') RETURNING id INTO fact;
  INSERT INTO driftread.fact_articles(fact_id,article_id) VALUES(fact,curated);
  INSERT INTO driftread.user_article_reads(user_id,article_id) VALUES(owner,reader);
- INSERT INTO driftread.article_discoveries(article_id,feed_id,canonical_url,origin,source_url)
- VALUES(old_id,f,'https://ttl-fixture.invalid/old','rss','https://ttl-fixture.invalid/rss');
  PERFORM driftread.reconcile_feed_article_count(f);
 
  report:=driftread.enforce_article_ttl(14,500,true);
@@ -51,7 +49,6 @@ BEGIN
  ASSERT (SELECT count(*) FROM driftread.articles WHERE feed_id=f)=11, 'preview changed rows';
  ASSERT NOT EXISTS(SELECT 1 FROM driftread.article_ttl_reingest_guard WHERE feed_id=f), 'preview changed cache';
 
- SELECT sequence INTO sync_before FROM driftread.sync_clock WHERE singleton;
  report:=driftread.enforce_article_ttl(14,2,false);
  ASSERT (report->>'eligible')::int=2 AND (report->>'deleted')::int=2, 'bounded first batch: '||report;
  ASSERT NOT EXISTS(SELECT 1 FROM driftread.articles WHERE id=old_id), 'old publication newly fetched must expire';
@@ -63,11 +60,6 @@ BEGIN
  ASSERT EXISTS(SELECT 1 FROM driftread.articles WHERE id=fresh_id), 'fresh deleted';
  ASSERT NOT EXISTS(SELECT 1 FROM driftread.user_article_reads WHERE article_id=reader), 'reads not cascaded';
  ASSERT NOT EXISTS(SELECT 1 FROM driftread.article_revisions WHERE article_id=old_id), 'revision not cascaded';
- ASSERT NOT EXISTS(SELECT 1 FROM driftread.article_discoveries WHERE article_id=old_id), 'discovery not cascaded';
- ASSERT (SELECT count(*) FROM driftread.sync_changes WHERE sequence>sync_before AND entity='articles' AND operation='DELETE')=5,
-  'article deletions did not invalidate sync snapshots';
- ASSERT (SELECT count(*) FROM driftread.sync_changes WHERE sequence>sync_before AND entity='user_article_reads' AND operation='DELETE')=1,
-  'read cascade did not invalidate user sync snapshot';
  ASSERT (SELECT cardinality(url_hashes) FROM driftread.article_ttl_reingest_guard WHERE feed_id=f)=2,
   'only undated/future-dated identities cached';
  report:=driftread.enforce_article_ttl(14,500,false);

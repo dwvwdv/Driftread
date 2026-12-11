@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from services.articles import CHUNK_SIZE, upsert_articles
+from services.articles import CHUNK_SIZE, IngestResult, ingest_articles, upsert_articles
 
 
 @pytest.fixture(autouse=True)
@@ -49,15 +49,23 @@ class _FakeDB:
             class PendingRequest:
                 def execute(self): return _FakeResult(pending)
             return PendingRequest()
-        assert name == "ingest_article_batch"
+        assert name == "ingest_feed_items"
         assert params["p_feed_id"] == "feed-1"
         rows = params["p_articles"]
         self.articles.calls.append(rows)
         count = len(rows) if self.touched is None else self.touched
+        total = sum(len(call) for call in self.articles.calls)
         class Request:
             def execute(self):
-                return _FakeResult(count)
+                return _FakeResult({"touched": count, "inserted": count, "article_count": total})
         return Request()
+
+
+class _FeedQuery:
+    def select(self, *args): return self
+    def eq(self, *args): return self
+    def limit(self, *args): return self
+    def execute(self): return _FakeResult([{"id": "feed-1"}])
 
 
 def test_upsert_articles_empty_list_makes_no_call():
@@ -139,53 +147,48 @@ def test_discovery_failure_does_not_undo_durable_ingestion(monkeypatch):
     from unittest.mock import patch
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "true")
     db = _FakeDB()
+    db.table = lambda name: _FeedQuery()
     db.pending = [{"url": "https://a"}]
-    with patch("services.articles.build_host_index", side_effect=RuntimeError("frontier offline")) as build:
+    with patch("services.articles.harvest_pending_articles", side_effect=RuntimeError("frontier offline")) as harvest:
         assert upsert_articles(db, "feed-1", [_FakeArticle(url="https://a")]) == 1
     assert len(db.articles.calls) == 1
-    build.assert_called_once()
+    harvest.assert_called_once()
 
 
-def test_incoming_html_is_parsed_before_ingestion(monkeypatch):
+def test_ingest_reports_new_rows_and_the_maintained_count():
+    db = _FakeDB()
+    result = ingest_articles(db, "feed-1", [_FakeArticle(url="https://a"), _FakeArticle(url="https://b")])
+    assert result == IngestResult(touched=2, inserted=2, total=2)
+    assert ingest_articles(db, "feed-1", []) == IngestResult()
+
+
+def test_source_html_is_parsed_only_after_storage_and_only_for_pending_versions(monkeypatch):
     from unittest.mock import patch
-    from services.link_harvest import HostIndex, DocumentExtraction
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "true")
     db = _FakeDB()
-    class FeedQuery:
-        def select(self, *args): return self
-        def eq(self, *args): return self
-        def limit(self, *args): return self
-        def execute(self): return _FakeResult([{"id": "feed-1"}])
-    db.table = lambda name: FeedQuery()
-    db.pending = [{"url": "https://a"}]
+    db.table = lambda name: _FeedQuery()
+    db.pending = [{"url": "https://a", "content_hash": "h"}]
     original_rpc = db.rpc
     observed = []
     def rpc(name, params):
-        if name == "ingest_article_batch":
-            assert observed == ["parse"]
-            observed.append("store")
-        else:
-            assert observed == ["parse", "store"]
+        observed.append(name)
         return original_rpc(name, params)
     db.rpc = rpc
-    def extract(*args):
-        observed.append("parse")
-        return DocumentExtraction([("friend.example.org", "https://friend.example.org/x")], True)
-    with (
-        patch("services.articles.extract_document_hosts", side_effect=extract),
-        patch("services.articles.build_host_index", return_value=HostIndex(frozenset(), {})),
-        patch("services.articles.harvest_pending_articles") as harvest,
-    ):
+    with patch("services.articles.harvest_pending_articles",
+               side_effect=lambda *a, **k: observed.append("harvest")) as harvest:
         upsert_articles(db, "feed-1", [_FakeArticle(url="https://a", content="source HTML")])
-    assert observed == ["parse", "store"]
-    prepared = harvest.call_args.kwargs["prepared"]
-    assert next(iter(prepared.values())).pairs == [("friend.example.org", "https://friend.example.org/x")]
+    # Re-fetches of unchanged items cost no HTML parsing: the harvest parses
+    # only the queue rows, and looks up only the hosts they link to.
+    assert observed == ["ingest_feed_items", "pending_article_discovery", "harvest"]
+    assert harvest.call_args.args[2] is None
+    assert harvest.call_args.kwargs["pending_rows"] == db.pending
+    assert "prepared" not in harvest.call_args.kwargs
 
 
 def test_disabled_discovery_does_not_parse_source_html(monkeypatch):
     from unittest.mock import patch
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "false")
-    with patch("services.articles.extract_document_hosts", side_effect=AssertionError("parse")):
+    with patch("services.link_harvest.extract_document_hosts", side_effect=AssertionError("parse")):
         assert upsert_articles(_FakeDB(), "feed-1", [_FakeArticle(url="https://a")]) == 1
 
 
@@ -194,19 +197,14 @@ def test_unchanged_feed_without_pending_work_skips_global_host_index(monkeypatch
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "true")
     db = _FakeDB()
     db.touched = 0
-    with (
-        patch("services.articles.build_host_index") as build,
-        patch("services.articles.harvest_pending_articles") as harvest,
-    ):
+    with patch("services.articles.harvest_pending_articles") as harvest:
         assert upsert_articles(db, "feed-1", [_FakeArticle(url="https://a")]) == 0
     assert db.pending_checks == 1
-    build.assert_not_called()
     harvest.assert_not_called()
 
 
 def test_unchanged_feed_still_processes_old_pending_backlog(monkeypatch):
     from unittest.mock import MagicMock, patch
-    from services.link_harvest import HostIndex
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "true")
     db = _FakeDB()
     db.touched = 0
@@ -216,13 +214,10 @@ def test_unchanged_feed_still_processes_old_pending_backlog(monkeypatch):
         _FakeResult([{"id": "feed-1"}])
     )
     db.table = lambda name: feed_query
-    with (
-        patch("services.articles.build_host_index", return_value=HostIndex(frozenset(), {})) as build,
-        patch("services.articles.harvest_pending_articles") as harvest,
-    ):
+    with patch("services.articles.harvest_pending_articles") as harvest:
         assert upsert_articles(db, "feed-1", [_FakeArticle(url="https://a")]) == 0
-    build.assert_called_once()
     assert db.pending_checks == 1
+    assert harvest.call_args.args[2] is None
     assert harvest.call_args.kwargs["pending_rows"] == db.pending
 
 
@@ -255,8 +250,7 @@ def test_persisted_discovery_pause_still_stores_articles_without_frontier_work(m
     db = _FakeDB()
     db.pending = [{"url": "https://a"}]
     with (
-        patch("services.articles.extract_document_hosts", side_effect=AssertionError("parse")),
-        patch("services.articles.build_host_index", side_effect=AssertionError("index")),
+        patch("services.link_harvest.extract_document_hosts", side_effect=AssertionError("parse")),
         patch("services.articles.harvest_pending_articles", side_effect=AssertionError("harvest")),
     ):
         assert upsert_articles(db, "feed-1", [_FakeArticle(url="https://a", content="<a href='https://b.example.org'>b</a>")]) == 1
@@ -286,9 +280,9 @@ def test_discovery_switch_is_read_once_per_chunk_and_pause_applies_to_next_chunk
     monkeypatch.setattr("services.articles.runtime_enabled", switch)
     db = _FakeDB()
     articles = [_FakeArticle(url=f"https://example.org/{i}") for i in range(CHUNK_SIZE + 1)]
-    with patch("services.articles.extract_document_hosts") as extract:
+    with patch("services.articles.harvest_pending_articles") as harvest:
         upsert_articles(db, "feed-1", articles)
     assert len(reads) == 2
     assert len(db.articles.calls) == 2
-    assert extract.call_count == CHUNK_SIZE
     assert db.pending_checks == 1
+    harvest.assert_not_called()  # the fake queue is empty

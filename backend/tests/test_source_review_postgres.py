@@ -440,3 +440,31 @@ def test_model_labels_only_reuse_catalog_vocabulary(pg_database, skip_human):
         assert scalar(conn, 'SELECT driftread.source_review_known_category(%s)', (f'profile-{word}',)) == f'profile-{word}'
         assert scalar(conn, 'SELECT driftread.source_review_known_tags(%s::jsonb)', ('"not-an-array"',)) == []
         conn.rollback()
+
+
+def test_latest_review_tracking_drives_due_scheduling(pg_database):
+    """source_review_latest mirrors the newest review; only stale/no review is due."""
+    with connection(pg_database, 'service_role') as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE driftread.discovery_candidates SET manual_override='hold' WHERE status='pending'")
+        fresh, reviewed = candidate(conn), candidate(conn)
+        first = request(conn, reviewed)
+        latest = "SELECT (SELECT status FROM driftread.source_review_latest WHERE candidate_id=%s)"
+        assert scalar(conn, latest, (reviewed,)) == 'requested'
+        assert scalar(conn, latest, (fresh,)) is None
+        # An active review blocks rescheduling; a fresh candidate is requested.
+        assert scalar(conn, 'SELECT driftread.request_due_source_reviews(10)') == {'requested': 1}
+        assert scalar(conn, latest, (fresh,)) == 'requested'
+        # Marking the latest stale makes it due again; older rows never win.
+        with conn.cursor() as cur:
+            cur.execute("UPDATE driftread.source_reviews SET status='stale' WHERE id=%s", (first['id'],))
+        assert scalar(conn, latest, (reviewed,)) == 'stale'
+        assert scalar(conn, 'SELECT driftread.request_due_source_reviews(10)') == {'requested': 1}
+        newest = scalar(conn, "SELECT review_id FROM driftread.source_review_latest WHERE candidate_id=%s", (reviewed,))
+        assert str(newest) != str(first['id'])
+        with conn.cursor() as cur:
+            cur.execute("UPDATE driftread.source_reviews SET updated_at=now() WHERE id=%s", (first['id'],))
+            cur.execute("UPDATE driftread.source_reviews SET status='failed' WHERE id=%s", (first['id'],))
+        assert str(scalar(conn, "SELECT review_id FROM driftread.source_review_latest WHERE candidate_id=%s",
+                          (reviewed,))) == str(newest)
+        conn.rollback()

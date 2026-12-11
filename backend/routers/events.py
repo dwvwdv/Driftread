@@ -72,13 +72,13 @@ def _rpc(db: Client, name: str, params: dict):
 
 
 @router.post("/admin/events", dependencies=[Depends(require_api_key)], status_code=201)
-async def create_event(body: EventCreate, db: Client = Depends(get_client)):
+def create_event(body: EventCreate, db: Client = Depends(get_client)):
     data = db.table("event_objects").insert(body.model_dump()).execute().data
     return data[0]
 
 
 @router.get("/admin/events", dependencies=[Depends(require_api_key)])
-async def list_events(
+def list_events(
     kind: Literal["fact", "story"] | None = None,
     limit: int = Query(100, ge=1, le=100),
     db: Client = Depends(get_client),
@@ -98,7 +98,7 @@ async def list_events(
 
 
 @router.get("/admin/events/{event_id}", dependencies=[Depends(require_api_key)])
-async def admin_event(event_id: UUID, db: Client = Depends(get_client)):
+def admin_event(event_id: UUID, db: Client = Depends(get_client)):
     data = _rpc(db, "read_manual_event", {"p_id": str(event_id), "p_admin": True})
     if not data:
         raise HTTPException(404, "Event not found")
@@ -106,7 +106,7 @@ async def admin_event(event_id: UUID, db: Client = Depends(get_client)):
 
 
 @router.patch("/admin/events/{event_id}", dependencies=[Depends(require_api_key)])
-async def change_event(
+def change_event(
     event_id: UUID, body: EventChange, db: Client = Depends(get_client)
 ):
     return _rpc(
@@ -130,7 +130,7 @@ async def change_event(
 
 
 @router.post("/admin/stories/{story_id}/merge", dependencies=[Depends(require_api_key)])
-async def merge_story(
+def merge_story(
     story_id: UUID, body: StoryMerge, db: Client = Depends(get_client)
 ):
     return _rpc(
@@ -146,7 +146,7 @@ async def merge_story(
 
 
 @router.get("/events/{event_id}", dependencies=[Depends(rate_limit("manual-events"))])
-async def read_event(event_id: UUID, db: Client = Depends(get_client)):
+def read_event(event_id: UUID, db: Client = Depends(get_client)):
     data = _rpc(db, "read_manual_event", {"p_id": str(event_id), "p_admin": False})
     if not data:
         raise HTTPException(404, "Event not found")

@@ -18,7 +18,11 @@ claim 在交易內序列化該 kind 的容量判斷，再以 `FOR UPDATE SKIP LO
 
 這是 **at-least-once** 工作交付。完成業務寫入後、ack 提交前程序中止，會再次執行該 cycle。lease fencing 保護佇列狀態，不會撤銷已提交的業務寫入，也不會終止 `asyncio.to_thread` 中已開始的同步函式。文章身份／相同來源版本的冪等性仍由文章寫入 RPC 負責；手動管理端點仍直接執行既有動作，不宣稱與背景 cycle 共用排他鎖。
 
-每次 worker polling 及 API watchdog 以 bounded reconciliation 回收過期租約；每次最多 100 筆。退回 queued 並持久化退避，達到 max attempts 則 dead。dead 保留供管理者檢查；重複排程仍建立下一輪，不會永久停止採集。poll 最多每五秒一次，不改變實際 cycle tick。停用的 kind 不再 claim；其既有 queued 工作保留，重新啟用時接續。重啟後明確提供的新 tick／timeout 會更新 active singleton 設定；已排定的 available_at 保留，下一輪使用新間隔。未提供的 recurrence／priority／timeout 不覆寫既有設定。
+每次 worker polling 及 API watchdog 以 bounded reconciliation 回收過期租約；每次最多 100 筆。退回 queued 並持久化退避，達到 max attempts 則 dead。dead 保留供管理者檢查；重複排程仍建立下一輪，不會永久停止採集。poll 不改變實際 cycle tick。
+
+### 排程輪詢
+
+`20261210000100_scheduler_poll.sql` 起，每個 worker 迴圈一次喚醒只呼叫一次 `poll_background_job`：同一交易內回收過期租約、確保 periodic singleton 存在並 claim 到期工作，回傳 `job` 與該 kind 下一個 queued 工作的 `next_available_at`。沒有工作時睡到那個時間（夾在 1–900 秒，遺失的喚醒最晚 15 分鐘自癒）；沒有任何 queued 工作或 kind 停用時每 30 秒重新檢查（熱重載開關的生效延遲）。singleton 的 tick／timeout 沒變時 `ON CONFLICT ... WHERE IS DISTINCT FROM` 不改寫列，避免每次輪詢都產生新的 tuple 版本。舊設計是每個迴圈每 5 秒 reconcile＋enqueue＋claim 三次往返，七個迴圈閒置時也每分鐘約 250 次 RPC，且 enqueue 每次都改寫 singleton 列。停用的 kind 不再 claim；其既有 queued 工作保留，重新啟用時接續。重啟後明確提供的新 tick／timeout 會更新 active singleton 設定；已排定的 available_at 保留，下一輪使用新間隔。未提供的 recurrence／priority／timeout 不覆寫既有設定。
 
 ## 停機與部署
 
@@ -39,7 +43,7 @@ API 啟動時由既有 runner 套用；worker 等 API healthy。升級時先停�
 
 ## API watchdog 與管理觀測
 
-API lifespan 啟動獨立 coroutine，每 30 秒透過 RPC 檢查 worker heartbeat。首次檢查在 API 啟動 30 秒後；不讓監控故障阻止 API 啟動。它與 worker 位於不同程序，但不是外部主機的存活探針：API 或資料庫一起故障時不能作出判斷。API 不寄送 email、Slack 或其他外部通知。
+API lifespan 啟動獨立 coroutine，每 60 秒透過 RPC 檢查 worker heartbeat（heartbeat 過期門檻 90 秒不變）。首次檢查在 API 啟動 60 秒後；不讓監控故障阻止 API 啟動。它與 worker 位於不同程序，但不是外部主機的存活探針：API 或資料庫一起故障時不能作出判斷。API 不寄送 email、Slack 或其他外部通知。
 
 超過 90 秒未 heartbeat 的 running worker 建立私有 `worker_alerts` 事件。每次最多新增 100 個事件，同一 worker 最多一個未解決事件；不同 API replicas 以 transaction advisory lock 去重。heartbeat 恢復或正常停止時標記事件 resolved。重新啟動的程序使用新的 worker ID，舊程序的未解決事件仍保留為失聯紀錄。最多 1000 個缺少健康 worker 的 running run 轉成 persisted interrupted，並記錄 `WorkerHeartbeatLost`。沒有 worker 紀錄時仍呈現未知，不推斷從未啟動的排程故障。
 
@@ -51,7 +55,7 @@ API lifespan 啟動獨立 coroutine，每 30 秒透過 RPC 檢查 worker heartbe
 
 原有 heartbeat、recent_runs 與近期失敗統計保留。所有新系統表開啟 RLS，零公開 policy，表與 RPC 明確撤銷 PUBLIC／anon／authenticated 權限，僅 service_role 存取。API watchdog 每 tick 最多刪除 1000 個超過 30 天的 succeeded 工作及 1000 個已 resolved 事件；queued、running、dead、未解決事件不刪除。原有 heartbeat/run 的 30 天有界清理繼續由 recorder 執行。
 
-API watchdog 每輪另各清理最多 100 個過期評審快照／付費回應，停用評審仍繼續本地清理，不觸發外連。清理失敗僅記錄例外類型，兩種 payload 各自嘗試，避免一項故障阻止另一項清理。
+API watchdog 每 15 分鐘另各清理最多 100 個過期評審快照／付費回應（以小時計的保存期不需要每輪清；每輪清理曾占歷史資料庫時間約 11%），停用評審仍繼續本地清理，不觸發外連。清理失敗僅記錄例外類型，兩種 payload 各自嘗試，避免一項故障阻止另一項清理。
 
 ## 驗證
 

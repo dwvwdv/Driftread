@@ -96,9 +96,9 @@ PostgREST 的每一次查詢都會是空的 exposed-schema 錯誤，而不是慢
 
 **部署後**
 
-1. 管理首頁「排程器狀態」的「正文縮減排程（worker 實際設定）」應顯示已啟用、30 天、200 篇、1440 分鐘；`retention` 最近一次 run 的 summary 有 `eligible`／`compacted`／`content_bytes`，失敗時 `error` 只記例外類別。佇列裡還沒有 retention 工作時，worker 啟動後就排入並執行第一批；之後由 durable 佇列每 1440 分鐘一次，重啟 worker 不會多跑。
+1. 管理首頁「排程器狀態」的「正文縮減排程（worker 實際設定）」應顯示已啟用、14 天、1000 篇、60 分鐘（`20261210000300` 起的預設）；`retention` 最近一次 run 的 summary 有 `eligible`／`compacted`／`content_bytes`，失敗時 `error` 只記例外類別。佇列裡還沒有 retention 工作時，worker 啟動後就排入並執行第一批；之後由 durable 佇列每 60 分鐘一次，重啟 worker 不會多跑。
 2. 24–72 小時內每天比對：每來源新增篇數（24 小時／7 天）、版本更新數、`articles` 的 heap／TOAST／index 與資料庫總量。縮減只把空間標成可重用，總量不會下降，只會讓 TOAST 成長放慢。**不要把 `VACUUM FULL` 排成每日例行工作**；需要時照下方「資料庫接近 Supabase 容量上限」手動在離峰執行。
-3. 開啟旗標不代表容量問題解決：目前入庫量下每天需要縮減約 2,100 篇，預設只有 200 篇；估算與提案見 [CRAWLER_OPERATIONS](CRAWLER_OPERATIONS.md#compose-預設開啟與容量模型117)。
+3. 舊站時期每天需要縮減約 2,100 篇而預設只有 200 篇（[當時估算](CRAWLER_OPERATIONS.md#compose-預設開啟與容量模型117)）；目前預設每天最多 24,000 篇，並有儲存護欄，見 [容量上限](CRAWLER_OPERATIONS.md#容量上限)。
 
 **回滾**：在 `.env` 設 `ARTICLE_RETENTION_ENABLED=false` 後 `docker compose up -d worker`（只重建 worker 即可停止排程，`api` 一併重建讓兩邊一致）。已縮減的正文不會因回滾還原，需要時從備份取回。
 
@@ -175,7 +175,7 @@ DELETE FROM driftread.article_ttl_reingest_guard WHERE feed_id = '<feed id>'::uu
 Free plan 的資料庫上限是 500 MB，超額可能進入唯讀。先區分存活資料增加與 MVCC 舊版本；`DELETE` 和正文縮減後，一般 VACUUM／Autovacuum 主要把空間回收為表內可重用，不保證檔案立即變小。先觀察容量、dead tuples、VACUUM 頻率及實際寫入延遲；TTL／cap 控制存活窗口，不等於物理縮檔。
 
 1. 用 `pg_total_relation_size` 找出最大的表，並逐來源加總 `pg_column_size(articles.*)`；先處理重複或非文章來源（別名 feed、留言 feed、套件發版通知等）。
-2. 刪除前確認該來源沒有訂閱、已讀與收藏。保留 feed 列並設 `archived_at`，只刪文章：feed 列是之後同 URL 再匯入的墓碑；刪除 feed 會讓 `discovery_candidates.feed_id` 變成 NULL。文章刪除會 cascade 清掉 revisions、discoveries、已讀與收藏。
+2. 刪除前確認該來源沒有訂閱、已讀與收藏。保留 feed 列並設 `archived_at`，只刪文章：feed 列是之後同 URL 再匯入的墓碑；刪除 feed 會讓 `discovery_candidates.feed_id` 變成 NULL。文章刪除會 cascade 清掉 revisions、已讀與收藏。
 3. 大量清理後優先讓 Autovacuum 處理；必要時以可執行交易外 SQL 的獨立維運連線執行一般 `VACUUM (ANALYZE)`，不能放進 PL/pgSQL／PostgREST RPC 交易。量測後才評估 Driftread 個別高 churn 表的 Autovacuum 參數，不改其他 schema 或全資料庫預設。
 4. 已進入唯讀模式時，Supabase 會設定 `default_transaction_read_only`；清理用的連線先執行 `SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE`。
 
@@ -266,6 +266,23 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 回滾前撤銷已有 grants、清空 OAuth origin 並重建 API；回滾到只支援機器 key 的版本時，Web OAuth 無法使用。新增私有表保留，原個人唯讀 MCP 與管理機器 key 不變。程式、PR 合併與正式驗收分開由 #100／#83 記錄。
 
 如果 discovery 已成功，但進入 `/api/review-oauth/authorize` 回 `invalid_request`／`Unsupported request parameters`，確認 API 已包含授權附加參數相容性修復：舊版固定白名單會拒絕客戶端額外參數，新版依 RFC 6749 忽略不識別的提示，繼續驗證既有安全欄位。可提供網址路徑與參數名稱協助診斷，勿記錄或貼出 state、授權碼、token 或完整授權 URL。
+
+## 精簡管線（2026-12 重新開站）
+
+新增 `20261210000100_scheduler_poll.sql`、`20261210000200_review_scheduling_cost.sql`、`20261210000300_lean_pipeline.sql`。前提是舊站資料已清空、重新開站；三支都只動 `driftread` schema，不碰同一 Supabase 專案的其他 schema。
+
+**順序**：`docker compose stop worker api` → `docker compose pull` → `docker compose up -d api`（開機套 migration，等 healthy）→ `docker compose up -d worker frontend`。**不要混跑舊版**：舊 API 的 `/me/sync` 呼叫已刪除的 `personal_sync_snapshot(uuid,bigint,uuid[])` 會 500；舊 worker 仍能寫入，但不會用到新的計數、指紋與護欄。
+
+**`20261210000300` 是破壞性 migration**：刪除 `sync_changes`、`sync_clock`、`article_discoveries` 與 5 個同步 trigger，並重建 `articles.search_vector`（generated column 改寫 + GIN 重建，期間持有 `articles` 的 ACCESS EXCLUSIVE 鎖）。空庫或小庫數秒內完成；若在有大量文章的資料庫上套用，要排離峰並預留時間。既有擴充／PWA 的 v1 同步游標會被視為 reset，下一次同步整批替換快取，不需要使用者操作。
+
+**部署後**
+
+1. `docker compose config | grep -E 'DRIFTREAD_STORAGE_LIMIT_MB|FEED_REFRESH_CONCURRENCY|ARTICLE_RETENTION_'` 確認 `api` 與 `worker` 一致（250／10／14 天／1000／60）。同專案其他 schema 的用量大時，把護欄調低到「500 MB − 其他 schema 用量 − 安全餘裕」。
+2. worker log 不應出現 `Feed refresh paused`；出現時代表 `driftread` 的檔案大小已達護欄，排程抓取會一直暫停直到處理：先看後台每表容量，確認 cap／TTL／正文縮減已把存活資料降下來，再調高門檻或照「資料庫接近 Supabase 容量上限」離峰執行 `VACUUM (FULL, ANALYZE)`；只做清理不會讓檔案變小，也就不會自動恢復。
+3. 後台「排程器狀態」的 refresh run 應在 tick 內處理多批來源；`last_fetch_result.items_unchanged=true` 的來源代表項目指紋相同而略過入庫。
+4. 擴充或 PWA 按一次同步，確認回應帶新游標，第二次同步 `changed=false`。
+
+**回滾**：舊版程式碼依賴被刪除的表與函式簽章，回滾應用程式碼前必須另寫 migration 重建它們；本版不提供 down migration。
 
 ## 回滾
 

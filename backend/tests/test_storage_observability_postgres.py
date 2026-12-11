@@ -44,7 +44,7 @@ def test_service_role_reads_table_counters(pg_database):
     with connection(pg_database, 'service_role') as conn:
         names = scalar(conn, """SELECT jsonb_agg(t->'name')
             FROM jsonb_array_elements(driftread.table_storage_stats()->'tables') t""")
-        assert {'articles', 'article_revisions', 'sync_changes'} <= set(names)
+        assert {'articles', 'article_revisions'} <= set(names)
         assert scalar(conn, 'SELECT driftread.source_ingest_activity(24, 10, 500, 200, 3.0, 30) ? %s', ('top_revisions',))
 
 

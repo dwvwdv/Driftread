@@ -2,10 +2,14 @@
 from __future__ import annotations
 import asyncio
 import logging
+import time
 from database import get_client
 
 logger = logging.getLogger(__name__)
-WATCHDOG_SECONDS = 30
+WATCHDOG_SECONDS = 60
+# Review snapshots and AI receipts expire on a scale of hours; sweeping them
+# every watchdog pass was ~11% of all historical database time.
+HOUSEKEEPING_SECONDS = 900
 
 
 async def prune_review_payloads(db) -> None:
@@ -20,6 +24,7 @@ async def prune_review_payloads(db) -> None:
 
 async def run_watchdog(stop: asyncio.Event) -> None:
     # Delay the first bounded sweep so API startup/health never depends on it.
+    last_housekeeping = None
     while not stop.is_set():
         try:
             await asyncio.wait_for(stop.wait(), WATCHDOG_SECONDS)
@@ -35,7 +40,10 @@ async def run_watchdog(stop: asyncio.Event) -> None:
                                result['new_alerts'], result['recovered'], result['interrupted'], result['reconciled'])
         except Exception as exc:
             logger.warning('Worker watchdog unavailable (%s)', type(exc).__name__)
-        if not stop.is_set():
+        now = time.monotonic()
+        if not stop.is_set() and (last_housekeeping is None
+                                  or now - last_housekeeping >= HOUSEKEEPING_SECONDS):
+            last_housekeeping = now
             try:
                 await prune_review_payloads(get_client())
             except Exception as exc:

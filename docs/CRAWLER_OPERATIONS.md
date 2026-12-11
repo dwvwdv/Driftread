@@ -19,7 +19,7 @@ docker compose up -d worker frontend
 
 正文與摘要的 SHA256 是來源版本。相同版本與相同中繼資料不重寫文章；已縮減的版本再次出現在 RSS 中，也不會寫回完整正文。來源正文／摘要有變化時，會重新保存內容、重設抽取狀態與版本保存期；只修改標題／作者／日期則保留抽取成果。
 
-部署主開關 `FEED_DISCOVERY_ENABLED` 與持久化暫停開關（[自動探索暫停與啟用](GLOBAL_SETTINGS.md#自動探索暫停與啟用)）都開啟時，寫入前先在本地解析外連；任一關閉則文章照常保存、只留在待抽取佇列。文章成功保存後才寫入候選與來源關聯。只有全部可處理外連及 referrer 寫入成功，才記錄該版本已抽取。零外連文件也可完成。失敗、佇列容量不足或新 host 預算不足會留下待處理狀態，舊資料以最早尚未抽取的版本優先補齊，不再只看最新文章。
+部署主開關 `FEED_DISCOVERY_ENABLED` 與持久化暫停開關（[自動探索暫停與啟用](GLOBAL_SETTINGS.md#自動探索暫停與啟用)）都開啟時，入庫後只解析仍待抽取的文章（相同版本不重複解析）；任一關閉則文章照常保存、只留在待抽取佇列，也不解析 HTML。比對既有來源與候選時只查這批外連實際出現的 host（`known_discovery_hosts`，最多 1000 個），不再載入整個 frontier；候選一次批次寫入，完成／重試標記以 `mark_article_discovery` 一次送出並以版本 hash 防止覆寫較新的版本。只有全部可處理外連及 referrer 寫入成功，才記錄該版本已抽取。零外連文件也可完成。失敗、佇列容量不足或新 host 預算不足會留下待處理狀態，舊資料以最早尚未抽取的版本優先補齊，不再只看最新文章。
 
 單篇解析仍有 **512 KiB UTF-8 與 500 個 anchor** 上限。超限文件可保存已看到的線索，但不宣告完整抽取，也不允許縮減正文；延後 24 小時重試，讓其他文章繼續前進。這些文件需要後續更完整的分段抽取，並非已完成覆蓋。
 
@@ -47,26 +47,59 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 預覽預設為 `dry_run=true`：
 
 ```text
-POST /api/admin/retention/run?retention_days=30&limit=200
+POST /api/admin/retention/run?retention_days=14&limit=1000
 X-API-Key: <admin key>
 ```
 
 回傳 `dry_run`、`eligible`、`compacted`、`content_bytes`。只有明確使用 `dry_run=false` 才修改正文；手動執行不受排程開關限制。`content_bytes` 是原始正文 bytes，並非磁碟回收量；PostgreSQL 仍需正常 vacuum，檔案也不一定立刻縮小。
 
-條件同時成立才縮減：目前正文版本超過保存天數（`content_revision_at`；未追蹤版本的舊資料退回 `fetched_at`）、完整抽取過目前版本（discovery 關閉或暫停期間入庫的版本尚未抽取，因此不會被縮減）、正文尚未縮減、沒有任何使用者收藏或已讀關聯、來源沒有任何使用者訂閱。資料庫鎖定後再檢查，保護已先提交的使用者互動。縮減僅將 `content` 設為 NULL，保留 article ID、URL、標題、摘要與其他欄位；不刪除文章或使用者關聯。搜尋 generated vector 隨正文同步更新，已移除的正文詞彙不再提供命中。閱讀頁顯示保存期限提示與原文連結。
+條件同時成立才縮減（`20261210000300_lean_pipeline.sql` 起）：目前正文版本超過保存天數（`content_revision_at`；未追蹤版本的舊資料退回 `fetched_at`）、正文尚未縮減、沒有任何使用者**收藏或稍後讀**（`user_bookmarks`）。部署開啟主動發現時（`FEED_DISCOVERY_ENABLED=true`，**包含後台暫停期間**），另外要求目前版本已完成外連抽取，讓探勘不會失去還沒讀過的正文：暫停是暫時的，暫停期間縮減掉的正文在恢復後只剩摘要可解析，卻會被標成已抽取。部署關閉主動發現時不等待抽取，否則沒有任何正文會符合條件（#117 的第一個問題）。長時間暫停會讓正文保留更久，由儲存護欄兜底。**已讀與訂閱不再保護正文**：它們代表「讀過」或「關注來源」，不是「要保存」，而受保護的部分正是無上限成長的部分。
 
-套用後無法由這些欄位自行還原原始正文；需要備份或原站重新取回。未來新增的收藏不會還原正文。已有訂閱的來源全部受保護，因此本策略不能保證資料量停止增長。也不要回退到會無條件 upsert 正文的舊版 worker。
+套用是一條集合式 UPDATE：交易 advisory lock 序列化，先以 `FOR UPDATE OF a SKIP LOCKED` 選出文章（正在入庫或被其他交易鎖住的列本輪略過），再以新的語句快照重新檢查收藏，保護在途提交的收藏。縮減僅將 `content` 設為 NULL 並記 `content_compacted_at`，保留 article ID、URL、標題、摘要與其他欄位；不刪除文章或使用者關聯。搜尋只索引標題＋摘要（見[容量上限](#容量上限)），縮減不改變搜尋結果。閱讀頁顯示保存期限提示與原文連結。
+
+套用後無法由這些欄位自行還原原始正文；需要備份或原站重新取回。未來新增的收藏不會還原正文。也不要回退到會無條件 upsert 正文的舊版 worker。
 
 自動排程的開關：
 
 | 變數 | 預設 | 範圍／用途 |
 |---|---|---|
 | `ARTICLE_RETENTION_ENABLED` | Compose `true`；程式碼 `false` | 程式碼只認明確 `true/1/yes/on`，拼錯或未設定都是關閉；`docker-compose.yml` 以 `${ARTICLE_RETENTION_ENABLED:-true}` 補上預設，`.env` 明確設 `false` 時仍停用 |
-| `ARTICLE_RETENTION_DAYS` | `30` | 7–3650 天 |
-| `ARTICLE_RETENTION_BATCH_SIZE` | `200` | 每輪 1–1000 篇 |
-| `ARTICLE_RETENTION_INTERVAL_MINUTES` | `1440` | 最多 10080 分鐘；每次只做一批 |
+| `ARTICLE_RETENTION_DAYS` | `14` | 7–3650 天 |
+| `ARTICLE_RETENTION_BATCH_SIZE` | `1000` | 每輪 1–1000 篇 |
+| `ARTICLE_RETENTION_INTERVAL_MINUTES` | `60` | 最多 10080 分鐘；每次只做一批（每天最多 24,000 篇） |
+
+## 容量上限
+
+2026-12 重新開站時，Supabase 專案是與其他正式產品共用的 Free Plan（整個專案 500 MB），超過配額整個專案會變唯讀。`driftread` 因此要自己守住上限，而不是靠營運者手動清理。
+
+**儲存護欄**：每輪排程抓取前呼叫 service-only 的 `schema_storage_bytes()`（`driftread` schema 內所有表與 materialized view 的 `pg_total_relation_size` 總和，只讀 catalog），超過 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，`0` 關閉）就暫停抓取並記 warning log。讀取、同步、正文縮減、cap／TTL 與後台手動操作照常。量的是檔案大小，也就是 Supabase 配額實際計算的數字；刪除與縮減只讓空間在檔案內可重用、不讓檔案變小，所以**暫停後不會自己恢復**：營運者要調高門檻（確認同專案其他 schema 仍有餘裕），或在清理完成後照 [RUNBOOK](RUNBOOK.md#資料庫接近-supabase-容量上限) 離峰執行 `VACUUM (FULL, ANALYZE)` 讓檔案縮小，下一輪就恢復。之所以不用「扣掉可重用空間」的估計值：沒有 `pgstattuple`／`pg_freespacemap` 這類擴充就只能用統計值推估，在共用專案上不新增擴充；暫停期間檔案不再成長，正是護欄要保證的事。worker 每輪都記 warning log 並附上這兩個處理方式。查詢失敗時該輪 refresh 直接失敗並記在 `worker_runs`（fail closed）：容量滿了會讓同專案的其他產品一起變唯讀，寧可少抓一輪。
+
+**每篇文章的空間**：
+
+| 項目 | 之前 | 現在 |
+|---|---|---|
+| `search_vector` | 標題＋摘要＋**正文**，有正文的列平均 5.9 KB（比正文 4.1 KB 還大） | 標題＋摘要前 500 字元＋作者，與縮減後的文章一致 |
+| 索引 | 另有與 `UNIQUE(feed_id,url)` 重複的 `articles_feed_id_idx`、摘要 expression GIN | 移除重複索引；單一 GIN |
+| 每次寫入的附帶列 | `article_discoveries` 證據列、`sync_changes` ledger 列 | 兩張表移除 |
+| 正文保存 | 30 天、只縮減無人訂閱來源，實際上從未執行 | 14 天、每小時 1000 篇 |
+
+**每次排程抓取的資料庫往返**（以一個有 20 個項目、內容沒變的來源為例）：
+
+| 步驟 | 之前 | 現在 |
+|---|---|---|
+| 記錄嘗試 | UPDATE＋`sync_clock` 列鎖 | `begin_feed_refresh` 一次 |
+| 計數 | 入庫前後各一次 `count(*)`，304 也重算 | `articles` 的 statement trigger 增量維護 `feeds.article_count`，入庫 RPC 回傳新增數 |
+| 入庫 | 每次呼叫 RPC、逐列比對 hash | 項目指紋（URL＋hash 的排序後 sha256）與上次相同就整個略過 |
+| 外連解析 | 入庫前解析每篇 HTML | 只解析入庫後仍待抽取的文章；發現關閉時完全不解析 |
+| 收尾 | UPDATE＋`record_source_fetch`＋sync trigger | `finish_feed_refresh` 一次（欄位白名單，時間只前進） |
+
+指紋略過只在「非強制、非准入檢查、上次不是 `ingest_failed`、來源已有文章」時生效；`last_fetch_result.items_unchanged=true` 標示這種完成。
+
+**抓取吞吐**：`refresh_due` 在 tick 的 80% 時間預算內連續處理多批到期來源（每批 `FEED_REFRESH_BATCH_SIZE`，並發 `FEED_REFRESH_CONCURRENCY`，預設 10），同一輪每個來源最多嘗試一次；批次未滿或預算用完就停止。以前每個 tick 只處理一批 50 個，到期佇列大於 50 時只能等下一個 5 分鐘。
 
 ### Compose 預設開啟與容量模型（#117）
+
+> 本節是 2026-10 舊站的量測與當時的提案，保留作為決策證據；其中「縮減必須等抽取」「200 篇／天」「`search_vector` 含正文」等問題已由[容量上限](#容量上限)的設計處理。
 
 **為什麼只改 Compose 預設**：issue 指定的是「Compose 範例部署」預設開啟。`retention_enabled()` 的 fail-closed 邊界（未設定、拼錯都關閉）保留不動，不經 Compose 直接執行 `worker.py` 的部署語意不變。`api` 與 `worker` 兩個區塊用同一個預設，避免兩個容器的設定互相矛盾；實際排程只在 worker，後台手動縮減不受此開關限制。`scripts/gen_env.py` 只回報、從不把這個變數寫進 `.env`，`.env.example` 也只放註解，所以新 `.env` 交給 Compose 預設，既有 `.env` 裡明確的 `false` 不會被升級或重跑腳本覆寫。開關與 refresh／discovery／來源評審彼此獨立（`tests/test_deploy_defaults.py`、`tests/test_operations.py`）。
 
@@ -124,15 +157,15 @@ X-API-Key: <admin key>
 
 **不讓刪掉的文章被抓回來**：文章以 `(feed_id, url)` 判斷重複，刪掉後只要 URL 仍在 feed 裡，下一次 refresh 就會當新文章再寫一次。既有的 `article_cleanup_tombstones` 是一個 URL 一筆，用在自動淘汰會無限成長；改為每個來源一個水位線 `feeds.article_cap_evicted_through`（已刪除文章中最新的 `timeline_at`）。入庫 trigger 對「該來源尚不存在、`timeline_at` 不晚於水位線」的新列直接略過，這些列本來也會在下一輪被刪。已存在的列（受保護或保留待抽取）照常更新。沒有發布日期的項目以抓取時間計，所以若來源反覆列出已刪除的無日期項目，仍會被當新文章收回；正常 feed 只列最近 20–100 項，不會碰到。調高上限不會清除水位線，比水位線舊、從未入庫的項目仍會被略過。
 
-**排程與鎖**：worker 的 `article_cap` 週期工作每 60 分鐘一批、每批最多刪 500 篇（程式碼常數，非設定），依超出量由大到小處理來源。每輪先以交易 advisory lock 序列化，重疊的第二輪直接回傳 0。逐來源先不加鎖排名，沒有可刪的（超量全是受保護或保留待抽取）就不鎖；有可刪的才 `FOR UPDATE SKIP LOCKED` 鎖住來源列（與 `ingest_article_batch` 同順序）並在鎖內重新排名，正在入庫的來源本輪略過、下輪再處理，不會讓 refresh 等待。文章列同樣先 `SKIP LOCKED` 再以新的語句快照重新檢查保護條件，與正文縮減的作法相同：在途的收藏插入會持有 FK 的 KEY SHARE 鎖，該文章本輪跳過，收藏照常提交。每次刪除會為每篇文章（及其已讀紀錄）寫一筆同步失效紀錄，所以批次刻意維持 500。第一次上線約 18 批（18 小時）清完既有的 8,680 篇；之後每日約千餘篇，每小時一批足夠。
+**排程與鎖**：worker 的 `article_cap` 週期工作每 60 分鐘一批、每批最多刪 500 篇（程式碼常數，非設定），依超出量由大到小處理來源。每輪先以交易 advisory lock 序列化，重疊的第二輪直接回傳 0。逐來源先不加鎖排名，沒有可刪的（超量全是受保護或保留待抽取）就不鎖；有可刪的才 `FOR UPDATE SKIP LOCKED` 鎖住來源列（與 `ingest_article_batch` 同順序）並在鎖內重新排名，正在入庫的來源本輪略過、下輪再處理，不會讓 refresh 等待。文章列同樣先 `SKIP LOCKED` 再以新的語句快照重新檢查保護條件，與正文縮減的作法相同：在途的收藏插入會持有 FK 的 KEY SHARE 鎖，該文章本輪跳過，收藏照常提交。批次維持 500，限制單輪鎖住來源列的時間。第一次上線約 18 批（18 小時）清完既有的 8,680 篇；之後每日約千餘篇，每小時一批足夠。
 
 **操作**：後台「總覽」的「每來源文章上限」卡片可切換開關、調整全域上限與預覽下一批（預覽不刪除，以表單上尚未儲存的上限計算）。降低上限或重新啟用時會要求確認；「來源設定」新增、調低或清除單一來源的覆寫時也會確認（清除會改用全域上限，可能比原覆寫低）。`POST /api/admin/retention/article-cap/run` 預設 dry-run，明確 `dry_run=false` 才刪除，`max_per_feed` 只套用到沒有覆寫的來源；開關只控制排程，管理者仍可手動預覽或執行。回傳 `feeds_over_cap`、`excess`（以快取的 `article_count` 計，含受保護文章，是上限估計）、`eligible`、`deleted`、`skipped_feeds`。worker 每輪的結果記在 `worker_runs`，後台總覽的「各排程最近一次執行」列出 `article_cap` 的狀態，刪除數在 `GET /api/admin/operations` 的 `latest_runs.article_cap.summary`。
 
 **閱讀端**：高流量來源的舊文章會定期消失。整頁標已讀（`POST /me/reads/mark-all` 帶 `article_ids`）先略過已不存在的文章再寫入，不會因為頁面上一篇已被刪除就整批 409；單篇標已讀或收藏一篇已刪除的文章仍回錯誤，離線重送則回報 `unavailable`。
 
-**刪除不可還原**。刪除會連帶清掉 `article_revisions`、`article_discoveries`、已讀紀錄與同步快取中的那篇文章；PostgreSQL 刪除後檔案不會立刻縮小，空間由之後的新文章重用，所以效果是「容量停止成長」，不是 Dashboard 數字立刻下降。部署前的備份、預覽查詢與回滾見 [RUNBOOK](RUNBOOK.md#每來源文章上限)。
+**刪除不可還原**。刪除會連帶清掉 `article_revisions`、已讀紀錄與同步快取中的那篇文章；PostgreSQL 刪除後檔案不會立刻縮小，空間由之後的新文章重用，所以效果是「容量停止成長」，不是 Dashboard 數字立刻下降。部署前的備份、預覽查詢與回滾見 [RUNBOOK](RUNBOOK.md#每來源文章上限)。
 
-**已知未處理**：refresh 以「抓取前後的篇數差」計算新增數，若某輪淘汰剛好落在同一來源的兩次計數之間，該次新增數會偏低、自適應間隔可能多退避一次；淘汰每小時一次、只在來源列未被寫入時動手，影響很小，本版不處理。
+新增數改由入庫 RPC 依 `INSERT ... RETURNING (xmax = 0)` 回報（`20261210000300_lean_pipeline.sql`），不再是抓取前後的篇數差，淘汰與 refresh 交錯也不會讓自適應間隔誤判。
 
 ## 文章到期刪除（TTL，#120）
 
@@ -140,9 +173,9 @@ TTL 會永久刪除整篇文章，與正文縮減及每來源篇數上限分開�
 
 **日期與保護規則**：只有 `timeline_at < now() - make_interval(days => days)` 的文章到期，恰好在邊界上的文章保留。`timeline_at` 是 `least(coalesce(published_at, discovered_at), discovered_at)`：缺少發布日期與未來日期使用首次發現時間；今天才抓到、但發布時間很舊的文章會立即符合 TTL，不額外保留抓取後 14 天。舊資料的 `discovered_at` 已由首次 `fetched_at` 回填。比較使用 `timestamptz` 的同一時間點，來源時區不改變期限；持續 refresh 的 `last_seen_at` 不會續期。
 
-任何使用者的**收藏／稍後讀**（`user_bookmarks`）、**人工事件引用**（`fact_articles`，含已排除的連結）與**後台暫存**（`staged_at`）都保護文章。與 article cap 相同，訂閱本身及已讀紀錄不保護文章，已讀紀錄隨文章 cascade 刪除；版本、來源證據與搜尋索引隨文章清除，既有同步 ledger 發出失效事件。尚未完成外連抽取的版本也會到期，TTL 不依賴 Discovery 開關或抽取完成狀態。仍開著舊文章的頁面之後操作可能得到不存在／離線 `unavailable`；整頁標已讀沿用先略過不存在 ID 的行為。
+任何使用者的**收藏／稍後讀**（`user_bookmarks`）、**人工事件引用**（`fact_articles`，含已排除的連結）與**後台暫存**（`staged_at`）都保護文章。與 article cap 相同，訂閱本身及已讀紀錄不保護文章，已讀紀錄隨文章 cascade 刪除；版本與搜尋索引隨文章清除；同步快照的摘要 digest 隨之改變，client 下一次同步就會替換快取。尚未完成外連抽取的版本也會到期，TTL 不依賴 Discovery 開關或抽取完成狀態。仍開著舊文章的頁面之後操作可能得到不存在／離線 `unavailable`；整頁標已讀沿用先略過不存在 ID 的行為。
 
-**分批與並行**：`article_ttl` 為獨立工作種類，每 60 分鐘最多刪 500 篇（程式碼常數；每輪 timeout 900 秒）。每次 claim 與執行前讀取設定，停用或設定讀取失敗時不啟動新批次，queued 工作保留；已進入同步資料庫執行的那一批仍可能完成。關閉 TTL 不關閉 article cap、正文縮減、Refresh、Discovery 或來源評審。交易 advisory lock 防止兩輪 TTL 重複執行；先選候選，再以 `FOR UPDATE SKIP LOCKED` 取得來源列，鎖內重查，文章列鎖定後以新語句快照再次檢查收藏／引用／暫存。與 cap／入庫共用先來源、後文章的鎖順序，忙碌來源本輪略過，之後重試。刪除後重算來源篇數。
+**分批與並行**：`article_ttl` 為獨立工作種類，每 60 分鐘最多刪 500 篇（程式碼常數；每輪 timeout 900 秒）。每次 claim 與執行前讀取設定，停用或設定讀取失敗時不啟動新批次，queued 工作保留；已進入同步資料庫執行的那一批仍可能完成。關閉 TTL 不關閉 article cap、正文縮減、Refresh、Discovery 或來源評審。交易 advisory lock 防止兩輪 TTL 重複執行；先選候選，再以 `FOR UPDATE SKIP LOCKED` 取得來源列，鎖內重查，文章列鎖定後以新語句快照再次檢查收藏／引用／暫存。與 cap／入庫共用先來源、後文章的鎖順序，忙碌來源本輪略過，之後重試。來源篇數由 `articles` 的 statement trigger 維護。
 
 理論吞吐為 500 × 24 = **12,000 篇／天**，高於 #117 觀察的約 4,000 篇每日入庫；清理 backlog 的粗估天數為待刪量 ÷（12,000 − 每日新增到期量）。這不是保證：鎖競爭、失敗、受保護資料與停機會降低速率，需看每輪結果及實際成長。收藏與人工引用無保存期限，所以 TTL 也不是資料庫容量硬上限。
 
@@ -213,13 +246,15 @@ worker 隨常駐的來源評審設定監看另跑 `storage` 佇列工作，每�
 | `no_usable_entries` | 所有解析項目皆缺少網址，沒有可入庫項目 |
 | `unchanged`／`updated`／`not_modified` | 文章總數未增加、增加、HTTP 304 |
 
-有 body 時記錄 `entries_seen`、`missing_url`、`duplicate_entries`（同批完全相同網址）；成功完成另外記 `upserted`（含更新）、`new_articles`（前後精確計數差值）與 `total_articles`。這些不是跨來源去重數；鏡像准入排除仍由來源身分檢查負責，不能把「無新增」都說成被判重。
+有 body 時記錄 `entries_seen`、`missing_url`、`duplicate_entries`（同批完全相同網址）；成功完成另外記 `upserted`（含更新）、`new_articles`（入庫 RPC 回報的實際新增列數）與 `total_articles`；項目指紋未變而略過入庫時另記 `items_unchanged`。這些不是跨來源去重數；鏡像准入排除仍由來源身分檢查負責，不能把「無新增」都說成被判重。
 
 零文章來源或上次 `ingest_failed` 的排程會略過 validator、重新下載 body，避免 304 掩蓋未完成的入庫；其他排程維持 conditional GET。後台單筆「更新文章」一律重新下載。
 
-`20261017135504_atomic_feed_article_counts.sql` 將計數維護移到每批最多 200 篇的 `ingest_article_batch` 交易內：先鎖來源，再保存文章與 provenance，最後精確重算 `article_count`。後續批次、語言判定或完成狀態更新失敗，不會讓已提交文章留下舊計數。Python 不再將先前讀到的 COUNT 寫回；刷新及 discover/import 共用 service-only、INVOKER 的 `reconcile_feed_article_count`，以相同來源鎖重算並回傳整數。304 也會重算，讓歷史落差可隨正常排程修復；空 feed 同樣可修復。這不把 DB 錯誤偽裝成抓取成功，原失敗狀態與退避仍保留，未知計數不當 0。
+`20261017135504_atomic_feed_article_counts.sql` 將計數維護移到每批最多 200 篇的 `ingest_article_batch` 交易內：先鎖來源，再保存文章與 provenance，最後精確重算 `article_count`。後續批次、語言判定或完成狀態更新失敗，不會讓已提交文章留下舊計數。Python 不再將先前讀到的 COUNT 寫回；刷新及 discover/import 共用 service-only、INVOKER 的 `reconcile_feed_article_count`，以相同來源鎖重算並回傳整數。這不把 DB 錯誤偽裝成抓取成功，原失敗狀態與退避仍保留，未知計數不當 0。
 
-`last_fetch_result.stage` 使用固定階段碼：`record_fetch`、`count_before`、`admission`、`ingest`、`count_after`、`count_reconcile`、`language`、`completion_update`，成功為 `complete`。失敗日誌只記來源 ID 與階段，不記原始例外或憑證。舊版 `ingest_failed` 沒有階段，不能事後推斷其底層例外。全目錄唯讀核對與各時間點證據見 [#106 調查](ISSUE_106.md)。
+`20261210000300_lean_pipeline.sql` 起，`article_count` 由 `articles` 的 statement-level AFTER INSERT／DELETE trigger（transition table）增量維護，migration 一次對齊既有值；所有寫入／刪除文章的路徑（入庫、cap、TTL、後台清理）都先鎖來源列，因此並發增量不會遺失。304 與指紋略過直接使用已維護的計數，不再 `count(*)`；`reconcile_feed_article_count` 保留給 discover/import 與人工修復。
+
+`last_fetch_result.stage` 使用固定階段碼：`admission`、`ingest`、`language`、`completion_update`，成功為 `complete`（舊版另有 `record_fetch`、`count_before`、`count_after`、`count_reconcile`，計數改由 trigger 維護後移除；舊列仍可能留著這些值）。失敗日誌只記來源 ID 與階段，不記原始例外或憑證。舊版 `ingest_failed` 沒有階段，不能事後推斷其底層例外。全目錄唯讀核對與各時間點證據見 [#106 調查](ISSUE_106.md)。
 
 ## Worker 監控
 

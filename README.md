@@ -147,7 +147,8 @@ docker compose down
 | `FEED_REFRESH_ENABLED` | | 是否啟用 RSS 自動刷新迴圈，預設 `true`。設 `false` 只停用 refresh；worker 仍監看評審設定並執行容量採樣，不影響手動刷新 API。停用整個服務見上方操作說明|
 | `FEED_REFRESH_TICK_SECONDS` | | 多久掃一次到期佇列，預設 `300`。**這不是抓取頻率** —— 個別 feed 的間隔由 `feeds.fetch_interval_minutes` 自適應決定 |
 | `FEED_REFRESH_BATCH_SIZE` | | 單輪最多處理幾個到期 feed，預設 `50` |
-| `FEED_REFRESH_CONCURRENCY` | | 單輪同時對外抓取的上限，預設 `5` |
+| `FEED_REFRESH_CONCURRENCY` | | 單輪同時對外抓取的上限，預設 `10` |
+| `DRIFTREAD_STORAGE_LIMIT_MB` | | 儲存護欄：`driftread` schema 超過此 MB 數時暫停排程抓取，預設 `250`，`0` 關閉 |
 | `FEED_REFRESH_MIN_INTERVAL_MINUTES` | | 個別 feed 抓取間隔下限，預設 `15` |
 | `FEED_REFRESH_MAX_INTERVAL_MINUTES` | | 個別 feed 抓取間隔上限，預設 `1440`（24 小時）|
 | `FEED_DISCOVERY_ENABLED` | | 是否啟用主動發現，**預設 `false`**。詳見下方說明 |
@@ -170,23 +171,22 @@ docker compose down
 
 > **⚠ 舊正文自動縮減預設開啟（#117）**
 >
-> `docker-compose.yml` 預設 `ARTICLE_RETENTION_ENABLED=true`：worker 每天最多縮減一批（預設
-> 200 篇）超過 30 天、目前版本已完成外連抽取、來源無人訂閱且沒有收藏或已讀的文章，把正文設成
-> NULL。文章 ID、URL、標題、摘要與所有使用者紀錄都保留，不刪文章列；但被縮減的正文**無法從
-> 資料庫自行還原**，只能從備份或原站重新取回。今天剛入庫的文章不會被縮減，一般 VACUUM 後資料庫
-> 檔案也不會立刻變小。
+> `docker-compose.yml` 預設 `ARTICLE_RETENTION_ENABLED=true`：worker 每小時縮減一批（預設
+> 1000 篇）超過 14 天、沒有任何人收藏或稍後讀的文章，把正文設成 NULL；部署開啟主動發現時（含後台
+> 暫停期間）另外等目前版本完成外連抽取。已讀與訂閱不保護正文。文章 ID、URL、標題、摘要與所有使用者紀錄都保留，
+> 不刪文章列；但被縮減的正文**無法從資料庫自行還原**，只能從備份或原站重新取回。一般 VACUUM 後
+> 資料庫檔案也不會立刻變小。
 >
 > 升級到這一版時，`.env` 沒有設定這個變數的既有部署會開始縮減。不想縮減就在 `.env` 寫
 > `ARTICLE_RETENTION_ENABLED=false`；明確的 `false` 不會被 `gen_env.py` 或升級覆寫。第一次
 > 啟用前先備份，並在後台或 `POST /api/admin/retention/run`（預設 dry-run）預覽，步驟見
-> [RUNBOOK](docs/RUNBOOK.md#compose-預設開啟正文縮減117)。`FEED_DISCOVERY_ENABLED=false`
-> 時新文章不會完成抽取，開啟也不會縮減它們；容量估算見
-> [CRAWLER_OPERATIONS](docs/CRAWLER_OPERATIONS.md#compose-預設開啟與容量模型117)。
+> [RUNBOOK](docs/RUNBOOK.md#compose-預設開啟正文縮減117)。容量上限與儲存護欄見
+> [CRAWLER_OPERATIONS](docs/CRAWLER_OPERATIONS.md#容量上限)。
 
 > **⚠ 每來源文章上限預設開啟**
 >
 > 全域設定 `article.cap` 預設啟用、每個來源最多 1000 篇：新版 worker 一啟動就刪除第一批、之後每小時一批
-> 超過上限的最舊文章（每批最多 500 篇），連同其版本、來源證據與已讀紀錄。收藏、稍後讀、後台人工事件引用與後台暫存的文章不刪除、也不
+> 超過上限的最舊文章（每批最多 500 篇），連同其版本與已讀紀錄。收藏、稍後讀、後台人工事件引用與後台暫存的文章不刪除、也不
 > 計入上限；個別來源可在後台「來源設定」覆寫上限。這是**刪除整篇文章**，無法自行還原。升級前先備份，
 > 想停用或改上限，先只更新 `api`，在新版 worker 啟動前以 `PUT /api/admin/settings/article.cap`
 > 儲存（舊版前端沒有這張卡片），不要一次 `docker compose up -d` 全部更新；步驟見

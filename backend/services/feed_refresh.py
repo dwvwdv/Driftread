@@ -8,7 +8,10 @@ and interval backoff behave identically no matter what triggered the fetch.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Literal
@@ -17,9 +20,10 @@ import httpx
 
 from env_utils import env_flag, env_int
 from rss_parser import fetch_and_parse_conditional
-from services.articles import reconcile_article_count, upsert_articles
+from services.articles import IngestResult, ingest_articles, reconcile_article_count
 from services.feed_discovery import validate_fetch_url
 from services.language import resolve_feed_language
+from services.link_harvest import content_fingerprint
 from services.source_identity import (
     MIRROR_MIN_ITEMS,
     canonical_item_urls,
@@ -56,7 +60,19 @@ def batch_size() -> int:
 
 
 def concurrency() -> int:
-    return _env_int("FEED_REFRESH_CONCURRENCY", 5)
+    return _env_int("FEED_REFRESH_CONCURRENCY", 10)
+
+
+def storage_limit_bytes() -> int:
+    """Refresh pauses above this schema size; 0 disables the guard.
+
+    The schema shares a Supabase project with other products: exceeding the
+    plan's disk quota turns the whole project read-only, so new articles stop
+    long before that. File sizes do not shrink after cleanup, so a pause lasts
+    until an operator raises the limit or reclaims space with VACUUM FULL.
+    See docs/CRAWLER_OPERATIONS.md「容量上限」.
+    """
+    return env_int("DRIFTREAD_STORAGE_LIMIT_MB", 250, minimum=0) * 1024 * 1024
 
 
 def tick_seconds() -> int:
@@ -95,6 +111,34 @@ def count_articles(db: "Client", feed_id: str) -> int:
     return reconcile_article_count(db, feed_id)
 
 
+def items_fingerprint(articles) -> str:
+    """Order-independent digest of everything ingestion would compare.
+
+    Equal to the last stored fingerprint means the document carries exactly the
+    items already written, so the ingest round trip (with full bodies) is
+    skipped. Sources without ETag/Last-Modified are the ones this saves.
+    """
+    items = sorted(
+        [a.url, content_fingerprint(a.content, a.summary), a.title, a.author,
+         a.published_at.isoformat() if a.published_at else None]
+        for a in articles if a.url
+    )
+    payload = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _begin(db: "Client", feed_id: str, at: str, diagnostics: dict) -> None:
+    db.rpc("begin_feed_refresh", {
+        "p_feed_id": feed_id, "p_at": at, "p_diagnostics": diagnostics,
+    }).execute()
+
+
+def _finish(db: "Client", feed_id: str, at: str, ok: bool, changes: dict) -> None:
+    db.rpc("finish_feed_refresh", {
+        "p_feed_id": feed_id, "p_at": at, "p_ok": ok, "p_changes": changes,
+    }).execute()
+
+
 def select_due_feeds(db: "Client", limit: int) -> list[dict]:
     now = datetime.now(timezone.utc).isoformat()
     result = (
@@ -124,9 +168,8 @@ async def refresh_one(db: "Client", feed: dict, *, force: bool = False) -> Refre
     # Persist the attempt before external I/O; a killed worker still leaves
     # evidence that an attempt started. Only successful fetch/parse advances ok.
     started = datetime.now(timezone.utc).isoformat()
-    db.rpc("record_source_fetch", {"p_feed_id": feed_id, "p_at": started, "p_ok": False}).execute()
     diagnostics = {"outcome": "in_progress", "at": started}
-    db.table("feeds").update({"last_fetch_result": diagnostics}, returning="minimal").eq("id", feed_id).execute()
+    await asyncio.to_thread(_begin, db, feed_id, started, diagnostics)
     try:
         safe_url = await validate_fetch_url(feed_url)
         retry_ingest = (feed.get("last_failure_reason") == "ingest_failed"
@@ -146,19 +189,23 @@ async def refresh_one(db: "Client", feed: dict, *, force: bool = False) -> Refre
             diagnostics["http_status"] = exc.response.status_code
         elif isinstance(exc, ValueError):
             outcome = "parse_failed"
-        return _record_failure(db, feed, diagnostics | {"outcome": outcome})
+        return await asyncio.to_thread(_record_failure, db, feed, diagnostics | {"outcome": outcome})
 
     try:
-        return await _store_fetched(db, feed, fetched, diagnostics)
+        return await _store_fetched(db, feed, fetched, diagnostics, force=force)
     except Exception:
         # A parsed HTTP response is not evidence that its articles were saved.
         # Do not persist database/provider exception payloads or validators from
         # an incomplete ingest; the next attempt must download the body again.
         logger.warning("Feed refresh failed: feed_id=%s stage=%s", feed_id, diagnostics.get("stage"))
-        return _record_failure(db, feed, diagnostics | {"outcome": "ingest_failed"})
+        # The source answered; only our write failed. Its reachability
+        # (last_ok_at) still advances, while health and backoff record failure.
+        return await asyncio.to_thread(
+            _record_failure, db, feed, diagnostics | {"outcome": "ingest_failed"}, fetched_ok=True,
+        )
 
 
-def _record_failure(db, feed, diagnostics) -> RefreshResult:
+def _record_failure(db, feed, diagnostics, *, fetched_ok: bool = False) -> RefreshResult:
     now = datetime.now(timezone.utc)
     failures = (feed.get("consecutive_failures") or 0) + 1
     archived = failures >= AUTO_ARCHIVE_FAILURE_THRESHOLD
@@ -173,24 +220,23 @@ def _record_failure(db, feed, diagnostics) -> RefreshResult:
     }
     if archived:
         update["archived_at"] = now.isoformat()
-    db.table("feeds").update(update, returning="minimal").eq("id", str(feed["id"])).execute()
+    _finish(db, str(feed["id"]), now.isoformat(), fetched_ok, update)
     return RefreshResult(feed_id=str(feed["id"]), status="failed", error=outcome, archived=archived)
 
 
-async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
+async def _store_fetched(db, feed, fetched, diagnostics, *, force: bool = False) -> RefreshResult:
     feed_id = str(feed["id"])
     feed_url = feed["url"]
     current_interval = feed.get("fetch_interval_minutes") or DEFAULT_INTERVAL_MINUTES
 
     now = datetime.now(timezone.utc)
-    diagnostics["stage"] = "record_fetch"
-    db.rpc("record_source_fetch", {"p_feed_id": feed_id, "p_at": now.isoformat(), "p_ok": True}).execute()
     if fetched.not_modified:
-        diagnostics["stage"] = "count_reconcile"
-        total = count_articles(db, feed_id)
+        # feeds.article_count is maintained by the ingest/delete triggers; a
+        # 304 neither reads nor rewrites the source's articles.
+        total = feed.get("article_count")
         interval = next_interval(current_interval, "unchanged")
         diagnostics["stage"] = "completion_update"
-        db.table("feeds").update({
+        await asyncio.to_thread(_finish, db, feed_id, now.isoformat(), True, {
             "last_fetched_at": now.isoformat(),
             "consecutive_failures": 0,
             "health_score": 100,
@@ -199,7 +245,7 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
             "etag": fetched.etag,
             "last_modified": fetched.last_modified,
             **_schedule(interval, now),
-        }, returning="minimal").eq("id", feed_id).execute()
+        })
         return RefreshResult(feed_id=feed_id, status="not_modified", total_articles=total)
 
     assert fetched.parsed is not None
@@ -207,13 +253,19 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
     diagnostics.update(entries_seen=len(fetched.parsed.articles),
                        missing_url=len(fetched.parsed.articles) - len(urls),
                        duplicate_entries=len(urls) - len(set(urls)))
-    diagnostics["stage"] = "count_before"
-    before = count_articles(db, feed_id)
     initial = not feed.get("last_fetched_at")
     # A row without the column comes from a database the migration has not
     # reached yet (worker started ahead of the api); keep the old behavior.
     gated = "admitted_at" in feed and not feed["admitted_at"]
-    if gated:
+    fingerprint = items_fingerprint(fetched.parsed.articles)
+    retry_ingest = (feed.get("last_failure_reason") == "ingest_failed"
+                    or (feed.get("last_fetch_result") or {}).get("outcome") == "ingest_failed")
+    unchanged_items = (not force and not gated and not retry_ingest and bool(urls)
+                       and feed.get("article_count") and fingerprint == feed.get("last_items_fingerprint"))
+    if unchanged_items:
+        stored = IngestResult(total=feed.get("article_count"))
+        diagnostics["items_unchanged"] = True
+    elif gated:
         # Until a source is admitted (enough stored items to have been
         # judged, or an administrator's override), every fetch re-runs the
         # gate. One process-wide lock covers the check and the write, so
@@ -223,22 +275,22 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
             diagnostics["stage"] = "admission"
             rejection = await asyncio.to_thread(_admission_rejection, db, feed_id, feed_url, fetched.parsed)
             if rejection:
-                db.table("feeds").update({
+                await asyncio.to_thread(_finish, db, feed_id, now.isoformat(), True, {
                     "archived_at": now.isoformat(),
                     "last_fetched_at": now.isoformat(),
                     "last_failure_reason": rejection,
                     "last_fetch_result": diagnostics | {"outcome": "excluded"},
-                }, returning="minimal").eq("id", feed_id).execute()
+                })
                 logger.info("Archived %s before admission: %s", feed_url, rejection)
                 return RefreshResult(feed_id=feed_id, status="failed", error=rejection, archived=True)
             diagnostics["stage"] = "ingest"
-            upserted = await _ingest(db, feed_id, fetched.parsed, initial)
+            stored = await _ingest(db, feed_id, fetched.parsed, initial)
     else:
         diagnostics["stage"] = "ingest"
-        upserted = await _ingest(db, feed_id, fetched.parsed, initial)
-    diagnostics["stage"] = "count_after"
-    total = count_articles(db, feed_id)
-    new_articles = max(0, total - before)
+        stored = await _ingest(db, feed_id, fetched.parsed, initial)
+    total = stored.total if stored.total is not None else feed.get("article_count")
+    new_articles = stored.inserted
+    upserted = stored.touched
     outcome = "updated" if new_articles else "unchanged"
     if not fetched.parsed.articles:
         outcome = "empty_feed"
@@ -246,12 +298,6 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
         outcome = "no_usable_entries"
     interval = next_interval(current_interval, "new" if new_articles else "unchanged")
 
-    # Never overwrite an existing/manual classification with detector output.
-    # Missing languages are filled from publisher metadata first, then from a
-    # conservative text detector. Existing locale-ish values are canonicalized
-    # to the same primary-language buckets used by filters and recommendations.
-    diagnostics["stage"] = "language"
-    language = resolve_feed_language(fetched.parsed, existing=feed.get("language"))
     update = {
         "last_fetched_at": now.isoformat(),
         "consecutive_failures": 0,
@@ -261,19 +307,27 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
                                                "new_articles": new_articles, "total_articles": total},
         "etag": fetched.etag,
         "last_modified": fetched.last_modified,
+        "last_items_fingerprint": fingerprint,
         **_schedule(interval, now),
     }
-    if language:
-        update["language"] = language
+    if not unchanged_items:
+        # Never overwrite an existing/manual classification with detector
+        # output. Missing languages are filled from publisher metadata first,
+        # then from a conservative text detector. Existing locale-ish values
+        # are canonicalized to the same primary-language buckets used by
+        # filters and recommendations.
+        diagnostics["stage"] = "language"
+        language = resolve_feed_language(fetched.parsed, existing=feed.get("language"))
+        if language:
+            update["language"] = language
     # Admit only after a fetch whose own items were enough to judge. The
     # stored total is not the evidence the gate saw: a feed that only ever
     # shows three items would otherwise be admitted unchecked once three
     # fetches had accumulated five articles.
     if gated and len(canonical_item_urls([a.url for a in fetched.parsed.articles])) >= MIRROR_MIN_ITEMS:
         update["admitted_at"] = now.isoformat()
-    # returning="minimal" — same reason as the two update() calls above.
     diagnostics["stage"] = "completion_update"
-    db.table("feeds").update(update, returning="minimal").eq("id", feed_id).execute()
+    await asyncio.to_thread(_finish, db, feed_id, now.isoformat(), True, update)
 
     return RefreshResult(
         feed_id=feed_id,
@@ -284,11 +338,11 @@ async def _store_fetched(db, feed, fetched, diagnostics) -> RefreshResult:
     )
 
 
-async def _ingest(db: "Client", feed_id: str, parsed, initial: bool) -> int:
+async def _ingest(db: "Client", feed_id: str, parsed, initial: bool) -> IngestResult:
     # Batch ingestion includes synchronous PostgREST calls and HTML parsing.
     # Keep worker heartbeat and other async refreshes responsive during it.
     return await asyncio.to_thread(
-        upsert_articles, db, feed_id, parsed.articles,
+        ingest_articles, db, feed_id, parsed.articles,
         backfill=initial,
         backfill_reason="initial_fetch" if initial else None,
     )
@@ -323,13 +377,38 @@ def _admission_rejection(db: "Client", feed_id: str, feed_url: str, parsed) -> s
     return f"{ADMISSION_EXCLUSION_PREFIX}: duplicates existing source {mirror['feed_id']}"
 
 
+def storage_exhausted(db: "Client") -> bool:
+    limit = storage_limit_bytes()
+    if not limit:
+        return False
+    used = db.rpc("schema_storage_bytes", {}).execute().data
+    if type(used) is not int:
+        raise RuntimeError("Schema size unavailable")
+    if used >= limit:
+        logger.warning(
+            "Feed refresh paused: driftread schema files use %d MiB of the %d MiB limit "
+            "(DRIFTREAD_STORAGE_LIMIT_MB). Cleanup alone does not shrink files: raise the "
+            "limit or run VACUUM FULL off-peak (docs/RUNBOOK.md)",
+            used // (1024 * 1024), limit // (1024 * 1024))
+        return True
+    return False
+
+
 async def refresh_due(
-    db: "Client", limit: int | None = None, max_concurrency: int | None = None
+    db: "Client", limit: int | None = None, max_concurrency: int | None = None,
+    budget_seconds: float | None = None,
 ) -> list[RefreshResult]:
+    """Drain due feeds in batches until none are due or the time budget ends.
+
+    A fixed batch per tick capped throughput at limit/tick regardless of how
+    fast fetches finished; draining keeps `max_concurrency` fetches busy. Each
+    feed is attempted at most once per call even if its schedule did not move.
+    """
     limit = limit or batch_size()
     max_concurrency = max_concurrency or concurrency()
-    feeds = select_due_feeds(db, limit)
-    if not feeds:
+    budget = (tick_seconds() * 0.8) if budget_seconds is None else budget_seconds
+    deadline = time.monotonic() + budget
+    if await asyncio.to_thread(storage_exhausted, db):
         return []
     semaphore = asyncio.Semaphore(max_concurrency)
 
@@ -337,20 +416,29 @@ async def refresh_due(
         async with semaphore:
             return await refresh_one(db, feed)
 
-    settled = await asyncio.gather(
-        *(_guarded(feed) for feed in feeds), return_exceptions=True
-    )
+    attempted: set[str] = set()
     results: list[RefreshResult] = []
-    for feed, outcome in zip(feeds, settled):
-        if isinstance(outcome, BaseException):
-            logger.error("Unexpected error refreshing feed %s", feed.get("id"))
-            results.append(
-                RefreshResult(
-                    feed_id=str(feed.get("id")), status="failed", error="refresh_failed"
+    while True:
+        selected = await asyncio.to_thread(select_due_feeds, db, limit)
+        feeds = [feed for feed in selected if str(feed.get("id")) not in attempted]
+        if not feeds:
+            break
+        attempted.update(str(feed.get("id")) for feed in feeds)
+        settled = await asyncio.gather(
+            *(_guarded(feed) for feed in feeds), return_exceptions=True
+        )
+        for feed, outcome in zip(feeds, settled):
+            if isinstance(outcome, BaseException):
+                logger.error("Unexpected error refreshing feed %s", feed.get("id"))
+                results.append(
+                    RefreshResult(
+                        feed_id=str(feed.get("id")), status="failed", error="refresh_failed"
+                    )
                 )
-            )
-        else:
-            results.append(outcome)
+            else:
+                results.append(outcome)
+        if len(selected) < limit or time.monotonic() >= deadline:
+            break
     return results
 
 

@@ -11,7 +11,7 @@ BEGIN
         RAISE EXCEPTION 'table snapshot shape';
     END IF;
     SELECT array_agg(t->>'name') INTO v_names FROM jsonb_array_elements(v_stats->'tables') t;
-    IF NOT v_names @> ARRAY['articles','article_revisions','article_discoveries','sync_changes',
+    IF NOT v_names @> ARRAY['articles','article_revisions',
                              'discovery_targets','background_jobs'] THEN
         RAISE EXCEPTION 'tracked tables missing: %', v_names;
     END IF;

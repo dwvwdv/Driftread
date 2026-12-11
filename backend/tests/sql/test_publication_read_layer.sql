@@ -27,8 +27,11 @@ BEGIN
  RAISE EXCEPTION 'non-reading roles exposed in publication'; END IF;
  IF NOT EXISTS(SELECT 1 FROM driftread.article_publications WHERE id=article AND content IS NOT NULL AND fulltext_allowed) THEN
  RAISE EXCEPTION 'rss reader content missing'; END IF;
- IF NOT EXISTS(SELECT 1 FROM driftread.search_publications('forbiddenbodyword') WHERE id=article) THEN
- RAISE EXCEPTION 'rss body not indexed'; END IF;
+ -- Search indexes title, the 500-character summary excerpt and author only;
+ -- body words never match, under any fulltext policy.
+ IF EXISTS(SELECT 1 FROM driftread.search_publications('forbiddenbodyword') WHERE id=article)
+  OR NOT EXISTS(SELECT 1 FROM driftread.search_publications('allowedsummary') WHERE id=article) THEN
+ RAISE EXCEPTION 'search vector must cover summary excerpt but not body'; END IF;
  UPDATE driftread.articles SET summary='<p>allowedsummary ' || repeat('excerpt ',100) || 'lateforbiddenword</p>' WHERE id=article;
  UPDATE driftread.feeds SET fulltext_policy='summary_only' WHERE id=normal;
  IF EXISTS(SELECT 1 FROM driftread.article_publications WHERE id=article AND (content IS NOT NULL OR fulltext_allowed)) THEN

@@ -35,7 +35,7 @@ router = APIRouter(prefix="/me", tags=["me"])
 # --- Subscriptions -----------------------------------------------------------
 
 @router.get("/feeds", response_model=list[SubscribedFeed])
-async def list_subscriptions(
+def list_subscriptions(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> list[SubscribedFeed]:
@@ -56,7 +56,7 @@ async def list_subscriptions(
 
 
 @router.post("/feeds/{feed_id}", status_code=204)
-async def subscribe(
+def subscribe(
     feed_id: UUID,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -69,7 +69,7 @@ async def subscribe(
 
 
 @router.delete("/feeds/{feed_id}", status_code=204)
-async def unsubscribe(
+def unsubscribe(
     feed_id: UUID,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -80,7 +80,7 @@ async def unsubscribe(
 
 
 @router.patch("/feeds/{feed_id}", status_code=204)
-async def update_subscription(
+def update_subscription(
     feed_id: UUID,
     body: SubscriptionUpdate,
     user: AuthUser = Depends(get_current_user),
@@ -124,7 +124,7 @@ async def update_subscription(
 # --- Read receipts -----------------------------------------------------------
 
 @router.post("/articles/{article_id}/read", status_code=204)
-async def mark_read(
+def mark_read(
     article_id: UUID,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -146,7 +146,7 @@ def _decode_cursor_or_400(cursor: str, scope: str) -> tuple[str, str]:
 
 
 @router.get("/reads", response_model=PaginatedReads)
-async def list_reads(
+def list_reads(
     cursor: str | None = None,
     limit: int = Query(100, ge=1, le=500),
     user: AuthUser = Depends(get_current_user),
@@ -187,7 +187,7 @@ async def list_reads(
 
 
 @router.delete("/articles/{article_id}/read", status_code=204)
-async def mark_unread(
+def mark_unread(
     article_id: UUID,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -201,7 +201,7 @@ async def mark_unread(
 
 
 @router.post("/reads/mark-all", response_model=MarkAllReadResult)
-async def mark_all_read(
+def mark_all_read(
     body: MarkAllReadRequest,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -253,7 +253,7 @@ async def mark_all_read(
 
 
 @router.get("/stream", response_model=PaginatedStream)
-async def list_stream(
+def list_stream(
     feed_id: UUID | None = None,
     unread_only: bool = False,
     cursor: str | None = None,
@@ -295,7 +295,7 @@ async def list_stream(
 
 
 @router.get("/stream/unread-counts", response_model=UnreadSummary)
-async def stream_unread_counts(
+def stream_unread_counts(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> UnreadSummary:
@@ -311,7 +311,7 @@ async def stream_unread_counts(
 # --- Bookmarks ---------------------------------------------------------------
 
 @router.get("/bookmarks", response_model=list[ArticleSummary])
-async def list_bookmarks(
+def list_bookmarks(
     bookmark_type: str = Query("favorite"),
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -326,7 +326,7 @@ async def list_bookmarks(
 
 
 @router.post("/bookmarks", status_code=204)
-async def add_bookmark(
+def add_bookmark(
     body: BookmarkCreate,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -344,7 +344,7 @@ async def add_bookmark(
 
 
 @router.delete("/bookmarks/{article_id}", status_code=204)
-async def remove_bookmark(
+def remove_bookmark(
     article_id: UUID,
     bookmark_type: str = Query("favorite"),
     user: AuthUser = Depends(get_current_user),
@@ -367,7 +367,7 @@ async def remove_bookmark(
 # liked/disliked query params alone.
 
 @router.get("/feed-feedback", response_model=list[FeedFeedback])
-async def list_feed_feedback(
+def list_feed_feedback(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> list[FeedFeedback]:
@@ -382,7 +382,7 @@ async def list_feed_feedback(
 
 
 @router.put("/feed-feedback/{feed_id}", status_code=204)
-async def set_feed_feedback(
+def set_feed_feedback(
     feed_id: UUID,
     body: FeedFeedbackCreate,
     user: AuthUser = Depends(get_current_user),
@@ -401,7 +401,7 @@ async def set_feed_feedback(
 
 
 @router.delete("/feed-feedback/{feed_id}", status_code=204)
-async def clear_feed_feedback(
+def clear_feed_feedback(
     feed_id: UUID,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
@@ -414,7 +414,7 @@ async def clear_feed_feedback(
 # --- Preferences -------------------------------------------------------------
 
 @router.get("/preferences", response_model=UserPreferences)
-async def get_preferences(
+def get_preferences(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> UserPreferences:
@@ -431,7 +431,7 @@ async def get_preferences(
 
 
 @router.put("/preferences", response_model=UserPreferences)
-async def update_preferences(
+def update_preferences(
     prefs: UserPreferencesUpdate,
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),

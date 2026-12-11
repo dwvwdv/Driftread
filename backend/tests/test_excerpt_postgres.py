@@ -30,8 +30,11 @@ def test_excerpt_migration_replay_preserves_contract_and_grants(pg_database):
                 $$ SELECT * FROM driftread.article_publications WHERE false $$;
             """)
             for _ in range(2):
+                # A ledger-cleared replay always ends with the later migrations
+                # that superseded these definitions (sync digest, lean search).
                 for filename in ('20261009000300_publication_read_layer.sql',
-                                 '20261009000700_incremental_sync.sql'):
+                                 '20261009000700_incremental_sync.sql',
+                                 '20261210000300_lean_pipeline.sql'):
                     cur.execute((migrations / filename).read_text())
         conn.commit()
         with conn.cursor() as cur:
