@@ -27,6 +27,7 @@ import { DiscoveryControlPanel } from '../discovery-control/discovery-control';
 import { StorageInsights } from '../storage-insights/storage-insights';
 import { ArticleCapControl } from '../article-cap/article-cap-control';
 import { ArticleTtlControl } from '../article-ttl/article-ttl-control';
+import { DbMaintenance } from '../db-maintenance/db-maintenance';
 
 /**
  * Console overview: the ten discovery counters, the two on-demand pipeline
@@ -55,6 +56,7 @@ import { ArticleTtlControl } from '../article-ttl/article-ttl-control';
     StorageInsights,
     ArticleCapControl,
     ArticleTtlControl,
+    DbMaintenance,
   ],
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.scss',

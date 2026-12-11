@@ -77,6 +77,17 @@ describe('apiMessage', () => {
     );
   });
 
+  it('uses the message of a structured detail', () => {
+    const error = err({
+      status: 409,
+      error: { detail: { message: '未達 VACUUM FULL 執行條件', reasons: ['cooldown'] } },
+    });
+    expect(apiMessage(error)).toBe('未達 VACUUM FULL 執行條件');
+    expect(apiMessage(err({ status: 409, error: { detail: { code: 'x' } } }), 'fb')).not.toBe(
+      '[object Object]',
+    );
+  });
+
   it('falls back to the validation summary rather than HttpClient boilerplate', () => {
     const error = err({
       status: 422,

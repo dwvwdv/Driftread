@@ -18,7 +18,8 @@ export interface ValidationDetail {
  * survives strict mode.
  */
 export interface ApiError {
-  detail?: string | ValidationDetail[];
+  /** Structured details carry a human-readable `message` (e.g. 409 with reasons). */
+  detail?: string | ValidationDetail[] | { message?: unknown };
 }
 
 function validationDetails(error: unknown): ValidationDetail[] {
@@ -77,6 +78,15 @@ export function apiMessage(error: unknown, fallback = '請求失敗'): string {
   const body = error.error as ApiError | string | null;
   if (typeof body === 'string' && body.trim()) return body;
   if (body && typeof body === 'object' && typeof body.detail === 'string') return body.detail;
+  if (
+    body &&
+    typeof body === 'object' &&
+    body.detail &&
+    !Array.isArray(body.detail) &&
+    typeof body.detail === 'object' &&
+    typeof body.detail.message === 'string'
+  )
+    return body.detail.message;
 
   // 422 bodies carry an array rather than a string; without this the caller would
   // fall through to HttpClient's generic "Http failure response for …".

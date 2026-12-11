@@ -156,7 +156,7 @@ def test_endpoint_previews_while_schedule_remains_disabled(ttl_client):
     client, db = ttl_client
     response = client.post(BASE, headers=KEY)
     assert response.status_code == 200
-    assert response.json() == summary()
+    assert response.json() == {**summary(), "catchup_batches": 0}
     assert db.rpc.call_args.args[1]["p_dry_run"] is True
 
 

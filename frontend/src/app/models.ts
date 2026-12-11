@@ -646,6 +646,76 @@ export interface ArticleTtlSummary {
   reads_affected: number;
   skipped_feeds: number;
   deletion_delay_seconds: number;
+  /** Scheduled runs only: extra batches taken under capacity pressure (#120). */
+  catchup_batches?: number;
+}
+
+/** #120: capacity level against DATABASE_QUOTA_MB (api container). */
+export type CapacityLevel = 'ok' | 'warning' | 'critical' | 'exceeded';
+export type MaintenanceTable = 'articles' | 'article_revisions';
+export type MaintenanceAction = 'vacuum' | 'vacuum_full';
+
+/** pgstattuple_approx over heap + TOAST; indexes are not measured. */
+export interface MaintenanceFreeSpace {
+  approx_free_bytes: number;
+  dead_tuple_bytes: number;
+  scanned_percent: number;
+  reclaimable_bytes: number;
+}
+
+export interface FullVacuumAssessment {
+  eligible: boolean;
+  reasons: string[];
+  reclaimable_bytes: number | null;
+  required_headroom_bytes: number | null;
+  available_headroom_bytes: number;
+}
+
+export interface MaintenanceTablePlan {
+  name: MaintenanceTable;
+  total_bytes: number;
+  index_bytes: number;
+  n_live_tup: number | null;
+  n_dead_tup: number | null;
+  /** Dead tuples at which Autovacuum next runs; null before this release's migration. */
+  vacuum_trigger_dead: number | null;
+  autovacuum_tuned: boolean | null;
+  last_vacuum: string | null;
+  last_autovacuum: string | null;
+  autovacuum_count: number | null;
+  free_space: MaintenanceFreeSpace | null;
+  free_space_error: string | null;
+  full_vacuum: FullVacuumAssessment;
+}
+
+export interface MaintenanceRun {
+  id: string;
+  table_name: MaintenanceTable;
+  action: MaintenanceAction;
+  status: 'running' | 'succeeded' | 'failed' | 'skipped' | 'interrupted';
+  reasons: string[];
+  table_bytes_before: number | null;
+  table_bytes_after: number | null;
+  database_bytes_before: number | null;
+  database_bytes_after: number | null;
+  error_code: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface MaintenancePlan {
+  observed_at: string;
+  database_bytes: number;
+  quota_bytes: number;
+  usage_ratio: number;
+  level: CapacityLevel;
+  database_bytes_per_day: number | null;
+  projected_days_to_quota: number | null;
+  direct_connection: boolean;
+  full_vacuum_enabled: boolean;
+  free_space_measured: boolean;
+  tables: MaintenanceTablePlan[];
+  runs: MaintenanceRun[];
 }
 
 export interface SourceReviewResult {

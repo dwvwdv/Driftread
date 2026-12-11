@@ -194,7 +194,7 @@ X-API-Key: <admin key>
 
 `worker_runs`／heartbeat 與後台「各排程最近一次執行」包含 `article_ttl`。`GET /api/admin/operations` 的 `latest_runs.article_ttl.summary` 提供最近一輪明細；`article_ttl_24h` 提供最近 24 小時成功排程的刪除總數 `deleted` 與按刪除篇數加權的平均到期延遲 `average_delay_seconds`（無刪除時為 null），不包含排程外手動執行。資料庫失敗仍沿用 queue 的有界重試與錯誤類別紀錄。
 
-**容量維護**：DELETE 產生的空間由一般 VACUUM／Autovacuum 回收後供後續寫入重用，不承諾 `pg_database_size()` 立刻下降。本次不新增 VACUUM FULL 排程、不修改正式環境的 Autovacuum 參數；每表量測、調參及 7–14 天容量驗證仍是 #120 的 P1，備份與觀測步驟見 [RUNBOOK](RUNBOOK.md#文章到期刪除ttl120)。
+**容量維護**：DELETE 產生的空間由一般 VACUUM／Autovacuum 回收後供後續寫入重用，不承諾 `pg_database_size()` 立刻下降。高寫入表的 Autovacuum 門檻、容量逼近時的追趕批次與人工 VACUUM 見 [Autovacuum 調參與資料庫維護](#autovacuum-調參與資料庫維護120)；沒有任何 VACUUM FULL 排程。
 
 ## 每日容量歷史
 
@@ -214,7 +214,37 @@ worker 隨常駐的來源評審設定監看另跑 `storage` 佇列工作，每�
 
 `20261022020000_storage_observability.sql` 在既有每日採樣的同一列新增 `tables` 快照（同一 advisory lock、UTC 每日去重與 90 天保存期）。`table_storage_stats()` 只讀 catalog 與 `pg_stat_user_tables`／`pg_stat_database`，不掃表內容；取 `driftread` schema 依總量前 25 大的表，並固定包含 `articles`、`article_revisions`、`article_discoveries`、`sync_changes`、`discovery_targets`、`background_jobs`。每表保存 heap（`pg_table_size` 扣掉 TOAST）、TOAST（含其索引）、index、合計 bytes，`n_live_tup`、`n_dead_tup`、累積 `n_tup_ins／upd／del／hot_upd`、`last_vacuum`、`last_autovacuum`、`vacuum_count`、`autovacuum_count`，以及資料庫層級的 `stats_reset`。部署當天已採樣過的日子會在下一次每小時檢查補一次表快照，不重掃文章、不改當天 aggregate。
 
-`GET /api/admin/retention/tables?days=7`（`days` 1–90）回傳即時的 `current`（同一函式，GET 不寫入）與相鄰兩筆已保存表快照之間的 `intervals`（最新在前，缺日保留實際間隔）。區間增量是累積計數相減：任一計數變小（單表重設、crash recovery）或 `stats_reset` 改變時，該表的 INSERT／UPDATE／DELETE／HOT 為 null（後台顯示「無法計算」），不顯示負數；新出現的表也不相減。容量變化保留負值。`n_dead_tup` 與比例是 PostgreSQL 的估計值，代表可被 VACUUM 回收的舊列版本；確切的可用空間需要 `pgstattuple` 之類的擴充，本版不安裝。
+`GET /api/admin/retention/tables?days=7`（`days` 1–90）回傳即時的 `current`（同一函式，GET 不寫入）與相鄰兩筆已保存表快照之間的 `intervals`（最新在前，缺日保留實際間隔）。區間增量是累積計數相減：任一計數變小（單表重設、crash recovery）或 `stats_reset` 改變時，該表的 INSERT／UPDATE／DELETE／HOT 為 null（後台顯示「無法計算」），不顯示負數；新出現的表也不相減。容量變化保留負值。`n_dead_tup` 與比例是 PostgreSQL 的估計值，代表可被 VACUUM 回收的舊列版本；表內空閒空間要另外用 `pgstattuple` 量測，見下一節。`20261210070000_db_maintenance.sql` 之後的快照另含 `database_bytes`、`reltuples`、`n_mod_since_analyze`、`n_ins_since_vacuum`、analyze 時間／次數，以及各表**生效中**的 Autovacuum 參數（reloptions 覆寫或伺服器預設）與 `vacuum_trigger_dead`（下一次 Autovacuum 的 dead tuple 門檻 = threshold + scale_factor × reltuples）；之前保存的快照沒有這些欄位。
+
+## Autovacuum 調參與資料庫維護（#120）
+
+#120 P1／P2：先讓 PostgreSQL 的一般回收跟上寫入，再用 TTL／cap 控制存活窗口；固定週期 `VACUUM FULL` 不是完成條件，也沒有排程。
+
+**每表 Autovacuum**：`20261210070000_db_maintenance.sql` 只對兩張高 churn 表設定 reloptions，不改資料庫預設、其他 schema 或 cost limit（原本的第三張 `article_discoveries` 已由 `20261210000300_lean_pipeline.sql` 移除）：
+
+| 表 | vacuum scale／threshold | 其他 | 理由 |
+|----|------------------------|------|------|
+| `articles` | 0.05／500 | insert scale 0.05、analyze scale 0.05 | 2026-10-29 量測 35,181 列、4,083 dead tuples（10.4%），預設門檻 50 + 0.2 × 35,181 ≈ 7,086 讓 dead space 等好幾天；新門檻約 2,259 |
+| `article_revisions` | 0.05／500 | insert scale 0.1 | 以插入為主，dead tuples 來自每篇 10 版的修剪 trigger |
+
+threshold 500 讓小表不會每幾筆寫入就 vacuum。數值以 issue 的 2026-10-29 唯讀量測為基準；2026-12-10 再查正式環境時 `driftread` 各表已沒有資料，無法重測，部署後要照 [RUNBOOK](RUNBOOK.md#autovacuum-調參與資料庫維護120) 做 7–14 天前後對照。回復預設用 `ALTER TABLE ... RESET (...)`。
+
+**容量等級**：`DATABASE_QUOTA_MB`（預設 500，低於 50 或格式錯誤時退回 500）對照 `pg_database_size()`（含其他 schema，與 Supabase 配額同口徑）：< 80% 正常、≥ 80% `warning`、≥ 90% `critical`、≥ 100% `exceeded`。`database_capacity()` 是 service-only INVOKER RPC，只讀 catalog 大小，不掃表。它和[容量上限](#容量上限)的儲存護欄 `DRIFTREAD_STORAGE_LIMIT_MB` 是兩條獨立的線：護欄量 `driftread` schema 的檔案大小，超過就暫停排程抓取；這裡量整個資料庫，只用來顯示等級與讓已啟用的 TTL／cap 追趕，不暫停任何東西。護欄觸發後若要縮檔，可用後台的有條件 VACUUM FULL（見下方）取代手動 SQL。
+
+### 容量逼近時的追趕
+
+worker 的 TTL 與每來源上限排程，在**各自已啟用**且本批 `eligible` 達滿批 500 時，若容量達 `warning` 以上，同一輪最多再跑 3 批（每輪最多 2,000 篇，仍是同一個 RPC、同樣的保護與鎖）。每一批前重讀設定，關閉或改了天數／上限就停止；容量探測失敗視為沒有壓力，不會多刪。回應的 `catchup_batches` 記錄多跑的批數；`expired`／`protected`、`feeds_over_cap`／`excess` 是第一批的快照，其他計數為加總。這只加快已核准政策的執行，不會開啟任何刪除功能。
+
+### 後台量測與人工 VACUUM
+
+`GET /api/admin/maintenance/plan` 回傳容量、等級、最近 14 天平均淨成長與預估到達配額天數（成長 ≤ 0 或歷史不足時為 null），以及這兩張表的大小、dead tuples、`vacuum_trigger_dead`、是否已調參、最近 Autovacuum、最近 20 筆維護紀錄。預設只讀 catalog；`measure=true` 才用 `DATABASE_URL` 連線對每張表的 heap 與 TOAST 執行 `pgstattuple_approx`（60 秒 statement timeout、3 秒等鎖），回報空閒空間、dead tuple 位元組與掃描比例。索引不量測，所以可回收量是保守估計。`pgstattuple` 需要在 Supabase Dashboard 手動啟用；未安裝、無權限、被鎖或沒有 `DATABASE_URL` 時，該表回傳原因碼，不影響其他欄位。
+
+`POST /api/admin/maintenance/runs`，body `{"table": "<表>", "action": "vacuum" | "vacuum_full"}`，回 202 後在背景執行，後台每 5 秒輪詢 plan 直到結束。`table` 只接受上述兩張表，SQL 是固定語句加 `psycopg2.sql.Identifier`，不接受任何其他輸入。
+
+- `vacuum`：`VACUUM (ANALYZE)`，SHARE UPDATE EXCLUSIVE 鎖、不擋讀寫；30 分鐘 statement timeout。只需要 `DATABASE_URL`。
+- `vacuum_full`：`VACUUM (FULL, ANALYZE)`，ACCESS EXCLUSIVE 鎖、重寫整張表。`DB_VACUUM_FULL_ENABLED` 預設關閉（只有 true/1/yes/on 會開啟）；開啟後每次請求仍由伺服器**重新量測**，以下任一條件不符就記一筆 `skipped` 並回 409 與原因：已量到可回收空間（`free_space_unmeasured`）、可回收量 ≥ 16 MiB 且 ≥ 表大小 20%（`reclaim_too_small`）、配額餘裕 ≥（表大小 − 可回收量）× 1.2（`insufficient_headroom`，重寫期間新舊兩份並存）、同表 24 小時內沒有成功的 FULL（`cooldown`）。等鎖 3 秒、statement timeout 10 分鐘，失敗不自動重試。
+
+兩種動作都用獨立的 autocommit 連線（VACUUM 不能在交易內執行，所以不走 RPC），設定 `client_connection_check_interval` 讓 API 程序消失時伺服器取消語句，並以 session advisory lock 保證同時只有一個維護作業。需要 session 模式連線（Supabase pooler 的 5432 埠），交易模式 pooler 不保留 SET。私有 `db_maintenance_runs` 記錄表名、動作、狀態、原因碼、前後表／資料庫大小與 SQLSTATE（不存例外文字）；部分唯一索引保證最多一筆 `running`，超過 45 分鐘仍為 `running` 的紀錄會在下一次請求時標為 `interrupted`，紀錄保留 180 天。
 
 ## 來源入庫量與版本異常
 

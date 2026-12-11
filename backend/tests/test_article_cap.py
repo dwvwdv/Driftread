@@ -175,7 +175,7 @@ def test_endpoint_previews_by_default(cap_client):
                       return_value=ArticleCapValue(enabled=False)):
         response = client.post(BASE, headers=KEY)
     assert response.status_code == 200
-    assert response.json() == _summary()
+    assert response.json() == {**_summary(), "catchup_batches": 0}
     assert db.rpc.call_args.args[1]["p_dry_run"] is True
 
 

@@ -13,7 +13,7 @@
 
 ## 歸檔索引
 
-- [階段四十一～五十（關閉自助註冊與 /manage、來源收錄評審、容量歷史、ChatGPT OAuth 到來源管道診斷，2026-10-12 ~ 10-17）](changelog-archive/stages-41-50.md)
+- [階段四十一～五十（管理登入與 Telegram OTP、來源評審與 MCP、容量歷史、來源診斷，2026-10-12 ~ 10-17）](changelog-archive/stages-41-50.md)
 - [階段三十一～四十（閱讀流 reconciliation、JWKS、全文搜尋、推薦回饋到文章版本上限，2026-09-07 ~ 10-12）](changelog-archive/stages-31-40.md)
 - [階段二十一～三十（訂閱與閱讀、部署 runbook、個人化隔離，2026-08-18 ~ 09-03）](changelog-archive/stages-21-30.md)
 - [階段十一～二十（PR #25–#34 與 schema 隔離、runtime config，2026-07-30 ~ 08-17）](changelog-archive/stages-11-20.md)
@@ -320,7 +320,42 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - CI 的 backend workflow 通過，含 Docker image build（PR 不推送 image）。
 - **未驗證**：compose 實跑、真 Supabase 套用（含 PostgREST schema reload 與 Data API 權限）、正式流量下的 `pg_stat_statements` 前後對照，以及瀏覽器擴充／PWA 對新游標的端對端同步（只有後端單元測試與既有前端測試）。上述 API 與評審的倍數是本機 harness／合成資料，不是正式環境量測。
 
-## 階段六十一：閱讀流鍵盤快捷鍵（PR #124，2026-12-11）
+## 階段六十一：高寫入表 Autovacuum 調參、容量逼近時追趕清理與有條件人工 VACUUM（PR #122，issue #120，2026-12-10）
+
+#120 的 P1／P2。P0（PR #121）讓存活文章窗口可控，但空間回收仍依賴預設 Autovacuum 門檻（`articles` 約 7,086 dead tuples 才觸發），容量逼近時也沒有比反覆 `VACUUM FULL` 更好的操作路徑。本次讓一般回收跟上寫入，把「接近配額時怎麼做」變成有界、可觀測、預設安全的流程。
+
+**做了什麼**
+
+- migration `20261210070000_db_maintenance.sql`：只對 `articles`、`article_revisions` 設 reloptions（vacuum scale 0.05／threshold 500，另依寫入型態設 insert／analyze scale），不動資料庫預設、其他 schema 與 cost limit。`table_storage_stats()` 補上 `database_bytes`、`reltuples`、analyze 相關計數、各表生效中的 Autovacuum 參數與 `vacuum_trigger_dead`；新增 service-only 的 `database_capacity()`、`reloption_or_setting()` 與私有 `db_maintenance_runs`（部分唯一索引限一筆 running）。
+- `DATABASE_QUOTA_MB`（api + worker，預設 500）定義容量等級。容量 ≥ 80% 且本批滿 500 時，已啟用的 TTL／每來源上限在同一輪最多再跑 3 批；每批前重讀設定，容量探測失敗不追趕。只加快已核准的政策，不開啟新刪除。
+- `GET /admin/maintenance/plan`：容量、等級、14 天平均淨成長與預估到達配額天數、兩張表的 Autovacuum 狀態與最近維護紀錄；`measure=true` 才以 `DATABASE_URL` 執行 `pgstattuple_approx`（heap + TOAST）。`POST /admin/maintenance/runs` 在背景執行 `VACUUM (ANALYZE)` 或 `VACUUM (FULL, ANALYZE)`：固定語句與兩表 allowlist、獨立 autocommit 連線、等鎖 3 秒、statement timeout、`client_connection_check_interval`、session advisory lock，失敗只記 SQLSTATE、不重試。
+- VACUUM FULL 預設關閉（`DB_VACUUM_FULL_ENABLED`，只有明確 true 才開），每次請求由伺服器重新量測，需同時滿足：可回收 ≥ 16 MiB 且 ≥ 表大小 20%、配額餘裕 ≥（表大小 − 可回收量）× 1.2、同表 24 小時內無成功 FULL；不符時留下 `skipped` 紀錄並回 409 與原因碼。沒有任何排程。
+- 後台總覽新增「資料庫容量與維護」卡片：容量等級與告警、成長預估、各表 dead tuples／觸發門檻／最近 Autovacuum、按需量測、人工 VACUUM（確認後背景執行並輪詢）、FULL 按鈕只在開啟時出現且條件不符時停用，以及最近紀錄。`apiMessage` 支援 `detail.message` 結構化錯誤。
+- 環境變數三處同步；FEATURES、CRAWLER_OPERATIONS、RUNBOOK（部署順序、7–14 天對照 SQL、有條件 FULL 步驟、pg_repack 評估、回滾）、SECURITY（#37 與改動規則 13）、TODO 一併更新。
+
+**設計決策**
+
+- 參數依 issue 在 2026-10-29 的唯讀量測（35,181 篇、4,083 dead tuples）。2026-12-10 以唯讀查詢檢查正式環境時，`driftread` 各表的列數與實體檔案皆為 0（最後一次 autoanalyze 停在 2026-11-06，PR #121 的 migration 也尚未套用），無法重測；所以門檻保守、可用新 migration 調整，並把 7–14 天對照寫成部署後的驗收步驟，而不是在此宣稱已驗證。
+- 維護走 `DATABASE_URL` 而非 RPC：VACUUM 不能在交易內執行，且需要表擁有者權限，不能 `SET ROLE service_role`。為此把表名限制在 allowlist、SQL 固定化，記錄在 SECURITY #37。
+- worker 不拿 `DATABASE_URL`（維持既有最小權限），所以「提高 VACUUM 頻率」靠 per-table Autovacuum 門檻達成，人工 VACUUM 只在 api 端；追趕只用 service_role 可讀的 `database_capacity()`。
+- 不在 migration 安裝 `pgstattuple`：擴充由維運人員在 Dashboard 啟用；沒有時量測回報原因碼，FULL 也因此維持不可執行（fail-closed）。
+- 「FULL 未啟用」回 409 而非 403：後台把 401／403 視為登入過期會直接登出。
+
+**與 PR #123（階段六十）合併時的調整**
+
+- PR #123 的 `20261210000300_lean_pipeline.sql` 已刪除 `article_discoveries`（與 `sync_changes`），本 PR 原本對它下的 `ALTER TABLE ... SET` 會讓 migration 在開機時失敗。改為只調 `articles`、`article_revisions`；`db_maintenance_runs.table_name` 的 CHECK、服務層 allowlist、API Literal、前端型別與測試同步縮為兩張表，`table_storage_stats()` 的固定清單也移除兩個已不存在的表名。本 migration 檔名排在 `20261210000300` 之後，套用順序由檔名保證。
+- PR #123 另有 `DRIFTREAD_STORAGE_LIMIT_MB` 儲存護欄（量 `driftread` schema 檔案大小，超過就暫停排程抓取）。它和本 PR 的 `DATABASE_QUOTA_MB`（量整個資料庫，只顯示等級與讓 TTL／cap 追趕）用途不同，兩者並存；CRAWLER_OPERATIONS 寫明差異，護欄觸發後可改用後台的有條件 VACUUM FULL 縮檔。
+- 環境變數衝突取 PR #123 的新 retention 預設（14 天／1000 篇／60 分鐘）再加上本 PR 的兩個變數；本條目改編號為階段六十一，並依 CHANGELOG 開頭規則把階段四十一～五十原文搬到 `changelog-archive/stages-41-50.md`（只改相對連結）。
+
+**沒做的事／已知限制**
+
+- 正式環境的 7–14 天前後對照（存活資料、可重用空間、歸還 bytes、I/O、寫入延遲）需部署且有資料後執行，留在 TODO。
+- 不整合 `pg_repack`、不做日期分區；需要時依 RUNBOOK 人工評估。索引膨脹不量測，可回收量是保守估計。
+- 追趕只在滿批時觸發，每輪上限 2,000 篇；受保護文章不受影響，所以 TTL／cap 仍不是配額硬上限。
+
+驗證：backend `pytest` 本機 Python 3.12 + PostgreSQL 16 共 1833 項，1832 通過；唯一失敗的 `test_sync_postgres.py::test_personal_search_selective_query_uses_gin_before_projection` 在未改動的 master 上本機同樣因 5 秒 statement timeout 失敗（CI 使用 PostgreSQL 17）。新增 `test_db_maintenance_postgres.py` 在真 PostgreSQL 上實際執行 VACUUM／VACUUM FULL、pgstattuple、鎖逾時與 advisory lock。frontend `npm test` 57 files／607 tests 通過，`npm run build` 通過（既有 initial bundle 514.67 kB 預算警告不變）。合併 PR #123 後重跑：backend 1864 項通過（同一個 GIN 測試因本機逾時排除），新 migration 在 `20261210000300` 之後套用與重放皆通過；frontend 57 files／607 tests 與 build 通過；`scripts/check_docs.py` 通過。**未驗證**：正式 Supabase 套用、Supabase 上 `pgstattuple_approx` 的角色權限、Docker 部署與實機瀏覽器。
+
+## 階段六十二：閱讀流鍵盤快捷鍵（PR #124，2026-12-11）
 
 「我的閱讀」是主要閱讀入口，但只能用滑鼠逐篇點標題、點勾勾，一次看幾十篇時操作成本高。這次只改前端，沿用既有的已讀 API 與文章頁，不新增後端端點。
 
@@ -337,4 +372,3 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 ### 驗證
 
 - 新增 8 個 `reading-stream.spec.ts` 案例：上下移動與邊界、`k` 從尾端開始、`m` 切換已讀、`o` 導向文章頁、`v` 只開 `http(s)`、輸入框與修飾鍵不攔截、隱藏已讀後選取不錯位、`?`／`Esc` 順序。
-- 依專案規則把階段四十一～五十原文歸檔到 [changelog-archive/stages-41-50.md](changelog-archive/stages-41-50.md)（僅調整相對連結）。
