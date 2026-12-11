@@ -1,0 +1,5 @@
+# 只給測試與本機開發；正式映像只裝 requirements.txt。
+# 安裝：pip install -r requirements-dev.txt -c constraints.txt
+-r requirements.txt
+pytest>=8.0
+pytest-asyncio>=0.23

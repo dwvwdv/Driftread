@@ -338,16 +338,18 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 ## 更新後端依賴
 
-`backend/requirements.txt` 寫允許的版本範圍，`backend/constraints.txt` 寫實際安裝的確切版本；Docker 映像與 CI 都用 `pip install -r requirements.txt -c constraints.txt`，所以只要 `constraints.txt` 沒改，重建映像就裝到同一組版本。
+`backend/requirements.txt` 寫正式映像需要的套件與允許範圍，`backend/requirements-dev.txt` 在它之上加測試工具（pytest），`backend/constraints.txt` 寫兩者實際安裝的確切版本。Docker 映像用 `pip install -r requirements.txt -c constraints.txt`，CI 用 `-r requirements-dev.txt -c constraints.txt`，所以只要 `constraints.txt` 沒改，重建映像就裝到同一組版本。
 
 更新時在 Python 3.12（與 Docker 相同）的乾淨 venv 裡：
 
 ```bash
-python3.12 -m venv /tmp/deps && /tmp/deps/bin/pip install -r backend/requirements.txt
+python3.12 -m venv /tmp/deps && /tmp/deps/bin/pip install -r backend/requirements-dev.txt
 /tmp/deps/bin/pip freeze --exclude pip --exclude setuptools --exclude wheel
 ```
 
-把輸出換掉 `constraints.txt` 註解以下的內容，跑完 backend 測試再開 PR；只想升級單一套件時，直接改那一行並確認測試通過。新增依賴時兩個檔案都要加，`tests/test_dependency_constraints.py` 會擋下沒有釘版本的套件。
+把輸出換掉 `constraints.txt` 註解以下的內容，跑完 backend 測試再開 PR；只想升級單一套件時，直接改那一行並確認測試通過。新增依賴時加進對應的 requirements 檔並在 `constraints.txt` 釘版本，`tests/test_dependency_constraints.py` 會擋下沒有釘版本的套件，也會擋下把 pytest 放回正式依賴。
+
+**映像內容**：`backend/.dockerignore` 排除 `tests/`、`pytest.ini` 與本機快取，映像以 uid 10001 的 `app` 使用者執行。api 與 worker 都不寫檔案系統；若之後要掛 volume 或寫入暫存檔，記得處理權限。
 
 ## 回滾
 

@@ -99,7 +99,7 @@ driftread/
 python3 scripts/gen_env.py                      # 產生 .env，再依提示填 Supabase 相關變數
 
 # Backend
-cd backend && pip install -r requirements.txt
+cd backend && pip install -r requirements-dev.txt -c constraints.txt
 uvicorn main:app --reload --env-file ../.env    # 後端不自己載 dotenv，--env-file 必要
 pytest                                          # 提交前應全數通過
 

@@ -448,3 +448,24 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 
 - `ng test`：59 個檔案、637 項通過（新增 `auth.spec.ts` 3 項）；`ng build` 無預算警告。
 - **未驗證**：瀏覽器內對真 Supabase 的實際登入、重新整理後還原 session、token 自動換新（沙箱沒有 Supabase 帳號與瀏覽器）。設定對照 supabase-js 2.105.4 的原始碼逐項比對。
+
+## 階段六十七：後端正式映像不裝測試工具、改用非 root 執行（PR #129，2026-12-11）
+
+後端 Dockerfile 用 `COPY . .` 而且沒有 `.dockerignore`，正式映像裡帶著整個 `tests/`、`pytest.ini` 與本機 `__pycache__`；`requirements.txt` 也把 pytest、pytest-asyncio 當正式依賴裝進去。容器以 root 執行，但 api 與 worker 都不寫檔案系統（只讀程式、migration 與 seeds，資料都在 Supabase）。前端也沒有 `.dockerignore`，本機 build 時會把 `node_modules` 整包送進 build context，映像內又重新 `npm ci`。
+
+- 新增 `backend/requirements-dev.txt`（`-r requirements.txt` 加 pytest、pytest-asyncio），`requirements.txt` 只留正式依賴；CI 改裝 dev 版，pip 快取鍵加上新檔。`constraints.txt` 沿用同一組版本，只改註解。
+- 新增 `backend/.dockerignore`（排除測試、pytest 設定、快取）與 `frontend/.dockerignore`（排除 `node_modules`、`dist`、`.angular`）。
+- Dockerfile 加 `PYTHONDONTWRITEBYTECODE`／`PYTHONUNBUFFERED`，建立 uid 10001 的 `app` 使用者並以它執行；compose 的 healthcheck 用 python 的 urllib，非 root 也能跑。
+- `tests/test_dependency_constraints.py` 改為同時檢查兩個 requirements 檔，並守住「pytest 不在正式依賴」「`tests/` 被 dockerignore」「映像以 `USER app` 執行」。
+- AGENTS.md、README 的本機安裝指令與 RUNBOOK「更新後端依賴」改成 `requirements-dev.txt`。
+
+### 沒做的事
+
+- 沒有改成 multi-stage build；`python:3.12-slim` 加純 wheel 依賴已經不需要編譯工具。
+- 沒有設 `read_only: true` 或 tmpfs；先觀察非 root 版本在正式機跑一段時間。
+
+### 驗證
+
+- 以 Python 3.12 只裝 `requirements.txt` 的乾淨 venv、排除 `tests/` 的程式目錄，`main`、`worker`、`migrate`、`backfill` 都能匯入，且沒有載入 pytest。
+- 依 `requirements-dev.txt` 的版本組合跑 backend 全部測試：1893 項通過；`scripts/check_docs.py` 通過。
+- **未驗證**：非 root 映像在正式機實際啟動、套 migration 與 worker 長時間執行（沙箱沒有 Docker）；CI 的 Docker Build 只驗證映像建得起來。

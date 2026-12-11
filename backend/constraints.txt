@@ -1,5 +1,5 @@
-# 後端依賴的確切版本（pip constraints），由 requirements.txt 在 Python 3.12 解出。
-# Docker 映像與 CI 都以 `pip install -r requirements.txt -c constraints.txt` 安裝，
+# 後端依賴的確切版本（pip constraints），由 requirements-dev.txt 在 Python 3.12 解出。
+# Docker 映像以 `-r requirements.txt -c constraints.txt`、CI 以 `-r requirements-dev.txt -c constraints.txt` 安裝，
 # 讓每次建置裝到同一組版本，上游發新版不會在沒人改程式時改變正式映像。
 # 更新方式見 docs/RUNBOOK.md「更新後端依賴」；requirements.txt 的每個套件都必須在這裡有版本
 # （tests/test_dependency_constraints.py 會檢查）。
