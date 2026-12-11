@@ -4,7 +4,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { ReadingStreamService } from './reading-stream';
 import { AuthService } from './auth';
 import { MeService } from './me';
-import { MarkAllReadResult, PaginatedStream, PersonalHeatSnapshot, StreamArticle, UnreadSummary } from '../models';
+import { MarkAllReadResult, PaginatedStream, PersonalHeatSnapshot, StreamArticle, UNFILED_FOLDER, UnreadSummary } from '../models';
 
 const article = (id: string, overrides: Partial<StreamArticle> = {}): StreamArticle => ({
   id,
@@ -555,6 +555,38 @@ describe('ReadingStreamService', () => {
     expect(marked).toBe(5);
     expect(svc.items()[0].is_read).toBe(true);
     expect(errored).toBe(true);
+  });
+
+  it('markAllReadInScope with a folder only flips loaded rows from that folder', () => {
+    const svc = setup();
+    TestBed.flushEffects();
+    unreadSummary = {
+      total_unread: 2,
+      feeds: [
+        { feed_id: 'feed-1', feed_title: 'One', unread_count: 1, folder_id: 'folder-a' },
+        { feed_id: 'feed-2', feed_title: 'Two', unread_count: 1, folder_id: null },
+      ],
+    };
+    svc.loadCounts();
+    streamPage = {
+      items: [article('a', { is_read: false }), article('b', { is_read: false, feed_id: 'feed-2' })],
+      next_cursor: null,
+    };
+    svc.load({});
+
+    const bodies: unknown[] = [];
+    me.markAllRead = (body: unknown) => {
+      bodies.push(body);
+      return of({ marked: 1 });
+    };
+
+    svc.markAllReadInScope({ folder: 'folder-a' });
+    expect(bodies.at(-1)).toEqual({ folder_id: 'folder-a' });
+    expect(svc.items().map((a) => a.is_read)).toEqual([true, false]);
+
+    svc.markAllReadInScope({ folder: UNFILED_FOLDER });
+    expect(bodies.at(-1)).toEqual({ unfiled: true });
+    expect(svc.items().map((a) => a.is_read)).toEqual([true, true]);
   });
 
   it('markAllReadInScope with no feed id sends an unscoped ("everything") request', () => {

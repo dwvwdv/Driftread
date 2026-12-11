@@ -238,6 +238,8 @@ def mark_all_read(
       doesn't require shipping every one of its article ids to the client
       first just to hand them back.
     """
+    if body.folder_id is not None and body.unfiled:
+        raise HTTPException(status_code=422, detail="folder_id and unfiled cannot be combined")
     if body.article_ids is not None:
         if not body.article_ids:
             return MarkAllReadResult(marked=0)
@@ -257,14 +259,19 @@ def mark_all_read(
         db.table("user_article_reads").upsert(rows, on_conflict="user_id,article_id").execute()
         return MarkAllReadResult(marked=len(rows))
 
-    result = db.rpc(
-        "mark_reading_stream_read",
-        {
-            "p_user_id": user.id,
-            "p_feed_id": str(body.feed_id) if body.feed_id else None,
-            "p_before": body.before.isoformat() if body.before else None,
-        },
-    ).execute()
+    params = {
+        "p_user_id": user.id,
+        "p_feed_id": str(body.feed_id) if body.feed_id else None,
+        "p_before": body.before.isoformat() if body.before else None,
+    }
+    if body.folder_id is not None or body.unfiled:
+        result = db.rpc(
+            "mark_reading_stream_read_by_folder",
+            {**params, "p_folder_id": str(body.folder_id) if body.folder_id else None,
+             "p_unfiled": body.unfiled},
+        ).execute()
+    else:
+        result = db.rpc("mark_reading_stream_read", params).execute()
     marked = result.data[0]["marked"] if result.data else 0
     return MarkAllReadResult(marked=marked)
 
@@ -275,6 +282,8 @@ def mark_all_read(
 @router.get("/stream", response_model=PaginatedStream)
 def list_stream(
     feed_id: UUID | None = None,
+    folder_id: UUID | None = None,
+    unfiled: bool = False,
     unread_only: bool = False,
     cursor: str | None = None,
     limit: int = Query(30, ge=1, le=100),
@@ -286,24 +295,43 @@ def list_stream(
     (source publication time bounded by first discovery), cursor
     (keyset) paginated the same way GET /me/reads is, with `unread_only` and
     `feed_id` filters and each row's read state joined in so the frontend
-    doesn't need a second request per page to know what's already read."""
-    scope = cursor_scope("stream", user_id=user.id, feed_id=str(feed_id) if feed_id else None, unread_only=unread_only)
+    doesn't need a second request per page to know what's already read.
+
+    `folder_id` narrows to one of the caller's folders and `unfiled` to
+    subscriptions in no folder (未分類); the SQL joins through the caller's
+    own user_feeds rows, so someone else's folder id simply matches nothing."""
+    if folder_id is not None and unfiled:
+        raise HTTPException(status_code=422, detail="folder_id and unfiled cannot be combined")
+    scope = cursor_scope(
+        "stream",
+        user_id=user.id,
+        feed_id=str(feed_id) if feed_id else None,
+        unread_only=unread_only,
+        **({"folder_id": str(folder_id)} if folder_id else {}),
+        **({"unfiled": True} if unfiled else {}),
+    )
     cursor_sort_at: str | None = None
     cursor_id: str | None = None
     if cursor:
         cursor_sort_at, cursor_id = _decode_cursor_or_400(cursor, scope)
 
-    result = db.rpc(
-        "list_reading_publications",
-        {
-            "p_user_id": user.id,
-            "p_feed_id": str(feed_id) if feed_id else None,
-            "p_unread_only": unread_only,
-            "p_cursor_sort_at": cursor_sort_at,
-            "p_cursor_id": cursor_id,
-            "p_limit": limit,
-        },
-    ).execute()
+    params = {
+        "p_user_id": user.id,
+        "p_feed_id": str(feed_id) if feed_id else None,
+        "p_unread_only": unread_only,
+        "p_cursor_sort_at": cursor_sort_at,
+        "p_cursor_id": cursor_id,
+        "p_limit": limit,
+    }
+    if folder_id is not None or unfiled:
+        # A separate RPC rather than new parameters on the original one; see
+        # migrations/20261211080000_stream_folder_filter.sql for why.
+        result = db.rpc(
+            "list_reading_publications_by_folder",
+            {**params, "p_folder_id": str(folder_id) if folder_id else None, "p_unfiled": unfiled},
+        ).execute()
+    else:
+        result = db.rpc("list_reading_publications", params).execute()
 
     items = [StreamArticle(**row) for row in result.data]
     next_cursor = None
@@ -324,7 +352,17 @@ def stream_unread_counts(
     fully-loaded stream: the stream itself is paginated and deliberately
     never loads everything at once."""
     result = db.rpc("reading_stream_unread_counts", {"p_user_id": user.id}).execute()
-    feeds = [FeedUnreadCount(**row) for row in result.data]
+    # Each subscription's folder, so the stream can sum unread per folder
+    # without another request. A separate query rather than a new RPC
+    # column: see migrations/20261211080000_stream_folder_filter.sql.
+    folders = (
+        db.table("user_feeds").select("feed_id, folder_id").eq("user_id", user.id).execute()
+    )
+    folder_of = {str(row["feed_id"]): row.get("folder_id") for row in (folders.data or [])}
+    feeds = [
+        FeedUnreadCount(**{**row, "folder_id": folder_of.get(str(row["feed_id"]))})
+        for row in result.data
+    ]
     return UnreadSummary(total_unread=sum(f.unread_count for f in feeds), feeds=feeds)
 
 

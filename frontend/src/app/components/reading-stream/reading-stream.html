@@ -62,6 +62,22 @@
       </label>
     </div>
 
+    @if (mode() === 'timeline' && folderOptions().length > 0) {
+      <label class="source">
+        <span class="ob-visually-hidden">篩選資料夾</span>
+        <select
+          class="ob-select"
+          [value]="folder() ?? ''"
+          (change)="onFolderFilter($any($event.target).value)"
+        >
+          <option value="">全部資料夾</option>
+          @for (f of folderOptions(); track f.value) {
+            <option [value]="f.value">{{ f.label }}（{{ f.unread }}）</option>
+          }
+        </select>
+      </label>
+    }
+
     <label class="source">
       <span class="ob-visually-hidden">篩選來源</span>
       <select
@@ -70,7 +86,7 @@
         (change)="onFeedFilter($any($event.target).value)"
       >
         <option value="">全部來源</option>
-        @for (f of stream.feedCounts(); track f.feed_id) {
+        @for (f of feedOptions(); track f.feed_id) {
           <option [value]="f.feed_id">{{ f.feed_title }}（{{ f.unread_count }}）</option>
         }
       </select>
@@ -86,7 +102,7 @@
         本頁全部已讀
       </button>
       <button type="button" class="ob-btn ob-btn--subtle ob-btn--sm" (click)="markScopeRead()">
-        {{ feedId() ? '此來源全部已讀' : '全部已讀' }}
+        {{ feedId() ? '此來源全部已讀' : folder() ? '此資料夾全部已讀' : '全部已讀' }}
       </button>
     </div>
   </div>
@@ -108,7 +124,7 @@
     </ob-error>
   } @else if (visibleItems().length === 0) {
     <ob-empty [message]="emptyMessage">
-      @if (feedId() || unreadOnly() || hideRead()) {
+      @if (feedId() || folder() || unreadOnly() || hideRead()) {
         <button type="button" class="ob-btn ob-btn--ghost" (click)="clearFilters()">清除篩選</button>
       } @else {
         <a class="ob-btn ob-btn--ghost" routerLink="/">去找些信息源訂閱</a>

@@ -14,7 +14,7 @@
 | 猜你喜歡 | ✅ | 以訂閱、偏好與已登入者的持久化回饋（喜歡／不喜歡／跳過、收藏來源）推出未訂閱的 feed，以「喜歡 / 跳過」按鈕表態（無滑動手勢），卡片附「推薦理由」，另有「再推薦一批」 | `routers/recommendations.py`、`components/recommendations` |
 | 用戶系統 | ✅ | Supabase Auth（email / password）；JWT 由後端驗證，依 token `alg` 分流 HS256 shared secret 或 JWKS（ES256／RS256，見 `docs/SECURITY.md` #31）。前端 Supabase 設定由 `frontend` 容器啟動時 render 進 `env.js`（runtime config），官方 GHCR image 帶對的環境變數即可用，見第 4 節 | `auth.py`、`services/auth.ts`、`services/runtime-config.ts` |
 | 訂閱 / 已讀 / 收藏 / 稍後讀 | ✅ | 均為 per-user，資料表開 RLS owner policy。訂閱狀態由前端 `SubscriptionService` 統一管理（單一快取，樂觀更新 + 失敗回滾），feed 詳情、目錄卡片與 Discover 已收錄結果都可直接訂閱；未登入操作會先導向登入頁，登入後回到原頁面並完成訂閱。「我的訂閱」每筆訂閱可設定自訂顯示名稱（`custom_title`），只影響該使用者自己看到的名稱，不改動 feed 目錄本身的標題；每筆訂閱也可靜音／暫停（`muted_at`），靜音後仍在「我的訂閱」列表中（可隨時取消靜音），但不再出現在「我的閱讀」的文章時間流與未讀數裡，不必真的取消訂閱。使用者可建立、重新命名、上下調整順序與刪除自己的資料夾（每人最多 100 個，名稱不分大小寫不可重複），每筆訂閱最多放在一個資料夾，「我的訂閱」依資料夾分組顯示、沒放的在「未分類」；刪除資料夾只把訂閱移回未分類。OPML 匯出保留資料夾與自訂名稱，匯入時把 outline 群組對應成使用者資料夾。需要留意的來源會在卡片上標出：已封存的是「已停止更新」，最近一次抓取失敗且 2 天以上沒有成功的是「抓取失敗」，抓取正常但沒有文章的是「近期沒有新文章」；頁首顯示數量並可只看這些來源。抓取只是暫停（例如儲存護欄）時最後一筆仍是成功，不會誤報 | `routers/me.py`、`services/subscription.ts`、`components/my-feeds`、`components/feed-detail`、`components/feed-list`、`components/discover`、`components/bookmarks` |
-| **我的閱讀流** | ✅ | 跨所有已訂閱來源聚合的文章時間流，主要閱讀入口（`/me/stream`）。cursor 分頁（不一次載入全部）、總未讀數與各來源未讀數、「只看未讀」／「隱藏已讀」／來源篩選、單篇標記已讀／未讀（樂觀更新 + 失敗回滾）、目前頁面全部已讀與明確範圍（單一來源／整個閱讀流，帶確認對話框）全部已讀。鍵盤快捷鍵：`j`／`k` 上下篇、`o`／`Enter` 開文章、`v` 新分頁開原文、`m` 切換已讀、`r` 重新整理、`?` 說明（輸入框內與按修飾鍵時不攔截）。「我的訂閱」保留來源管理（訂閱清單、OPML）| `routers/me.py`、`migrations/015_reading_stream.sql`、`services/reading-stream.ts`、`components/reading-stream` |
+| **我的閱讀流** | ✅ | 跨所有已訂閱來源聚合的文章時間流，主要閱讀入口（`/me/stream`）。cursor 分頁（不一次載入全部）、總未讀數與各來源未讀數、「只看未讀」／「隱藏已讀」／來源篩選、資料夾篩選（有資料夾時才出現，每個資料夾與「未分類」顯示未讀數，選了資料夾後來源選單只列該資料夾的來源；只在文章時間排序下提供，切到「我的近期熱度」會清掉資料夾條件）、單篇標記已讀／未讀（樂觀更新 + 失敗回滾）、目前頁面全部已讀與明確範圍（單一來源／整個閱讀流，帶確認對話框）全部已讀。鍵盤快捷鍵：`j`／`k` 上下篇、`o`／`Enter` 開文章、`v` 新分頁開原文、`m` 切換已讀、`r` 重新整理、`?` 說明（輸入框內與按修飾鍵時不攔截）。「我的訂閱」保留來源管理（訂閱清單、OPML）| `routers/me.py`、`migrations/015_reading_stream.sql`、`migrations/20261211080000_stream_folder_filter.sql`、`services/reading-stream.ts`、`components/reading-stream` |
 | Auto-discover | ✅ | 貼任意網址自動找出 RSS / Atom feed（使用者觸發） | `services/feed_discovery.py`、`routers/discover.py` |
 | **主動發現新的 RSS 源** | ✅ | 平台自己挖：文章外連 / blogroll / 目錄頁 → 待探測佇列 → 探測 → 候選審核佇列 → 入庫。**預設關閉**（`FEED_DISCOVERY_ENABLED`）| `services/link_harvest.py`、`directory_sources.py`、`discovery_probe.py`、`discovery_candidates.py`、`discovery.py`、`robots.py` |
 | **來源收錄評審** | ✅ | 外部 agent 管理 MCP 或 Jev 評審有限候選樣本；後台可開啟跳過人工覆核直接收錄，人工覆寫優先；評審與探索部署／暫停開關完全獨立。預設關閉，見 [SOURCE_REVIEW.md](SOURCE_REVIEW.md) | `services/source_review.py`、`review_provider.py`、`admin_review_mcp.py` |
@@ -321,9 +321,9 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/articles/{article_id}/read` | 標記已讀（204） |
 | DELETE | `/me/articles/{article_id}/read` | 標記未讀（204） |
 | GET | `/me/reads` | 已讀的 article id 列表，cursor pagination |
-| POST | `/me/reads/mark-all` | 批次標已讀：帶 `article_ids` 為明確清單（目前頁面，已被文章上限刪除的 id 會略過，`marked` 只算實際存在的），省略則依 `feed_id`／`before` 篩選（明確範圍），三者皆空即整個閱讀流全部標已讀。回傳 `{marked}` |
-| GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，每筆帶 `is_read`／`read_at` |
-| GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數 |
+| POST | `/me/reads/mark-all` | 批次標已讀：帶 `article_ids` 為明確清單（目前頁面，已被文章上限刪除的 id 會略過，`marked` 只算實際存在的），省略則依 `feed_id`／`before`／`folder_id`／`unfiled` 篩選（明確範圍；`folder_id` 與 `unfiled` 同時給回 422），全部皆空即整個閱讀流全部標已讀。回傳 `{marked}` |
+| GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，`folder_id` 只看自己某個資料夾、`unfiled=true` 只看未分類（兩者同時給回 422，別人的資料夾 id 只會得到空結果），每筆帶 `is_read`／`read_at` |
+| GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
 | GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`） |
 | POST | `/me/bookmarks` | 加入收藏（204） |
 | DELETE | `/me/bookmarks/{article_id}` | 移除收藏（204） |
@@ -561,7 +561,7 @@ db-side dedup，供 `GET /feeds/categories`、`GET /feeds/languages` 與偏好�
 `REVOKE ALL FROM PUBLIC, anon, authenticated`，只有 service_role 能 EXECUTE，同
 `sample_feed_candidates` 的鎖法。
 
-目前文章列表／閱讀流／收藏／文章搜尋使用 `list_feed_publications`、`list_reading_publications`、`list_bookmark_publications`、`search_publications`；個人消費出口使用 `list_personal_publications`。排序為 `timeline_at,id`，搜尋加上 rank，cursor 綁定 endpoint／user／query。舊 `list_reading_stream`、`list_feed_articles`、`search_articles` 保持原 return contract 作為相容 wrapper，不代表可以繞過 publication。未讀數與範圍已讀同樣依 projection 與本人未靜音訂閱決定；詳見 [PUBLICATION.md](PUBLICATION.md)。
+目前文章列表／閱讀流／收藏／文章搜尋使用 `list_feed_publications`、`list_reading_publications`（帶資料夾條件時改用 `list_reading_publications_by_folder`，範圍已讀對應 `mark_reading_stream_read_by_folder`）、`list_bookmark_publications`、`search_publications`；個人消費出口使用 `list_personal_publications`。排序為 `timeline_at,id`，搜尋加上 rank，cursor 綁定 endpoint／user／query。舊 `list_reading_stream`、`list_feed_articles`、`search_articles` 保持原 return contract 作為相容 wrapper，不代表可以繞過 publication。未讀數與範圍已讀同樣依 projection 與本人未靜音訂閱決定；詳見 [PUBLICATION.md](PUBLICATION.md)。
 
 這些 RPC 都是 service-only `SECURITY INVOKER`，後端顯式帶 user_id；RLS 是縱深防禦而非 service-role 查詢隔離本身。個人同步改為快照 digest，不再有同步 trigger 或 ledger（見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md#同步與離線快取的限制)）。
 

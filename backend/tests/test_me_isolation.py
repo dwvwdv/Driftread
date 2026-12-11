@@ -229,6 +229,22 @@ def test_stream_unread_counts_scoped_per_user(client):
         c_ for c_ in mock_db.rpc.call_args_list if c_[0][0] == "reading_stream_unread_counts"
     ]
     assert [c_[0][1]["p_user_id"] for c_ in rpc_calls] == [USER_A, USER_B]
+    # The per-subscription folder lookup reads only the caller's own rows.
+    _assert_isolated(mock_db.table.return_value.select.return_value.eq.call_args_list)
+
+
+def test_stream_folder_filter_scoped_per_user(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+    folder = "44444444-4444-4444-4444-444444444444"
+
+    r1 = c.get("/api/me/stream", params={"folder_id": folder}, headers=_auth(USER_A))
+    r2 = c.get("/api/me/stream", params={"folder_id": folder}, headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+
+    rpc_calls = [c_ for c_ in mock_db.rpc.call_args_list if c_[0][0] == "list_reading_publications_by_folder"]
+    assert [(c_[0][1]["p_user_id"], c_[0][1]["p_folder_id"]) for c_ in rpc_calls] == [
+        (USER_A, folder), (USER_B, folder)]
 
 
 # --- Bookmarks ---------------------------------------------------------------

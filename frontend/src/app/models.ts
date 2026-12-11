@@ -189,7 +189,14 @@ export interface FeedUnreadCount {
   feed_id: string;
   feed_title: string;
   unread_count: number;
+  /** The caller's folder for this subscription; null means 未分類. Missing
+   * from an older backend, which reads the same as 未分類. */
+  folder_id?: string | null;
 }
+
+/** Folder filter value for subscriptions in no folder (未分類). Folder ids are
+ * UUIDs, so this can never collide with a real one. */
+export const UNFILED_FOLDER = 'unfiled';
 
 export interface UnreadSummary {
   total_unread: number;
@@ -202,6 +209,8 @@ export interface MarkAllReadRequest {
   article_ids?: string[];
   feed_id?: string;
   before?: string;
+  folder_id?: string;
+  unfiled?: boolean;
 }
 
 export interface MarkAllReadResult {

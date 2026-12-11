@@ -487,3 +487,27 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 
 - 本機 nginx 1.24 以改了 root 與 upstream 的同一份設定 `nginx -t` 通過，`curl` 確認：hash bundle 有 gzip 與一年快取、`index.html`／`env.js`／SPA fallback 仍是 `no-cache`、`/api/` JSON 有 gzip、安全 header 都還在。
 - **未驗證**：正式 `nginx:alpine` 映像內實際執行（沙箱沒有 Docker），以及外層 Cloudflare 的行為。
+
+## 階段六十九：「我的閱讀」依資料夾篩選（PR #131，2026-12-11）
+
+PR #125 加了使用者資料夾，但「我的閱讀」只能依單一來源篩選，資料夾只在「我的訂閱」分組時用得到。這次補上閱讀流的資料夾篩選。
+
+- 新 migration `20261211080000_stream_folder_filter.sql` 新增 `list_reading_publications_by_folder` 與 `mark_reading_stream_read_by_folder`，比原函式多 `p_folder_id`（某個資料夾）與 `p_unfiled`（未分類）。條件經過呼叫者自己的 `user_feeds`，帶別人的資料夾 id 只會得到空結果。只給 service_role 執行。
+- `GET /me/stream` 多 `folder_id`／`unfiled`，`POST /me/reads/mark-all` 的 body 也是；兩者同時給回 422。只有帶資料夾條件時才呼叫新 RPC，其他請求的路徑完全不變。資料夾條件也進了 cursor scope，換資料夾後舊 cursor 會被拒絕；沒帶資料夾的 cursor scope 與之前相同，已發出的 cursor 照常可用。
+- `GET /me/stream/unread-counts` 的每個來源多帶 `folder_id`，由後端另查一次 `user_feeds`（帶 `user_id` 條件，隔離測試守住）補上。
+- 前端「我的閱讀」在有資料夾時多一個資料夾選單（每個資料夾與「未分類」顯示未讀數）；選了資料夾後來源選單只列該資料夾的來源，原本選的來源不在新資料夾裡就清掉；「全部已讀」改為「此資料夾全部已讀」並只送出該資料夾範圍。資料夾清單只在第一次載入與手動重新整理時讀，切換篩選不重抓；選中的資料夾在別處被刪掉時退回全部資料夾。
+
+### 為什麼另開新函式而不是替原函式加參數
+
+一開始直接替 `list_reading_publications`／`mark_reading_stream_read` 加參數（DROP 舊簽章再建新的），但 ledger 清空重跑時，較早的 migration 會用 `CREATE OR REPLACE` 把舊簽章建回來，變成兩個 overload，`20261009000300` 裡 `list_reading_stream` 的位置參數呼叫就會撞上「function is not unique」；未讀數 RPC 改回傳欄位則會在重跑時撞上「cannot change return type」。`test_publication_postgres` 與 `test_excerpt_postgres` 的重跑測試都抓到了，所以改成另取新名字、未讀數的資料夾改由後端補。新函式的查詢與原函式逐行對應，SQL fixture 比對兩者在不帶資料夾時結果一致。
+
+### 沒做的事
+
+- 「我的近期熱度」不支援資料夾：熱度會存 snapshot 與歷史（`capture_personal_heat`），加條件要一起改歷史格式，這次不碰；切到熱度時清掉資料夾條件。
+- 沒有做「一篇文章同時在多個資料夾」，資料模型仍是每筆訂閱最多一個資料夾。
+
+### 驗證
+
+- `tests/sql/test_stream_folder_filter.sql`（真 PostgreSQL）：資料夾與未分類篩選、別人的資料夾得到空結果、來源與資料夾條件同時成立、範圍已讀只動到該資料夾、不帶資料夾時與原函式結果一致；migration 連跑兩次、每支函式只有一個 overload、anon／authenticated 不能執行。
+- backend 全部測試：1905 項通過（含本機 PostgreSQL 16 的整合測試）；前端 `ng test` 59 檔 646 項通過、`ng build` 通過，首屏大小不變；`scripts/check_docs.py` 通過。
+- **未驗證**：瀏覽器內實際操作與正式 Supabase（PostgreSQL 15）上的 migration（沙箱沒有瀏覽器，也沒有對正式庫寫入）。
