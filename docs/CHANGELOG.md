@@ -469,3 +469,21 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 以 Python 3.12 只裝 `requirements.txt` 的乾淨 venv、排除 `tests/` 的程式目錄，`main`、`worker`、`migrate`、`backfill` 都能匯入，且沒有載入 pytest。
 - 依 `requirements-dev.txt` 的版本組合跑 backend 全部測試：1893 項通過；`scripts/check_docs.py` 通過。
 - **未驗證**：非 root 映像在正式機實際啟動、套 migration 與 worker 長時間執行（沙箱沒有 Docker）；CI 的 Docker Build 只驗證映像建得起來。
+
+## 階段六十八：前端 nginx 開 gzip、hash bundle 長期快取（PR 待定，2026-12-11）
+
+`nginx:alpine` 預設不開 gzip，前端容器把 JS、CSS 與 `/api/` 回來的 JSON 都原樣送出；含 hash 的 bundle 也只有 nginx 預設的 ETag／Last-Modified，瀏覽器回訪時仍會逐一重新驗證。
+
+- `frontend/nginx.conf` 在 server 層開 gzip（level 5、1 KB 以上、`gzip_proxied any`），類型限 CSS、JS、JSON、manifest、SVG、純文字；刻意不含 `text/event-stream`，壓縮串流會讓 nginx 緩衝。
+- 新增 `chunk|main|polyfills|styles-<8 碼 hash>.(js|css)` 的 location，回 `Cache-Control: public, max-age=31536000, immutable`，並照既有寫法重複兩個安全 header（location 層的 `add_header` 會蓋掉 server 層）。`index.html`、`env.js`、`ngsw.json` 與 service worker 仍是 `no-cache`，部署新版不會被舊快取卡住。
+- 實測：首屏最大的 chunk 由 385 KB 降到 114 KB 傳輸量。
+
+### 沒做的事
+
+- 沒有開 brotli（官方 `nginx:alpine` 沒有該模組）；外層若是 Cloudflare 本來就會對瀏覽器壓縮，這次主要省的是 origin 到外層代理那一段與沒有外層代理的部署。
+- 沒有幫 API 回應加快取 header；那些內容多半是個人資料。
+
+### 驗證
+
+- 本機 nginx 1.24 以改了 root 與 upstream 的同一份設定 `nginx -t` 通過，`curl` 確認：hash bundle 有 gzip 與一年快取、`index.html`／`env.js`／SPA fallback 仍是 `no-cache`、`/api/` JSON 有 gzip、安全 header 都還在。
+- **未驗證**：正式 `nginx:alpine` 映像內實際執行（沙箱沒有 Docker），以及外層 Cloudflare 的行為。
