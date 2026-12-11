@@ -372,3 +372,25 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 ### 驗證
 
 - 新增 8 個 `reading-stream.spec.ts` 案例：上下移動與邊界、`k` 從尾端開始、`m` 切換已讀、`o` 導向文章頁、`v` 只開 `http(s)`、輸入框與修飾鍵不攔截、隱藏已讀後選取不錯位、`?`／`Esc` 順序。
+
+## 階段六十三：使用者資料夾與 OPML 保留資料夾（PR #125，2026-12-11）
+
+訂閱多了以後，「我的訂閱」只有一長串卡片，OPML 匯入也會把原本閱讀器的分組丟掉。這次補上 TODO.md「資料夾與來源控制」剩下的三項與「OPML 匯入保留原始 folder 結構」。
+
+- 新 migration `20261211010000_user_folders.sql`：`user_folders`（名稱 1–100 字、`(user_id, lower(btrim(name)))` 唯一、`position` 排序、RLS owner policy）與 `user_feeds.folder_id`。模型固定為「一個訂閱最多一個資料夾」，用 `(user_id, folder_id)` 複合外鍵指向 `user_folders(user_id, id)`，資料庫層就擋掉指到別人的資料夾；刪除資料夾用 `ON DELETE SET NULL (folder_id)`，訂閱留著回到未分類（需要 PostgreSQL 15 以上，Supabase 與 CI 17 都符合）。
+- API：`/me/folders` 的 GET／POST／PATCH／DELETE 與 `PUT /me/folders/order`（`routers/folders.py`）。排序必須送完整清單，漏列、重複或含別人的資料夾一律 400，避免兩個分頁同時排序時只套用一半。每人最多 100 個資料夾。`PATCH /me/feeds/{feed_id}` 新增 `folder_id`，與 `custom_title`、`muted` 一樣只改 body 帶到的欄位；`GET /me/feeds` 多回 `folder_id`。
+- OPML 匯出：資料夾依使用者排序成為父 outline，未分類留在最上層，有自訂名稱時以自訂名稱命名，空資料夾不輸出。
+- OPML 匯入：不含 `xmlUrl` 的 outline 是資料夾，巢狀資料夾以「 / 」合併成單層名稱，名稱不分大小寫對應既有資料夾、找不到才新建；outline 名稱和目錄標題不同時成為匯入者自己的 `custom_title`。已經有資料夾或自訂名稱的訂閱保留使用者原本的設定，檔案只補空缺。資料夾超過上限時，那些來源留在未分類並在 failed 說明。
+- 行為改變：OPML 新收錄的來源，目錄標題改取 feed 本身的標題（取不到才用 outline 名稱）。目錄是所有人共用的，匯出檔裡可能是別人的自訂名稱，不該變成大家看到的名稱。
+- 前端「我的訂閱」：上方新增資料夾欄位；有資料夾時依資料夾分組顯示（各組可上移、下移、重新命名、刪除，刪除前確認並說明訂閱會移到未分類），其餘在「未分類」；每張卡片多一個資料夾下拉選單。資料夾 id 不在清單裡（別的分頁刪了）時當成未分類顯示，不會讓卡片消失。
+
+### 沒做的事
+
+- 「我的閱讀」還不能依資料夾篩選，要改 `list_reading_stream`／`reading_stream_unread_counts` 的參數，留待下一步。
+- 資料夾不支援巢狀與拖曳排序；排序用上移／下移按鈕。
+
+### 驗證
+
+- 新增 `tests/test_folders.py`（15 項：資料夾 CRUD、排序完整清單、搬移訂閱、OPML 匯出分組與匯入對應資料夾、保留既有設定、目錄標題來源）、`tests/test_user_folders_postgres.py`（6 項，真 PostgreSQL：重放、名稱唯一、複合外鍵、刪資料夾保留訂閱、刪使用者連帶刪除、`authenticated` 只看得到自己的資料夾且 `anon` 無權限）；`test_me_isolation.py` 補資料夾端點的跨使用者隔離。
+- 新增 9 個 `my-feeds.spec.ts` 案例：分組與未知資料夾、新增、搬移與回未分類、上下移與失敗回復、刪除確認與取消、重新命名、畫面上的分組標題與下拉選單。
+- 本機 backend `pytest` Python 3.13 + PostgreSQL 16 共 1888 項通過（排除 PR #122 已記錄、本機 5 秒逾時的 `test_personal_search_selective_query_uses_gin_before_projection`）；frontend `ng test` 57 files／624 tests 通過，`ng build` 通過（既有 initial bundle 預算警告由 514.72 kB 變 516.88 kB）；`scripts/check_docs.py` 通過。**未驗證**：正式 Supabase 套用 migration 與實機瀏覽器操作。

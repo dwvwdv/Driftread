@@ -1,21 +1,28 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
-import { OpmlImportResult, SubscribedFeed } from '../../models';
+import { OpmlImportResult, SubscribedFeed, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
+import { ConfirmService } from '../../ui/confirm/confirm';
+
+export interface FolderGroup {
+  folder: UserFolder;
+  feeds: SubscribedFeed[];
+}
 
 /** Subscriptions, plus OPML interchange with other readers. */
 @Component({
   selector: 'app-my-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObPageHeader],
+  imports: [NgTemplateOutlet, RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObPageHeader],
   templateUrl: './my-feeds.html',
   styleUrl: './my-feeds.scss',
 })
@@ -24,8 +31,40 @@ export class MyFeeds {
   private me = inject(MeService);
   private subs = inject(SubscriptionService);
   private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
 
   feeds = signal<SubscribedFeed[]>([]);
+
+  /** The caller's folders in their chosen order (GET /me/folders). */
+  folders = signal<UserFolder[]>([]);
+  newFolderName = signal('');
+  creatingFolder = signal(false);
+  /** Folder id whose name editor is open, one at a time like renamingId. */
+  editingFolderId = signal<string | null>(null);
+  folderNameValue = signal('');
+  /** A rename, reorder or delete of a folder is in flight. One at a time,
+   * because a reorder sends the whole list and must not race another change. */
+  folderBusy = signal(false);
+  /** Feed ids with a folder move in flight, guarded per card like mutingIds. */
+  movingIds = signal<ReadonlySet<string>>(new Set());
+
+  /**
+   * Subscriptions grouped by folder in folder order, plus 未分類 for the rest.
+   * A folder_id that isn't in the folder list (deleted in another tab) is
+   * treated as 未分類 rather than hiding the feed.
+   */
+  groups = computed(() => {
+    const folders = this.folders();
+    const feeds = this.feeds();
+    const known = new Set(folders.map((f) => f.id));
+    return {
+      folders: folders.map((folder): FolderGroup => ({
+        folder,
+        feeds: feeds.filter((f) => f.folder_id === folder.id),
+      })),
+      unfiled: feeds.filter((f) => !f.folder_id || !known.has(f.folder_id)),
+    };
+  });
   loading = signal(false);
   importResult = signal<OpmlImportResult | null>(null);
   showFailures = signal(false);
@@ -87,8 +126,11 @@ export class MyFeeds {
       // the previous user's text under the new user's subscription.
       this.renamingId.set(null);
       this.renameValue.set('');
+      this.editingFolderId.set(null);
+      this.folders.set([]);
       this.loadedFor = userId;
       this.load();
+      this.loadFolders();
     });
 
     // Reconciles this page's own rendered list with a subscribe/unsubscribe
@@ -267,6 +309,172 @@ export class MyFeeds {
     });
   }
 
+  private currentUser(): string | null {
+    return this.auth.session()?.user?.id ?? null;
+  }
+
+  loadFolders(): void {
+    const requestedFor = this.currentUser();
+    this.me.listFolders().subscribe({
+      next: (folders) => {
+        if (this.currentUser() !== requestedFor) return;
+        this.folders.set(folders);
+      },
+      error: (e: unknown) => {
+        if (this.currentUser() !== requestedFor) return;
+        this.toast.danger(apiMessage(e, '讀取資料夾失敗'));
+      },
+    });
+  }
+
+  createFolder(): void {
+    const name = this.newFolderName().trim();
+    if (!name || this.creatingFolder()) return;
+    const requestedFor = this.currentUser();
+    this.creatingFolder.set(true);
+    this.me.createFolder(name).subscribe({
+      next: (folder) => {
+        this.creatingFolder.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.folders.update((list) => [...list, folder]);
+        this.newFolderName.set('');
+      },
+      error: (e: unknown) => {
+        this.creatingFolder.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.toast.danger(apiMessage(e, '新增資料夾失敗'));
+      },
+    });
+  }
+
+  startFolderRename(folder: UserFolder): void {
+    if (this.folderBusy()) return;
+    this.editingFolderId.set(folder.id);
+    this.folderNameValue.set(folder.name);
+  }
+
+  cancelFolderRename(): void {
+    this.editingFolderId.set(null);
+  }
+
+  saveFolderRename(folder: UserFolder): void {
+    const name = this.folderNameValue().trim();
+    if (this.folderBusy()) return;
+    if (!name || name === folder.name) {
+      this.editingFolderId.set(null);
+      return;
+    }
+    const requestedFor = this.currentUser();
+    this.folderBusy.set(true);
+    this.me.renameFolder(folder.id, name).subscribe({
+      next: (saved) => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.folders.update((list) => list.map((f) => (f.id === folder.id ? { ...f, name: saved.name } : f)));
+        this.editingFolderId.set(null);
+      },
+      error: (e: unknown) => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.toast.danger(apiMessage(e, '重新命名資料夾失敗'));
+      },
+    });
+  }
+
+  /** Moves a folder one place up (-1) or down (+1) and saves the whole order. */
+  moveFolder(folder: UserFolder, step: -1 | 1): void {
+    if (this.folderBusy()) return;
+    const list = this.folders();
+    const from = list.findIndex((f) => f.id === folder.id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= list.length) return;
+    const next = [...list];
+    [next[from], next[to]] = [next[to], next[from]];
+    const previous = list;
+    const requestedFor = this.currentUser();
+    this.folderBusy.set(true);
+    this.folders.set(next);
+    this.me.reorderFolders(next.map((f) => f.id)).subscribe({
+      next: (saved) => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.folders.set(saved);
+      },
+      error: (e: unknown) => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        // The server keeps the old order; most likely the list changed in
+        // another tab, so reload it rather than guess.
+        this.folders.set(previous);
+        this.loadFolders();
+        this.toast.danger(apiMessage(e, '調整資料夾順序失敗'));
+      },
+    });
+  }
+
+  async deleteFolder(group: FolderGroup): Promise<void> {
+    if (this.folderBusy()) return;
+    const ok = await this.confirm.ask({
+      heading: `刪除資料夾「${group.folder.name}」？`,
+      body: group.feeds.length
+        ? `裡面的 ${group.feeds.length} 個訂閱會保留，移到「未分類」。`
+        : '這個資料夾是空的。',
+      confirmLabel: '刪除資料夾',
+      danger: true,
+    });
+    if (!ok || this.folderBusy()) return;
+    const requestedFor = this.currentUser();
+    const folderId = group.folder.id;
+    this.folderBusy.set(true);
+    this.me.deleteFolder(folderId).subscribe({
+      next: () => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.folders.update((list) => list.filter((f) => f.id !== folderId));
+        this.feeds.update((list) =>
+          list.map((f) => (f.folder_id === folderId ? { ...f, folder_id: null } : f)),
+        );
+        if (this.editingFolderId() === folderId) this.editingFolderId.set(null);
+      },
+      error: (e: unknown) => {
+        this.folderBusy.set(false);
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.toast.danger(apiMessage(e, '刪除資料夾失敗'));
+      },
+    });
+  }
+
+  /** `folderId` '' means 未分類 (the select's first option). */
+  moveToFolder(feed: SubscribedFeed, folderId: string): void {
+    const target = folderId || null;
+    if (this.movingIds().has(feed.id) || target === (feed.folder_id ?? null)) return;
+    const requestedFor = this.currentUser();
+    const done = () =>
+      this.movingIds.update((ids) => {
+        const next = new Set(ids);
+        next.delete(feed.id);
+        return next;
+      });
+    this.movingIds.update((ids) => new Set(ids).add(feed.id));
+    this.me.setFolder(feed.id, target).subscribe({
+      next: () => {
+        done();
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        this.feeds.update((list) =>
+          list.map((f) => (f.id === feed.id ? { ...f, folder_id: target } : f)),
+        );
+      },
+      error: (e: unknown) => {
+        done();
+        if (!requestedFor || this.currentUser() !== requestedFor) return;
+        // The folder may have been deleted elsewhere: refresh the list so the
+        // select stops offering it.
+        this.loadFolders();
+        this.toast.danger(apiMessage(e, '移動到資料夾失敗'));
+      },
+    });
+  }
+
   onOpml(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -279,6 +487,8 @@ export class MyFeeds {
         this.importing.set(false);
         this.importResult.set(result);
         this.load();
+        // An import can create folders from the file's outline groups.
+        this.loadFolders();
       },
       error: (e: unknown) => {
         this.importing.set(false);

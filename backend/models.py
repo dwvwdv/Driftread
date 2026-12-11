@@ -74,6 +74,9 @@ class SubscribedFeed(Feed):
     # a timestamp means the caller muted it, same non-boolean-timestamp
     # convention as Feed.archived_at.
     muted_at: datetime | None = None
+    # The caller's own folder for this subscription (migration
+    # 20261211010000); None means 未分類.
+    folder_id: UUID | None = None
 
 
 class SubscriptionUpdate(BaseModel):
@@ -83,6 +86,30 @@ class SubscriptionUpdate(BaseModel):
     # also clear custom_title just because this field defaults to None.
     custom_title: str | None = Field(default=None, max_length=200)
     muted: bool | None = None
+    # Same model_fields_set rule: an explicit null moves the subscription
+    # back to 未分類, an absent field leaves its folder alone.
+    folder_id: UUID | None = None
+
+
+class UserFolder(BaseModel):
+    id: UUID
+    name: str
+    position: int
+    created_at: datetime | None = None
+
+
+class UserFolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class UserFolderUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class UserFolderOrder(BaseModel):
+    # The caller's complete folder list in the new order; a partial or
+    # foreign list is rejected rather than half-applied.
+    folder_ids: list[UUID] = Field(max_length=100)
 
 
 class FeedCreate(SourceMetadata):

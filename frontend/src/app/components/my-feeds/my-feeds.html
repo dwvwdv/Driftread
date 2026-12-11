@@ -77,96 +77,236 @@
     </ob-callout>
   }
 
+  <form class="folder-new" (submit)="$event.preventDefault(); createFolder()">
+    <label class="ob-visually-hidden" for="new-folder-name">新資料夾名稱</label>
+    <input
+      id="new-folder-name"
+      class="ob-input"
+      type="text"
+      maxlength="100"
+      placeholder="新資料夾名稱"
+      [value]="newFolderName()"
+      (input)="newFolderName.set($any($event.target).value)"
+    />
+    <button
+      type="submit"
+      class="ob-btn ob-btn--ghost ob-btn--sm"
+      [disabled]="creatingFolder() || !newFolderName().trim()"
+    >
+      新增資料夾
+    </button>
+  </form>
+
   @if (loading()) {
     <ob-loading label="讀取訂閱中" />
-  } @else if (feeds().length === 0) {
+  } @else if (feeds().length === 0 && folders().length === 0) {
     <ob-empty message="還沒有訂閱任何信息源。">
       <a class="ob-btn ob-btn--primary" routerLink="/">去信息源看看</a>
     </ob-empty>
   } @else {
-    <ul class="ob-grid cards">
-      @for (feed of feeds(); track feed.id) {
-        <li class="card">
-          @if (renamingId() === feed.id) {
+    @for (group of groups().folders; track group.folder.id; let first = $first; let last = $last) {
+      <section class="folder" [attr.aria-labelledby]="'folder-' + group.folder.id">
+        <header class="folder-head">
+          @if (editingFolderId() === group.folder.id) {
             <div class="rename">
               <input
                 class="ob-input"
                 type="text"
-                maxlength="200"
-                placeholder="{{ feed.title }}"
-                [value]="renameValue()"
-                (input)="renameValue.set($any($event.target).value)"
-                (keydown.enter)="saveRename(feed)"
-                (keydown.escape)="cancelRename()"
+                maxlength="100"
+                aria-label="資料夾名稱"
+                [value]="folderNameValue()"
+                (input)="folderNameValue.set($any($event.target).value)"
+                (keydown.enter)="saveFolderRename(group.folder)"
+                (keydown.escape)="cancelFolderRename()"
               />
               <button
                 type="button"
                 class="ob-btn ob-btn--primary ob-btn--sm"
-                [disabled]="renaming()"
-                (click)="saveRename(feed)"
+                [disabled]="folderBusy()"
+                (click)="saveFolderRename(group.folder)"
               >
                 儲存
               </button>
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
-                [disabled]="renaming()"
-                (click)="cancelRename()"
+                [disabled]="folderBusy()"
+                (click)="cancelFolderRename()"
               >
                 取消
               </button>
             </div>
           } @else {
-            <h2 class="title">
-              <a [routerLink]="['/feeds', feed.id]">{{ feed.custom_title || feed.title }}</a>
+            <h2 class="folder-name" [id]="'folder-' + group.folder.id">
+              {{ group.folder.name }}
+              <span class="folder-count">{{ group.feeds.length }}</span>
             </h2>
-            @if (feed.custom_title) {
-              <!-- The custom name replaces the title above, but the source's own
-                   catalog title stays visible so it's never fully hidden. -->
-              <p class="original-title">原名：{{ feed.title }}</p>
-            }
-          }
-
-          @if (feed.category) {
-            <span class="ob-label cat">{{ feed.category }}</span>
-          }
-          @if (feed.muted_at) {
-            <span class="ob-label muted">已靜音</span>
-          }
-
-          @if (feed.description) {
-            <p class="desc">{{ feed.description }}</p>
-          }
-
-          <div class="foot">
-            <span class="count">{{ feed.article_count }} 篇文章</span>
             <div class="actions">
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
-                (click)="startRename(feed)"
+                [disabled]="folderBusy() || first"
+                [attr.aria-label]="'把「' + group.folder.name + '」往上移'"
+                (click)="moveFolder(group.folder, -1)"
+              >
+                上移
+              </button>
+              <button
+                type="button"
+                class="ob-btn ob-btn--ghost ob-btn--sm"
+                [disabled]="folderBusy() || last"
+                [attr.aria-label]="'把「' + group.folder.name + '」往下移'"
+                (click)="moveFolder(group.folder, 1)"
+              >
+                下移
+              </button>
+              <button
+                type="button"
+                class="ob-btn ob-btn--ghost ob-btn--sm"
+                [disabled]="folderBusy()"
+                (click)="startFolderRename(group.folder)"
               >
                 重新命名
               </button>
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
-                [disabled]="mutingIds().has(feed.id)"
-                (click)="toggleMute(feed)"
+                [disabled]="folderBusy()"
+                (click)="deleteFolder(group)"
               >
-                {{ feed.muted_at ? '取消靜音' : '靜音' }}
-              </button>
-              <button
-                type="button"
-                class="ob-btn ob-btn--ghost ob-btn--sm"
-                (click)="unsubscribe(feed)"
-              >
-                取消訂閱
+                刪除
               </button>
             </div>
-          </div>
-        </li>
-      }
-    </ul>
+          }
+        </header>
+        @if (group.feeds.length) {
+          <ul class="ob-grid cards">
+            @for (feed of group.feeds; track feed.id) {
+              <ng-container *ngTemplateOutlet="card; context: { $implicit: feed }" />
+            }
+          </ul>
+        } @else {
+          <p class="folder-empty">這個資料夾還沒有訂閱，可以在來源卡片上選擇資料夾移進來。</p>
+        }
+      </section>
+    }
+
+    @if (groups().unfiled.length) {
+      <section class="folder" aria-labelledby="folder-unfiled">
+        @if (folders().length) {
+          <header class="folder-head">
+            <h2 class="folder-name" id="folder-unfiled">
+              未分類
+              <span class="folder-count">{{ groups().unfiled.length }}</span>
+            </h2>
+          </header>
+        }
+        <ul class="ob-grid cards">
+          @for (feed of groups().unfiled; track feed.id) {
+            <ng-container *ngTemplateOutlet="card; context: { $implicit: feed }" />
+          }
+        </ul>
+      </section>
+    }
   }
+
+  <ng-template #card let-feed>
+    <li class="card">
+      @if (renamingId() === feed.id) {
+        <div class="rename">
+          <input
+            class="ob-input"
+            type="text"
+            maxlength="200"
+            placeholder="{{ feed.title }}"
+            [value]="renameValue()"
+            (input)="renameValue.set($any($event.target).value)"
+            (keydown.enter)="saveRename(feed)"
+            (keydown.escape)="cancelRename()"
+          />
+          <button
+            type="button"
+            class="ob-btn ob-btn--primary ob-btn--sm"
+            [disabled]="renaming()"
+            (click)="saveRename(feed)"
+          >
+            儲存
+          </button>
+          <button
+            type="button"
+            class="ob-btn ob-btn--ghost ob-btn--sm"
+            [disabled]="renaming()"
+            (click)="cancelRename()"
+          >
+            取消
+          </button>
+        </div>
+      } @else {
+        <h2 class="title">
+          <a [routerLink]="['/feeds', feed.id]">{{ feed.custom_title || feed.title }}</a>
+        </h2>
+        @if (feed.custom_title) {
+          <!-- The custom name replaces the title above, but the source's own
+               catalog title stays visible so it's never fully hidden. -->
+          <p class="original-title">原名：{{ feed.title }}</p>
+        }
+      }
+
+      @if (feed.category) {
+        <span class="ob-label cat">{{ feed.category }}</span>
+      }
+      @if (feed.muted_at) {
+        <span class="ob-label muted">已靜音</span>
+      }
+
+      @if (feed.description) {
+        <p class="desc">{{ feed.description }}</p>
+      }
+
+      <div class="foot">
+        <span class="count">{{ feed.article_count }} 篇文章</span>
+        <div class="actions">
+          @if (folders().length) {
+            <label class="folder-pick">
+              <span class="ob-visually-hidden">資料夾</span>
+              <select
+                class="ob-select"
+                [disabled]="movingIds().has(feed.id)"
+                (change)="moveToFolder(feed, $any($event.target).value)"
+              >
+                <option value="" [selected]="!feed.folder_id">未分類</option>
+                @for (folder of folders(); track folder.id) {
+                  <option [value]="folder.id" [selected]="feed.folder_id === folder.id">
+                    {{ folder.name }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          <button
+            type="button"
+            class="ob-btn ob-btn--ghost ob-btn--sm"
+            (click)="startRename(feed)"
+          >
+            重新命名
+          </button>
+          <button
+            type="button"
+            class="ob-btn ob-btn--ghost ob-btn--sm"
+            [disabled]="mutingIds().has(feed.id)"
+            (click)="toggleMute(feed)"
+          >
+            {{ feed.muted_at ? '取消靜音' : '靜音' }}
+          </button>
+          <button
+            type="button"
+            class="ob-btn ob-btn--ghost ob-btn--sm"
+            (click)="unsubscribe(feed)"
+          >
+            取消訂閱
+          </button>
+        </div>
+      </div>
+    </li>
+  </ng-template>
 }

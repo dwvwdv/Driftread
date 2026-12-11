@@ -22,6 +22,7 @@ const feed = (id: string): SubscribedFeed => ({
   updated_at: '2026-01-01T00:00:00Z',
   custom_title: null,
   muted_at: null,
+  folder_id: null,
 });
 
 describe('SubscriptionService', () => {

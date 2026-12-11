@@ -41,14 +41,17 @@ def list_subscriptions(
 ) -> list[SubscribedFeed]:
     rows = (
         db.table("user_feeds")
-        .select("feed_id, custom_title, muted_at, feeds!inner(*)")
+        .select("feed_id, custom_title, muted_at, folder_id, feeds!inner(*)")
         .eq("user_id", user.id)
         .eq("feeds.participation_mode", "normal")
         .execute()
     )
     return [
         SubscribedFeed(
-            **row["feeds"], custom_title=row.get("custom_title"), muted_at=row.get("muted_at")
+            **row["feeds"],
+            custom_title=row.get("custom_title"),
+            muted_at=row.get("muted_at"),
+            folder_id=row.get("folder_id"),
         )
         for row in rows.data
         if row.get("feeds")
@@ -86,10 +89,14 @@ def update_subscription(
     user: AuthUser = Depends(get_current_user),
     db: Client = Depends(get_client),
 ) -> None:
-    """Sets/clears the caller's own display name and/or mute state for one of
-    their subscriptions (TODO.md「支援每個來源的使用者自訂名稱」「支援來源靜音／
-    暫停」). Each field is applied only when the request body actually
-    included it (`model_fields_set`) — both default to None, so a request
+    """Sets/clears the caller's own display name, mute state and/or folder
+    for one of their subscriptions (TODO.md「支援每個來源的使用者自訂名稱」
+    「支援來源靜音／暫停」「資料夾」). A folder_id must be one of the caller's
+    own folders (404 otherwise; the composite foreign key enforces the same
+    in the database), and null moves the subscription back to 未分類.
+
+    Each field is applied only when the request body actually
+    included it (`model_fields_set`) — all default to None, so a request
     that only means to toggle one must not silently reset the other back to
     "no custom title" / "unmuted" just because it wasn't repeated. A blank/
     whitespace-only title is normalized to NULL, matching the migration's
@@ -112,6 +119,19 @@ def update_subscription(
         updates["custom_title"] = custom_title or None
     if "muted" in body.model_fields_set:
         updates["muted_at"] = datetime.now(timezone.utc).isoformat() if body.muted else None
+    if "folder_id" in body.model_fields_set:
+        if body.folder_id is not None:
+            folder = (
+                db.table("user_folders")
+                .select("id")
+                .eq("user_id", user.id)
+                .eq("id", str(body.folder_id))
+                .maybe_single()
+                .execute()
+            )
+            if not folder or not folder.data:
+                raise HTTPException(status_code=404, detail="Folder not found")
+        updates["folder_id"] = str(body.folder_id) if body.folder_id else None
 
     if not updates:
         return

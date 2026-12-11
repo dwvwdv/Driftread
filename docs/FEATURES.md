@@ -13,12 +13,12 @@
 | 文章預覽與全文閱讀 | ✅ | feed 詳情帶完整文章列表（cursor 分頁「載入更多」，登入後每篇可直接切換已讀／收藏）；閱讀頁顯示快取的全文（`content` 走 `[innerHTML]` 由 DomSanitizer 過濾，`summary` 是純文字預覽）| `routers/articles.py`、`rss_parser.py`、`components/feed-detail`、`components/article-reader` |
 | 猜你喜歡 | ✅ | 以訂閱、偏好與已登入者的持久化回饋（喜歡／不喜歡／跳過、收藏來源）推出未訂閱的 feed，以「喜歡 / 跳過」按鈕表態（無滑動手勢），卡片附「推薦理由」，另有「再推薦一批」 | `routers/recommendations.py`、`components/recommendations` |
 | 用戶系統 | ✅ | Supabase Auth（email / password）；JWT 由後端驗證，依 token `alg` 分流 HS256 shared secret 或 JWKS（ES256／RS256，見 `docs/SECURITY.md` #31）。前端 Supabase 設定由 `frontend` 容器啟動時 render 進 `env.js`（runtime config），官方 GHCR image 帶對的環境變數即可用，見第 4 節 | `auth.py`、`services/auth.ts`、`services/runtime-config.ts` |
-| 訂閱 / 已讀 / 收藏 / 稍後讀 | ✅ | 均為 per-user，資料表開 RLS owner policy。訂閱狀態由前端 `SubscriptionService` 統一管理（單一快取，樂觀更新 + 失敗回滾），feed 詳情、目錄卡片與 Discover 已收錄結果都可直接訂閱；未登入操作會先導向登入頁，登入後回到原頁面並完成訂閱。「我的訂閱」每筆訂閱可設定自訂顯示名稱（`custom_title`），只影響該使用者自己看到的名稱，不改動 feed 目錄本身的標題；每筆訂閱也可靜音／暫停（`muted_at`），靜音後仍在「我的訂閱」列表中（可隨時取消靜音），但不再出現在「我的閱讀」的文章時間流與未讀數裡，不必真的取消訂閱 | `routers/me.py`、`services/subscription.ts`、`components/my-feeds`、`components/feed-detail`、`components/feed-list`、`components/discover`、`components/bookmarks` |
+| 訂閱 / 已讀 / 收藏 / 稍後讀 | ✅ | 均為 per-user，資料表開 RLS owner policy。訂閱狀態由前端 `SubscriptionService` 統一管理（單一快取，樂觀更新 + 失敗回滾），feed 詳情、目錄卡片與 Discover 已收錄結果都可直接訂閱；未登入操作會先導向登入頁，登入後回到原頁面並完成訂閱。「我的訂閱」每筆訂閱可設定自訂顯示名稱（`custom_title`），只影響該使用者自己看到的名稱，不改動 feed 目錄本身的標題；每筆訂閱也可靜音／暫停（`muted_at`），靜音後仍在「我的訂閱」列表中（可隨時取消靜音），但不再出現在「我的閱讀」的文章時間流與未讀數裡，不必真的取消訂閱。使用者可建立、重新命名、上下調整順序與刪除自己的資料夾（每人最多 100 個，名稱不分大小寫不可重複），每筆訂閱最多放在一個資料夾，「我的訂閱」依資料夾分組顯示、沒放的在「未分類」；刪除資料夾只把訂閱移回未分類。OPML 匯出保留資料夾與自訂名稱，匯入時把 outline 群組對應成使用者資料夾 | `routers/me.py`、`services/subscription.ts`、`components/my-feeds`、`components/feed-detail`、`components/feed-list`、`components/discover`、`components/bookmarks` |
 | **我的閱讀流** | ✅ | 跨所有已訂閱來源聚合的文章時間流，主要閱讀入口（`/me/stream`）。cursor 分頁（不一次載入全部）、總未讀數與各來源未讀數、「只看未讀」／「隱藏已讀」／來源篩選、單篇標記已讀／未讀（樂觀更新 + 失敗回滾）、目前頁面全部已讀與明確範圍（單一來源／整個閱讀流，帶確認對話框）全部已讀。鍵盤快捷鍵：`j`／`k` 上下篇、`o`／`Enter` 開文章、`v` 新分頁開原文、`m` 切換已讀、`r` 重新整理、`?` 說明（輸入框內與按修飾鍵時不攔截）。「我的訂閱」保留來源管理（訂閱清單、OPML）| `routers/me.py`、`migrations/015_reading_stream.sql`、`services/reading-stream.ts`、`components/reading-stream` |
 | Auto-discover | ✅ | 貼任意網址自動找出 RSS / Atom feed（使用者觸發） | `services/feed_discovery.py`、`routers/discover.py` |
 | **主動發現新的 RSS 源** | ✅ | 平台自己挖：文章外連 / blogroll / 目錄頁 → 待探測佇列 → 探測 → 候選審核佇列 → 入庫。**預設關閉**（`FEED_DISCOVERY_ENABLED`）| `services/link_harvest.py`、`directory_sources.py`、`discovery_probe.py`、`discovery_candidates.py`、`discovery.py`、`robots.py` |
 | **來源收錄評審** | ✅ | 外部 agent 管理 MCP 或 Jev 評審有限候選樣本；後台可開啟跳過人工覆核直接收錄，人工覆寫優先；評審與探索部署／暫停開關完全獨立。預設關閉，見 [SOURCE_REVIEW.md](SOURCE_REVIEW.md) | `services/source_review.py`、`review_provider.py`、`admin_review_mcp.py` |
-| OPML 匯入 / 匯出 | ✅ | 與 Feedly / Inoreader 互通 | `routers/opml.py` |
+| OPML 匯入 / 匯出 | ✅ | 與 Feedly / Inoreader 互通；保留使用者資料夾與自訂名稱 | `routers/opml.py` |
 | **自動定期抓取** | ✅ | `next_fetch_at` 驅動的到期佇列 + 自適應間隔 + conditional GET；由獨立 `worker` 容器輪詢 | `services/feed_refresh.py`、`worker.py` |
 | Feed 健康度與自動封存 | ✅ | 連續失敗計數 + 原因；達 10 次自動封存 | `services/feed_refresh.py` |
 | 後台手動匯入（JSON） | ✅ | `POST /api/admin/feeds`，需 admin key。只寫 metadata，排入到期佇列由排程器抓文章 | `routers/admin.py`、`components/admin` |
@@ -309,10 +309,15 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 | Method | 路徑 | 說明 |
 |--------|------|------|
-| GET | `/me/feeds` | 我的訂閱，每筆帶呼叫者自己的 `custom_title`／`muted_at`（見下方「訂閱／已讀／收藏／稍後讀」） |
+| GET | `/me/feeds` | 我的訂閱，每筆帶呼叫者自己的 `custom_title`／`muted_at`／`folder_id`（見下方「訂閱／已讀／收藏／稍後讀」） |
 | POST | `/me/feeds/{feed_id}` | 訂閱（204） |
 | DELETE | `/me/feeds/{feed_id}` | 取消訂閱（204） |
-| PATCH | `/me/feeds/{feed_id}` | 設定／清除自訂顯示名稱（`custom_title`）與／或靜音狀態（`muted`，204）。兩個欄位互相獨立，只有請求 body 實際帶到的欄位才會被更動；空白字串正規化成清除；未訂閱該 feed 回 404 |
+| PATCH | `/me/feeds/{feed_id}` | 設定／清除自訂顯示名稱（`custom_title`）、靜音狀態（`muted`）與／或資料夾（`folder_id`，`null` 代表未分類；204）。欄位互相獨立，只有請求 body 實際帶到的欄位才會被更動；空白字串正規化成清除；未訂閱該 feed、或 `folder_id` 不是自己的資料夾回 404 |
+| GET | `/me/folders` | 我的資料夾，依使用者排序 |
+| POST | `/me/folders` | 新增資料夾（`name`，1–100 字，連續空白會合併），排在最後；同名（不分大小寫）409，超過 100 個 400 |
+| PATCH | `/me/folders/{folder_id}` | 重新命名；不是自己的資料夾 404，同名 409 |
+| PUT | `/me/folders/order` | 以完整清單（`folder_ids`）設定順序；漏列、重複或含別人的資料夾回 400，不會只套用一半 |
+| DELETE | `/me/folders/{folder_id}` | 刪除資料夾（204），其中的訂閱保留並回到未分類 |
 | POST | `/me/articles/{article_id}/read` | 標記已讀（204） |
 | DELETE | `/me/articles/{article_id}/read` | 標記未讀（204） |
 | GET | `/me/reads` | 已讀的 article id 列表，cursor pagination |
@@ -327,8 +332,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | DELETE | `/me/feed-feedback/{feed_id}` | 清除對該 feed 的回饋（204） |
 | GET | `/me/preferences` | 取得偏好 |
 | PUT | `/me/preferences` | 更新偏好（`preferred_categories` / `preferred_languages` 各上限 50 筆） |
-| POST | `/me/import/opml` | 匯入 OPML（檔案上限 5 MiB、單檔最多處理 200 個 outline）；留言 feed 列入 failed，鏡像來源改訂閱既有來源 |
-| GET | `/me/export/opml` | 匯出 OPML |
+| POST | `/me/import/opml` | 匯入 OPML（檔案上限 5 MiB、單檔最多處理 200 個 outline）；留言 feed 列入 failed，鏡像來源改訂閱既有來源。不含 `xmlUrl` 的 outline 視為資料夾（巢狀以「 / 」合併成單層名稱），不分大小寫對應既有資料夾或新建；outline 名稱和目錄標題不同時成為自己的 `custom_title`。已有資料夾或自訂名稱的訂閱保留原設定。新收錄來源的目錄標題改取 feed 本身的標題，檔案裡的名稱只當成匯入者的自訂名稱 |
+| GET | `/me/export/opml` | 匯出 OPML：資料夾依使用者排序成為父 outline，未分類留在最上層，有自訂名稱時以它命名 |
 | GET | `/me/personal-heat` | 個人熱度 snapshot；篩選、完整度與歷史契約見 [NON_AI_INTELLIGENCE.md](NON_AI_INTELLIGENCE.md) |
 | GET | `/me/personal-heat/history` | 本人最近的熱度快照索引，最多 100 筆 |
 | GET | `/me/personal-heat/history/{snapshot_id}` | 本人快照重新套用目前閱讀權限／訂閱／回饋；非本人或過期回 404 |
@@ -425,7 +430,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）|
 | `/login` | `login` |
 | `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下）|
-| `/me/feeds` | `my-feeds`（來源管理：訂閱清單、OPML；不再是主要閱讀入口）|
+| `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、OPML；不再是主要閱讀入口）|
 | `/me/bookmarks` | `bookmarks` |
 | `/me/digest` | `daily-digest`（登入後的每日摘要） |
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）|
@@ -523,7 +528,8 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `review_oauth_registration_key` / `review_oauth_clients` / `review_oauth_requests` / `review_oauth_grants` / `review_oauth_codes` / `review_oauth_tokens` | 20261014010000 | 持久 DCR 簽名金鑰、管理員同意後保留的 ChatGPT client、待同意請求、窄權限 grant 與 token hash／重放 fencing；grant／refresh 的 null 到期表示管理員明確設定永久，access 仍短效；匿名 DCR 不新增 client 記錄；RLS 零 policy，撤銷所有 Data API roles，僅 privileged DATABASE_URL 使用 |
 | `feeds` | 001 + 003 + 005 + 006 | RSS 源本體（title / url / category / tags / language / archived_at…）＋健康度欄位 `consecutive_failures`、`last_failure_at`、`last_failure_reason`、`health_score`＋排程欄位 `next_fetch_at`、`fetch_interval_minutes`、`etag`、`last_modified`＋收割游標 `last_harvested_at`、`next_harvest_at`＋`search_vector`（020，generated tsvector，供全文搜尋）＋文章上限覆寫 `article_cap` 與淘汰水位線 `article_cap_evicted_through`（20261022120000） |
 | `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋；`20261210000300` 起只含標題＋摘要前 500 字元＋作者，不含正文） |
-| `user_feeds` | 002 + 021 + 022 | 訂閱關係＋`custom_title`（021，該使用者對這個訂閱的自訂顯示名稱，NULL 代表沿用 feed 原本的 title；只在這段 (user, feed) 關係內生效，不寫回 `feeds.title`）＋`muted_at`（022，靜音時間戳，NULL 代表未靜音；`list_reading_stream`／`reading_stream_unread_counts` 排除已靜音的訂閱，`GET /me/feeds` 與取消訂閱不受影響） |
+| `user_feeds` | 002 + 021 + 022 + 20261211010000 | 訂閱關係＋`custom_title`（021，該使用者對這個訂閱的自訂顯示名稱，NULL 代表沿用 feed 原本的 title；只在這段 (user, feed) 關係內生效，不寫回 `feeds.title`）＋`muted_at`（022，靜音時間戳，NULL 代表未靜音；`list_reading_stream`／`reading_stream_unread_counts` 排除已靜音的訂閱，`GET /me/feeds` 與取消訂閱不受影響）＋`folder_id`（20261211010000，使用者自己的資料夾，NULL 代表未分類；複合外鍵 `(user_id, folder_id)` → `user_folders(user_id, id)`，刪除資料夾時只清 `folder_id`） |
+| `user_folders` | 20261211010000 | 使用者自己的資料夾：名稱（1–100 字，`(user_id, lower(btrim(name)))` 唯一）、排序 `position`；RLS owner policy，與其他使用者表相同只給 `authenticated` 自己的列，後端用 service_role 並在應用層加 `user_id` 條件；使用者刪除時一併刪除 |
 | `user_article_reads` | 002 | 已讀回報。一列的存在即代表「已讀」，`DELETE` 即「標為未讀」——沒有另外的已讀/未讀狀態欄位或新表。`GET /me/stream` 的 `is_read`／`GET /me/reads` 都直接查這張表 |
 | `user_bookmarks` | 002 | 收藏 / 稍後讀（`bookmark_type` 區分） |
 | `user_preferences` | 002 | `preferred_categories` / `preferred_languages` |
@@ -643,6 +649,7 @@ DELETE FROM discovery_targets
 | Request body | 6 MiB（超過回 413，含未宣告 `Content-Length` 的 chunked 請求） | `main.py::MAX_REQUEST_BODY_BYTES` |
 | 對外抓取回應上限 | 5 MiB（feed 與 discover 的 HTML 共用同一個上限） | `services/feed_discovery.py::MAX_FEED_BYTES` |
 | OPML 檔案 | 5 MiB | `routers/opml.py::MAX_OPML_BYTES` |
+| 每位使用者資料夾 | 100 個 | `routers/folders.py::MAX_FOLDERS` |
 | OPML outline 數 | 200 | `routers/opml.py::MAX_OPML_OUTLINES` |
 | Rate limit | 20 req / 60s / IP / 端點 | `rate_limit.py` |
 | Rate limiter 追蹤上限 | 10,000 clients | `rate_limit.py::MAX_TRACKED_CLIENTS` |
