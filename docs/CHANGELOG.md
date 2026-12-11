@@ -488,7 +488,7 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 本機 nginx 1.24 以改了 root 與 upstream 的同一份設定 `nginx -t` 通過，`curl` 確認：hash bundle 有 gzip 與一年快取、`index.html`／`env.js`／SPA fallback 仍是 `no-cache`、`/api/` JSON 有 gzip、安全 header 都還在。
 - **未驗證**：正式 `nginx:alpine` 映像內實際執行（沙箱沒有 Docker），以及外層 Cloudflare 的行為。
 
-## 階段六十九：「我的閱讀」依資料夾篩選（PR 待定，2026-12-11）
+## 階段六十九：「我的閱讀」依資料夾篩選（PR #131，2026-12-11）
 
 PR #125 加了使用者資料夾，但「我的閱讀」只能依單一來源篩選，資料夾只在「我的訂閱」分組時用得到。這次補上閱讀流的資料夾篩選。
 
