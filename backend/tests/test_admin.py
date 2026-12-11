@@ -331,3 +331,31 @@ def test_unarchive_overrides_only_admission_exclusions(client, reason, admitted)
     changes = mock_db.table.return_value.update.call_args.args[0]
     assert changes["archived_at"] is None
     assert ("admitted_at" in changes) is admitted
+
+
+def test_admin_import_from_url_stores_the_resolved_language(client):
+    from types import SimpleNamespace
+
+    c, mock_db = client
+
+    async def fake_validate(url):
+        return url
+
+    async def fake_fetch(url):
+        return SimpleNamespace(title="T", description=None, website_url=None, language="ja-JP", articles=[])
+
+    row = {"id": str(uuid4()), "title": "T", "url": "https://example.com/rss", "language": "ja",
+           "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[row])
+    with (
+        patch("routers.admin.validate_fetch_url", new=fake_validate),
+        patch("routers.admin.fetch_and_parse", new=fake_fetch),
+        patch("routers.admin.screen_new_source", return_value=None),
+    ):
+        resp = c.post(
+            "/api/admin/feeds/from-url",
+            json={"feed_url": "https://example.com/rss"},
+            headers={"x-api-key": os.environ["ADMIN_API_KEY"]},
+        )
+    assert resp.status_code == 200
+    assert mock_db.table.return_value.upsert.call_args[0][0]["language"] == "ja"

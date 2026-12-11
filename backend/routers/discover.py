@@ -17,6 +17,7 @@ from models import (
 from rate_limit import rate_limit
 from rss_parser import fetch_and_parse
 from services.articles import ingest_articles, reconcile_article_count
+from services.language import resolve_feed_language
 from services.source_visibility import import_readable_source, screen_new_source
 from services.feed_discovery import DiscoveryError, discover_feeds, validate_fetch_url
 
@@ -122,7 +123,7 @@ def _store_discovered(db: Client, user: AuthUser, safe_url: str, parsed) -> Feed
         "url": safe_url,
         "description": parsed.description,
         "website_url": parsed.website_url,
-        "language": parsed.language,
+        "language": resolve_feed_language(parsed),
     }
     row = import_readable_source(db, feed_data)
     if not row:

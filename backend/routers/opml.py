@@ -15,6 +15,7 @@ from routers.folders import (MAX_FOLDERS, create_user_folder, folder_key,
                              list_user_folders, normalize_folder_name)
 from rss_parser import fetch_and_parse
 from services.feed_discovery import DiscoveryError, validate_fetch_url
+from services.language import resolve_feed_language
 from services.source_identity import canonical_item_urls, same_items
 from services.source_visibility import import_readable_source, screen_new_source
 
@@ -123,7 +124,9 @@ async def import_opml(
             "url": feed_url,
             "description": parsed.description,
             "website_url": parsed.website_url or outline.get("htmlUrl"),
-            "language": parsed.language,
+            # Same policy as a scheduled refresh, so an imported source lands in
+            # the right language filter now instead of after its first fetch.
+            "language": await asyncio.to_thread(resolve_feed_language, parsed),
             # Articles aren't upserted here — an import of up to
             # MAX_OPML_OUTLINES feeds would take far too long inside one
             # request. Mark each feed due so the scheduler fetches it next pass.

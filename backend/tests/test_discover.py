@@ -279,3 +279,37 @@ def test_discover_import_rejects_comment_feed(client):
     assert resp.status_code == 422
     create.assert_not_called()
     upsert.assert_not_called()
+
+
+def test_discover_import_stores_the_resolved_language(client):
+    from types import SimpleNamespace
+
+    c, _ = client
+
+    async def fake_validate(url):
+        return url
+
+    async def fake_fetch(url):
+        return SimpleNamespace(title="Example", description=None, website_url=None, language="en-GB", articles=[])
+
+    row = {
+        "id": "33333333-3333-3333-3333-333333333333", "title": "Example", "url": "https://example.com/rss",
+        "description": None, "website_url": None, "language": "en", "category": None, "tags": [],
+        "article_count": 0, "last_fetched_at": None, "archived_at": None,
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+    }
+    with (
+        patch("routers.discover.validate_fetch_url", new=fake_validate),
+        patch("routers.discover.fetch_and_parse", new=fake_fetch),
+        patch("routers.discover.screen_new_source", return_value=None),
+        patch("routers.discover.import_readable_source", return_value=row) as create,
+        patch("routers.discover.ingest_articles", return_value=MagicMock(total=0)),
+    ):
+        resp = c.post(
+            "/api/discover/import",
+            json={"feed_url": "https://example.com/rss"},
+            headers={"Authorization": f"Bearer {_token()}"},
+        )
+
+    assert resp.status_code == 200
+    assert create.call_args[0][1]["language"] == "en"

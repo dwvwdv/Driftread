@@ -282,7 +282,10 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 
 ### 匯入後自動分類
 
-- [ ] OPML 與網址匯入完成後執行語言偵測。
+- [x] OPML 與網址匯入完成後執行語言偵測。
+      （`routers/opml.py`、`routers/discover.py`、`routers/admin.py` 建立來源時改用
+      `services/language.py` 的 `resolve_feed_language`，與排程刷新同一套規則；先前只存 feed
+      宣告的原始值，要等第一次排程抓取才正規化或偵測）
 - [ ] 依受控 vocabulary 產生 category 與 tag 建議。
 - [ ] 保存分類信心與分類來源，允許後續重新分類。
 - [ ] 低信心結果進入待確認狀態，不直接污染推薦訊號。

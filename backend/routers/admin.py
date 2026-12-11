@@ -23,6 +23,7 @@ from models import (
 )
 from rss_parser import fetch_and_parse
 from services.feed_discovery import DiscoveryError, validate_fetch_url
+from services.language import resolve_feed_language
 from services.source_visibility import screen_new_source
 from services.feed_refresh import (
     ADMISSION_EXCLUSION_PREFIX,
@@ -228,7 +229,7 @@ async def import_feed_from_url(
         "url": safe_url,
         "description": parsed.description,
         "website_url": parsed.website_url,
-        "language": parsed.language,
+        "language": await asyncio.to_thread(resolve_feed_language, parsed),
         # Metadata only here — the scheduler picks it up immediately and does
         # the first article fetch.
         "next_fetch_at": datetime.now(timezone.utc).isoformat(),
