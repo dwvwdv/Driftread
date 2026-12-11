@@ -115,7 +115,7 @@ category 不命中 / 無 category）各對應一個 `p_mode` 字面值，由後�
 
 ## 2c. 主動發現管道
 
-增量版本抽取、中文種子優先名額、worker 狀態與正文縮減的現行行為及操作方式，見 [CRAWLER_OPERATIONS.md](CRAWLER_OPERATIONS.md)。文章以內容 hash 追蹤抽取，失敗保留待處理工作；正文縮減在 Compose 部署預設開啟（程式碼層未設定時仍關閉），每小時一批、超過 14 天且沒有收藏／稍後讀的正文清成 NULL（主動發現執行中時另等外連抽取完成），保留文章身份與使用者關聯。另有**每來源文章上限**（全域設定 `article.cap`，預設啟用、每來源 1000 篇，來源可覆寫）：worker 每小時刪除超過上限的最舊文章，收藏、稍後讀與人工事件引用的文章不刪除也不計入，已讀紀錄隨文章刪除，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)。
+增量版本抽取、中文種子優先名額、worker 狀態與正文縮減的現行行為及操作方式，見 [CRAWLER_OPERATIONS.md](CRAWLER_OPERATIONS.md)。文章以內容 hash 追蹤抽取，失敗保留待處理工作；正文縮減在 Compose 部署預設開啟（程式碼層未設定時仍關閉），每小時一批、超過 14 天且沒有收藏／稍後讀的正文清成 NULL（部署開啟主動發現時，含後台暫停期間，另等外連抽取完成），保留文章身份與使用者關聯。另有**每來源文章上限**（全域設定 `article.cap`，預設啟用、每來源 1000 篇，來源可覆寫）：worker 每小時刪除超過上限的最舊文章，收藏、稍後讀與人工事件引用的文章不刪除也不計入，已讀紀錄隨文章刪除，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)。
 
 > ⚠ **預設關閉。** 這是唯一一個會主動對「沒人要求過的第三方網站」發出請求的迴圈，
 > 啟用前請先讀 [SECURITY.md 的自主發現章節](SECURITY.md)，特別是 DNS rebinding 那一節。
@@ -354,7 +354,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/admin/feeds` | 批次匯入 feed（JSON）。只寫 metadata 並設 `next_fetch_at = now()` |
 | POST | `/admin/feeds/from-url` | 從網址匯入單一 feed（開放 API 入口）。同上，文章交給排程器；留言 feed 回 422，與既有來源內容相同回 409 |
 | POST | `/admin/feeds/{feed_id}/refresh` | 重抓該 feed，更新文章、健康度與排程 |
-| POST | `/admin/feeds/refresh-due` | 手動跑一輪到期佇列。`limit` 1–500、`max_concurrency` 1–20，未指定時吃 env 預設 |
+| POST | `/admin/feeds/refresh-due` | 手動跑一批到期佇列（不像 worker 連續消化多批）。`limit` 1–500、`max_concurrency` 1–20，未指定時吃 env 預設 |
 | PATCH | `/admin/feeds/{feed_id}/archive` | 封存 |
 | PATCH | `/admin/feeds/{feed_id}/unarchive` | 解除封存 |
 | GET | `/admin/feeds/unhealthy` | 健康度低於門檻的 feed，差的排前面。`threshold` 預設 50、`limit` 預設 200（上限 1000） |

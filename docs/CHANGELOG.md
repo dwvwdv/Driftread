@@ -559,7 +559,7 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
   - HTML 外連只在入庫後、且主動發現開啟時解析仍待抽取的文章；比對只查這批外連的 host（`known_discovery_hosts` + SQL `url_host()`，與 `normalize_host` 對齊並有 parity 測試），候選與完成標記批次寫入，不再分頁載入整個 frontier 或逐篇 UPDATE。
   - `refresh_due` 在 tick 的 80% 內連續消化多批，每個來源每輪最多一次；`FEED_REFRESH_CONCURRENCY` 5→10。
 - **同步改快照 digest**：移除 `sync_changes`、`sync_clock` 與 5 個同步 trigger（含唯一的同步 `SECURITY DEFINER` 例外）。`/me/sync` 每次組出 100 篇有界快照，`md5(items::text)` 不同才回 items；游標 v2 為 `{v,user,digest}`，同帳號 v1 游標視為 reset。所有寫入不再排隊搶全域單列鎖，任何文章寫入也不再讓所有使用者都「有變更」。見 [CONSUMPTION_SURFACES](CONSUMPTION_SURFACES.md#同步與離線快取的限制)。
-- **空間**：`search_vector` 只含標題＋摘要前 500 字元＋作者（publication 直接沿用，兩種正文政策同一向量）；刪除重複的 `articles_feed_id_idx` 與只寫不讀的 `article_discoveries`。正文縮減改為集合式 UPDATE、只保護收藏／稍後讀、主動發現關閉時不等抽取，預設 14 天／1000 篇／每 60 分鐘。新增 `schema_storage_bytes()` 與儲存護欄 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，0 關閉）：超過就暫停排程抓取，查詢失敗時該輪 fail closed。見 [容量上限](CRAWLER_OPERATIONS.md#容量上限)。
+- **空間**：`search_vector` 只含標題＋摘要前 500 字元＋作者（publication 直接沿用，兩種正文政策同一向量）；刪除重複的 `articles_feed_id_idx` 與只寫不讀的 `article_discoveries`。正文縮減改為集合式 UPDATE、只保護收藏／稍後讀、部署關閉主動發現時不等抽取（後台暫停仍等，避免恢復後只剩摘要可探勘），預設 14 天／1000 篇／每 60 分鐘。新增 `schema_storage_bytes()` 與儲存護欄 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，0 關閉）：超過就暫停排程抓取，查詢失敗時該輪 fail closed；量的是檔案大小，暫停後要調高門檻或 VACUUM FULL 才恢復。見 [容量上限](CRAWLER_OPERATIONS.md#容量上限)。
 - 環境變數：`DRIFTREAD_STORAGE_LIMIT_MB` 進 `.env.example`、compose（api／worker）與 `gen_env.py`；`tests/test_deploy_defaults.py` 改為直接比對程式預設，避免 compose 與程式再次漂移。
 - 文件：FEATURES、CRAWLER_OPERATIONS（新增「容量上限」，#117 節標為歷史證據）、CONSUMPTION_SURFACES、PUBLICATION、BACKGROUND_JOBS、SOURCE_REVIEW、SECURITY、RUNBOOK（新增「精簡管線」部署段）、README、TODO。依開頭規則把階段三十一～四十原文歸檔到 `changelog-archive/stages-31-40.md`（寫下階段五十一時就該搬，當時漏了）。
 
@@ -573,9 +573,18 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 儲存護欄量的是 `driftread` schema，不是整個專案；同專案其他 schema 的用量要由營運者自己扣掉後設定門檻。刪除與縮減後 PostgreSQL 檔案不一定立刻縮小，護欄的效果是「停止成長」。
 - 舊 API／worker 不能與新版混跑（舊 `/me/sync` 呼叫已刪除的函式簽章）；本版沒有 down migration，回滾需另寫 migration 重建被刪的表。
 
+**`/code-review` 修正（5 項全修）**
+
+- 儲存護欄的文件原本寫「縮減到門檻以下後自動恢復」，但 `pg_total_relation_size` 在刪除／縮減後不會下降，暫停後實際上不會自己恢復。保留「量檔案大小」（Supabase 配額算的就是它；沒有 `pgstattuple`／`pg_freespacemap` 就只能用統計值推估可重用空間，不在共用專案新增擴充），改為在 `.env.example`、CRAWLER_OPERATIONS、RUNBOOK 與 warning log 寫明恢復方式：調高門檻或離峰 `VACUUM (FULL, ANALYZE)`。沒採納「程式預設改 0」：本 PR 以清空重開為前提，沒有已超過 250 MB 的升級部署。
+- `POST /api/admin/feeds/refresh-due` 原本跟 worker 一樣在 240 秒預算內連續消化，外部排程器的請求會撞反向代理逾時；改傳 `budget_seconds=0`，一次請求只跑一批（`limit`），只有 worker 連續消化。
+- 正文縮減在後台**暫停**探索時原本不等外連抽取，暫停期間縮減的正文恢復後只剩摘要可解析、卻被標成已抽取，外連永久遺失；改為只看部署開關 `FEED_DISCOVERY_ENABLED`，暫停期間仍等抽取，長時間暫停的成長由儲存護欄兜底。
+- 外連候選改成一次批次寫入後，另一個來源在查詢與寫入之間搶先建立同一個 URL 會讓整批 23505、整個 chunk 的抽取進度都沒寫；改為 `upsert(on_conflict=url, ignore_duplicates=True)` 再讀回衝突列的 ID（`test_target_inserted_by_a_concurrent_harvest_does_not_fail_the_batch`）。
+- CONTENT_MODEL 的「Discovery provenance」仍描述已刪除的 `article_discoveries`；改寫為移除後的現況與失去的能力（入口歷史不再保存，origin 只驗證不落庫）。RUNBOOK 的 cascade 說明一併修正。
+
 **驗證**
 
-- 本地 PostgreSQL 16、Python 3.12：完整 backend 測試（含真 PostgreSQL fixture）**1804 passed**。frontend 與 extension 沒有改動，未重跑。新增 `tests/test_lean_pipeline_postgres.py`：新增數回報與 trigger 計數一致、4 條連線並發入庫重疊 URL 時計數不遺失、finish 白名單與時間單調、`url_host` 與 `normalize_host` 一致、scoped host 查詢上限、hash 防覆寫的完成標記、無發現時縮減只保留收藏、所有新函式對 anon／authenticated 拒絕。既有 SQL fixture 改為驗證 ledger／clock／trigger 不存在、正文詞不命中、縮減規則與新簽章。
+- 本地 PostgreSQL 16、Python 3.12：完整 backend 測試（含真 PostgreSQL fixture）**1803 passed**（review 修正後；retention 的 4 個參數化案例併為 2 個，另新增 1 個 harvest 測試）。frontend 與 extension 沒有改動，未重跑。新增 `tests/test_lean_pipeline_postgres.py`：新增數回報與 trigger 計數一致、4 條連線並發入庫重疊 URL 時計數不遺失、finish 白名單與時間單調、`url_host` 與 `normalize_host` 一致、scoped host 查詢上限、hash 防覆寫的完成標記、無發現時縮減只保留收藏、所有新函式對 anon／authenticated 拒絕。既有 SQL fixture 改為驗證 ledger／clock／trigger 不存在、正文詞不命中、縮減規則與新簽章。
 - `20261210000300` 在同一資料庫連續套用兩次通過（ledger 清空重跑）。
 - `scripts/check_docs.py` 通過。
-- **未驗證**：Docker image build 與 compose 實跑、真 Supabase 套用（含 PostgREST schema reload 與 Data API 權限）、正式流量下的 `pg_stat_statements` 前後對照，以及瀏覽器擴充／PWA 對新游標的端對端同步（只有後端單元測試與既有前端測試）。上述 API 與評審的倍數是本機 harness／合成資料，不是正式環境量測。
+- CI 的 backend workflow 通過，含 Docker image build（PR 不推送 image）。
+- **未驗證**：compose 實跑、真 Supabase 套用（含 PostgREST schema reload 與 Data API 權限）、正式流量下的 `pg_stat_statements` 前後對照，以及瀏覽器擴充／PWA 對新游標的端對端同步（只有後端單元測試與既有前端測試）。上述 API 與評審的倍數是本機 harness／合成資料，不是正式環境量測。

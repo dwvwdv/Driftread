@@ -37,23 +37,19 @@ async def test_default_is_single_atomic_preview(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("deployment,runtime,required", [
-    (False, True, False),   # discovery off: nothing would ever mark extraction
-    (True, False, False),   # persisted pause: same
-    (True, True, True),     # running discovery mines links before bodies go
-    (True, RuntimeError("unreadable"), True),  # unknown keeps the safe rule
+@pytest.mark.parametrize("deployment,required", [
+    (False, False),  # discovery off: nothing would ever mark extraction
+    (True, True),    # discovery deployed, running or paused: mine links first
 ])
-async def test_extraction_is_required_only_while_discovery_runs(monkeypatch, deployment, runtime, required):
+async def test_extraction_is_required_whenever_discovery_is_deployed(monkeypatch, deployment, required):
     from services import retention
     monkeypatch.setattr(retention, "discovery_enabled", lambda: deployment)
-    def control(_db):
-        if isinstance(runtime, Exception):
-            raise runtime
-        return runtime
-    monkeypatch.setattr(retention, "runtime_enabled", control)
     db = _db()
     await compact_content(db)
     assert db.rpc.call_args.args[1]["p_require_extraction"] is required
+    # A runtime pause is temporary and is not consulted: no settings read.
+    assert [c.args[0] for c in db.rpc.call_args_list] == ["compact_article_content"]
+    db.table.assert_not_called()
 
 
 @pytest.mark.asyncio

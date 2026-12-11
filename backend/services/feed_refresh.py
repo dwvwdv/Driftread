@@ -68,7 +68,9 @@ def storage_limit_bytes() -> int:
 
     The schema shares a Supabase project with other products: exceeding the
     plan's disk quota turns the whole project read-only, so new articles stop
-    long before that. See docs/CRAWLER_OPERATIONS.md「容量上限」.
+    long before that. File sizes do not shrink after cleanup, so a pause lasts
+    until an operator raises the limit or reclaims space with VACUUM FULL.
+    See docs/CRAWLER_OPERATIONS.md「容量上限」.
     """
     return env_int("DRIFTREAD_STORAGE_LIMIT_MB", 250, minimum=0) * 1024 * 1024
 
@@ -383,8 +385,11 @@ def storage_exhausted(db: "Client") -> bool:
     if type(used) is not int:
         raise RuntimeError("Schema size unavailable")
     if used >= limit:
-        logger.warning("Feed refresh paused: driftread schema uses %d MiB of its %d MiB limit",
-                       used // (1024 * 1024), limit // (1024 * 1024))
+        logger.warning(
+            "Feed refresh paused: driftread schema files use %d MiB of the %d MiB limit "
+            "(DRIFTREAD_STORAGE_LIMIT_MB). Cleanup alone does not shrink files: raise the "
+            "limit or run VACUUM FULL off-peak (docs/RUNBOOK.md)",
+            used // (1024 * 1024), limit // (1024 * 1024))
         return True
     return False
 

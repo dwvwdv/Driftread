@@ -625,14 +625,25 @@ def harvest_pending_articles(
 
 
 def _create_targets(db: "Client", feed_id: str, planned: dict[str, str], known: dict[str, str]) -> int:
+    """Insert the batch's new targets; returns how many rows this call created.
+
+    The whole batch is one write, so a URL another worker inserted after our
+    scoped lookup must not fail it (that would drop every article's progress
+    in the chunk). Conflicting URLs are skipped and their ids read back.
+    """
     if not planned:
         return 0
-    result = db.table("discovery_targets").insert([
+    result = db.table("discovery_targets").upsert([
         {"url": url, "host": host, "source": "article_link", "source_feed_id": feed_id}
         for host, url in planned.items()
-    ]).execute()
+    ], on_conflict="url", ignore_duplicates=True).execute()
     for row in result.data or []:
         known[row["host"]] = str(row["id"])
+    raced = [url for host, url in planned.items() if host not in known]
+    if raced:
+        rows = db.table("discovery_targets").select("id,host,url").in_("url", raced).execute()
+        for row in rows.data or []:
+            known.setdefault(row["host"], str(row["id"]))
     return len(result.data or [])
 
 

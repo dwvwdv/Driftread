@@ -92,6 +92,7 @@ class FakeQuery:
         self._mode = "upsert"
         self._payload = rows if isinstance(rows, list) else [rows]
         self._on_conflict = on_conflict
+        self._ignore_duplicates = bool(kwargs.get("ignore_duplicates"))
         self._db.upserts.append((self._table, self._payload, on_conflict))
         return self
 
@@ -221,6 +222,8 @@ class FakeQuery:
                         if self._conflict_key(row) == key:
                             existing = row
                             break
+                if existing is not None and getattr(self, "_ignore_duplicates", False):
+                    continue  # ON CONFLICT DO NOTHING returns no row
                 if existing is not None:
                     existing.update(payload)
                     touched.append(dict(existing))

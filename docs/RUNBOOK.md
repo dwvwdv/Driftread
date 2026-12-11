@@ -175,7 +175,7 @@ DELETE FROM driftread.article_ttl_reingest_guard WHERE feed_id = '<feed id>'::uu
 Free plan 的資料庫上限是 500 MB，超額可能進入唯讀。先區分存活資料增加與 MVCC 舊版本；`DELETE` 和正文縮減後，一般 VACUUM／Autovacuum 主要把空間回收為表內可重用，不保證檔案立即變小。先觀察容量、dead tuples、VACUUM 頻率及實際寫入延遲；TTL／cap 控制存活窗口，不等於物理縮檔。
 
 1. 用 `pg_total_relation_size` 找出最大的表，並逐來源加總 `pg_column_size(articles.*)`；先處理重複或非文章來源（別名 feed、留言 feed、套件發版通知等）。
-2. 刪除前確認該來源沒有訂閱、已讀與收藏。保留 feed 列並設 `archived_at`，只刪文章：feed 列是之後同 URL 再匯入的墓碑；刪除 feed 會讓 `discovery_candidates.feed_id` 變成 NULL。文章刪除會 cascade 清掉 revisions、discoveries、已讀與收藏。
+2. 刪除前確認該來源沒有訂閱、已讀與收藏。保留 feed 列並設 `archived_at`，只刪文章：feed 列是之後同 URL 再匯入的墓碑；刪除 feed 會讓 `discovery_candidates.feed_id` 變成 NULL。文章刪除會 cascade 清掉 revisions、已讀與收藏。
 3. 大量清理後優先讓 Autovacuum 處理；必要時以可執行交易外 SQL 的獨立維運連線執行一般 `VACUUM (ANALYZE)`，不能放進 PL/pgSQL／PostgREST RPC 交易。量測後才評估 Driftread 個別高 churn 表的 Autovacuum 參數，不改其他 schema 或全資料庫預設。
 4. 已進入唯讀模式時，Supabase 會設定 `default_transaction_read_only`；清理用的連線先執行 `SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE`。
 
@@ -278,7 +278,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 **部署後**
 
 1. `docker compose config | grep -E 'DRIFTREAD_STORAGE_LIMIT_MB|FEED_REFRESH_CONCURRENCY|ARTICLE_RETENTION_'` 確認 `api` 與 `worker` 一致（250／10／14 天／1000／60）。同專案其他 schema 的用量大時，把護欄調低到「500 MB − 其他 schema 用量 − 安全餘裕」。
-2. worker log 不應出現 `Feed refresh paused`；出現時代表 `driftread` 已達護欄，先看後台每表容量再決定調高門檻或縮短保存期。
+2. worker log 不應出現 `Feed refresh paused`；出現時代表 `driftread` 的檔案大小已達護欄，排程抓取會一直暫停直到處理：先看後台每表容量，確認 cap／TTL／正文縮減已把存活資料降下來，再調高門檻或照「資料庫接近 Supabase 容量上限」離峰執行 `VACUUM (FULL, ANALYZE)`；只做清理不會讓檔案變小，也就不會自動恢復。
 3. 後台「排程器狀態」的 refresh run 應在 tick 內處理多批來源；`last_fetch_result.items_unchanged=true` 的來源代表項目指紋相同而略過入庫。
 4. 擴充或 PWA 按一次同步，確認回應帶新游標，第二次同步 `changed=false`。
 

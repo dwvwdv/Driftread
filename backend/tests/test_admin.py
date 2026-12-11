@@ -246,6 +246,9 @@ def test_refresh_due_omitting_bounds_falls_back_to_env_defaults(client, monkeypa
     assert resp.status_code == 200
     assert refresh.await_args.kwargs["limit"] == 11
     assert refresh.await_args.kwargs["max_concurrency"] == 3
+    # One batch per request: only the worker drains for most of a tick, an
+    # external scheduler's request must stay inside proxy timeouts.
+    assert refresh.await_args.kwargs["budget_seconds"] == 0
 
 
 def test_refresh_due_rejects_out_of_range_bounds(client):

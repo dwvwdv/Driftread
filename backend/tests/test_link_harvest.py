@@ -1047,9 +1047,35 @@ def test_refresh_harvest_looks_up_only_linked_hosts_and_writes_in_batches():
         result = harvest_pending_articles(db, db.rows("feeds")[0], None, 200)
     assert result.scanned == 2 and result.created == 1
     names = [name for name, _ in db.ops_for("discovery_targets")]
-    assert names.count("known_discovery_hosts") == 1 and names.count("insert") == 1
+    assert names.count("known_discovery_hosts") == 1 and names.count("upsert") == 1
     lookup = next(args[0] for name, args in db.ops_for("discovery_targets") if name == "known_discovery_hosts")
     assert lookup["p_hosts"] == ["friend.example.org", "known.example.org"]
     marks = [args[0] for name, args in db.ops_for("articles") if name == "mark_article_discovery"]
     assert len(marks) == 1 and len(marks[0]["p_done"]) == 2
     assert all(row["discovery_extracted_at"] for row in db.rows("articles"))
+
+
+@pytest.mark.asyncio
+async def test_target_inserted_by_a_concurrent_harvest_does_not_fail_the_batch():
+    """Two sources linking the same new site race between lookup and insert:
+    the loser reuses the winner's row instead of losing the whole chunk."""
+    from services.link_harvest import content_fingerprint
+    db = _db_with_articles('<a href="https://friend.example.org/">x</a>',
+                           '<a href="https://other.example.org/">y</a>')
+    for article in db.rows("articles"):
+        article["content_hash"] = content_fingerprint(article["content"], None)
+    original = link_harvest._create_targets
+
+    def racing_insert(db_, feed_id, planned, known):
+        url = planned["friend.example.org"]
+        db.rows("discovery_targets").append(
+            {"id": "winner", "url": url, "host": "friend.example.org", "status": "pending"})
+        return original(db_, feed_id, planned, known)
+
+    with patch("services.link_harvest._create_targets", side_effect=racing_insert):
+        await harvest_one(db, db.rows("feeds")[0], HostIndex(frozenset(), {}))
+    targets = db.rows("discovery_targets")
+    assert sorted(r["host"] for r in targets) == ["friend.example.org", "other.example.org"]
+    referred = {r["target_id"] for r in db.rows("discovery_target_referrers")}
+    assert "winner" in referred and len(referred) == 2
+    assert all(a.get("discovery_extracted_at") for a in db.rows("articles"))

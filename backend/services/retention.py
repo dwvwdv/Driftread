@@ -14,7 +14,6 @@ from supabase import Client
 
 from env_utils import env_int
 from services.discovery_config import discovery_enabled
-from services.discovery_control import runtime_enabled
 
 MIN_RETENTION_DAYS = 7
 MAX_RETENTION_DAYS = 3650
@@ -94,7 +93,7 @@ async def compact_content(
     if type(dry_run) is not bool:
         raise ValueError("dry_run must be a boolean")
 
-    require_extraction = await asyncio.to_thread(_discovery_active, db)
+    require_extraction = _discovery_active()
     params = {"p_retention_days": days, "p_limit": limit, "p_dry_run": dry_run,
               "p_require_extraction": require_extraction}
     result = await asyncio.to_thread(
@@ -108,14 +107,15 @@ async def compact_content(
     return summary
 
 
-def _discovery_active(db: Client) -> bool:
-    """Unknown state keeps the conservative rule: wait for extraction."""
-    if not discovery_enabled():
-        return False
-    try:
-        return runtime_enabled(db)
-    except Exception:
-        return True
+def _discovery_active() -> bool:
+    """Wait for extraction whenever this deployment runs discovery at all.
+
+    Only the deployment switch relaxes the rule. A runtime pause is temporary:
+    bodies compacted during it would resume as summary-only and their links
+    would be marked harvested without ever being read. A long pause keeps
+    bodies longer; the storage guard bounds that.
+    """
+    return discovery_enabled()
 
 
 async def scheduled_compaction(db: Client) -> RetentionSummary | None:

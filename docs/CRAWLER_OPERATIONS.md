@@ -53,7 +53,7 @@ X-API-Key: <admin key>
 
 回傳 `dry_run`、`eligible`、`compacted`、`content_bytes`。只有明確使用 `dry_run=false` 才修改正文；手動執行不受排程開關限制。`content_bytes` 是原始正文 bytes，並非磁碟回收量；PostgreSQL 仍需正常 vacuum，檔案也不一定立刻縮小。
 
-條件同時成立才縮減（`20261210000300_lean_pipeline.sql` 起）：目前正文版本超過保存天數（`content_revision_at`；未追蹤版本的舊資料退回 `fetched_at`）、正文尚未縮減、沒有任何使用者**收藏或稍後讀**（`user_bookmarks`）。主動發現實際在跑時（部署開關與後台暫停都開啟），另外要求目前版本已完成外連抽取，讓探勘不會失去還沒讀過的正文；發現關閉或暫停時不等待抽取，否則沒有任何正文會符合條件（#117 的第一個問題）。**已讀與訂閱不再保護正文**：它們代表「讀過」或「關注來源」，不是「要保存」，而受保護的部分正是無上限成長的部分。
+條件同時成立才縮減（`20261210000300_lean_pipeline.sql` 起）：目前正文版本超過保存天數（`content_revision_at`；未追蹤版本的舊資料退回 `fetched_at`）、正文尚未縮減、沒有任何使用者**收藏或稍後讀**（`user_bookmarks`）。部署開啟主動發現時（`FEED_DISCOVERY_ENABLED=true`，**包含後台暫停期間**），另外要求目前版本已完成外連抽取，讓探勘不會失去還沒讀過的正文：暫停是暫時的，暫停期間縮減掉的正文在恢復後只剩摘要可解析，卻會被標成已抽取。部署關閉主動發現時不等待抽取，否則沒有任何正文會符合條件（#117 的第一個問題）。長時間暫停會讓正文保留更久，由儲存護欄兜底。**已讀與訂閱不再保護正文**：它們代表「讀過」或「關注來源」，不是「要保存」，而受保護的部分正是無上限成長的部分。
 
 套用是一條集合式 UPDATE：交易 advisory lock 序列化，先以 `FOR UPDATE OF a SKIP LOCKED` 選出文章（正在入庫或被其他交易鎖住的列本輪略過），再以新的語句快照重新檢查收藏，保護在途提交的收藏。縮減僅將 `content` 設為 NULL 並記 `content_compacted_at`，保留 article ID、URL、標題、摘要與其他欄位；不刪除文章或使用者關聯。搜尋只索引標題＋摘要（見[容量上限](#容量上限)），縮減不改變搜尋結果。閱讀頁顯示保存期限提示與原文連結。
 
@@ -72,7 +72,7 @@ X-API-Key: <admin key>
 
 2026-12 重新開站時，Supabase 專案是與其他正式產品共用的 Free Plan（整個專案 500 MB），超過配額整個專案會變唯讀。`driftread` 因此要自己守住上限，而不是靠營運者手動清理。
 
-**儲存護欄**：每輪排程抓取前呼叫 service-only 的 `schema_storage_bytes()`（`driftread` schema 內所有表與 materialized view 的 `pg_total_relation_size` 總和，只讀 catalog），超過 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，`0` 關閉）就暫停抓取並記 warning log。讀取、同步、正文縮減、cap／TTL 與後台手動操作照常，縮減到門檻以下後下一輪自動恢復。PostgreSQL 刪除或縮減後檔案不一定立刻縮小，所以門檻是「停止成長」，不是精準配額。查詢失敗時該輪 refresh 直接失敗並記在 `worker_runs`（fail closed）：容量滿了會讓同專案的其他產品一起變唯讀，寧可少抓一輪。
+**儲存護欄**：每輪排程抓取前呼叫 service-only 的 `schema_storage_bytes()`（`driftread` schema 內所有表與 materialized view 的 `pg_total_relation_size` 總和，只讀 catalog），超過 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，`0` 關閉）就暫停抓取並記 warning log。讀取、同步、正文縮減、cap／TTL 與後台手動操作照常。量的是檔案大小，也就是 Supabase 配額實際計算的數字；刪除與縮減只讓空間在檔案內可重用、不讓檔案變小，所以**暫停後不會自己恢復**：營運者要調高門檻（確認同專案其他 schema 仍有餘裕），或在清理完成後照 [RUNBOOK](RUNBOOK.md#資料庫接近-supabase-容量上限) 離峰執行 `VACUUM (FULL, ANALYZE)` 讓檔案縮小，下一輪就恢復。之所以不用「扣掉可重用空間」的估計值：沒有 `pgstattuple`／`pg_freespacemap` 這類擴充就只能用統計值推估，在共用專案上不新增擴充；暫停期間檔案不再成長，正是護欄要保證的事。worker 每輪都記 warning log 並附上這兩個處理方式。查詢失敗時該輪 refresh 直接失敗並記在 `worker_runs`（fail closed）：容量滿了會讓同專案的其他產品一起變唯讀，寧可少抓一輪。
 
 **每篇文章的空間**：
 

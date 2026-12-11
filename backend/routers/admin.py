@@ -251,19 +251,21 @@ async def refresh_due_feeds(
     max_concurrency: int | None = Query(None, ge=1, le=20),
     db: Client = Depends(get_client),
 ) -> RefreshDueSummary:
-    """Run one pass over the due queue.
+    """Run one batch of the due queue.
 
     The worker container does this on a timer; this endpoint exists to kick a
     cycle by hand and to let a deployment without the worker drive refreshes
-    from an external scheduler.
+    from an external scheduler. Unlike the worker it never drains further
+    batches (budget 0): `limit` bounds the request, so it finishes well inside
+    a reverse proxy's timeout and an external scheduler sees a real result.
 
-    Both bounds default to the FEED_REFRESH_* env values when omitted, so this
-    endpoint and the worker behave the same unless deliberately overridden.
+    Both bounds default to the FEED_REFRESH_* env values when omitted.
     """
     results = await refresh_due(
         db,
         limit=limit or batch_size(),
         max_concurrency=max_concurrency or concurrency(),
+        budget_seconds=0,
     )
     return RefreshDueSummary(**summarize(results))
 
