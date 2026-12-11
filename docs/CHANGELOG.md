@@ -612,7 +612,7 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過、`ng build` 通過；`scripts/check_docs.py` 通過。
 - 未驗證：瀏覽器實際操作，以及正式環境套用 migration（部署由使用者決定）。
 
-## 階段七十五：RUNBOOK 補上一次升級到 2026-12 版的部署順序（PR 待定，2026-12-11）
+## 階段七十五：RUNBOOK 補上一次升級到 2026-12 版的部署順序（PR #137，2026-12-11）
 
 ### 為什麼
 
