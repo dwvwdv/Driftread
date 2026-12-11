@@ -430,3 +430,21 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 ### 驗證
 
 - 以 Python 3.12 依 `constraints.txt` 的版本組合跑 backend 全部測試：1888 項通過（排除本機逾時的同一個 GIN 測試），新增的 3 項通過；`scripts/check_docs.py` 通過。**未驗證**：Docker 映像在 CI 以外的實際建置。
+
+## 階段六十六：前端只打包 Supabase 的登入模組（PR #128，2026-12-11）
+
+`ng build` 一直有 initial bundle 超過 500 kB 警告（516.88 kB）。拆解 stats 後，首屏 chunk 裡 `@supabase/*` 約 197 kB，其中 realtime、phoenix、storage、PostgREST、iceberg、functions 合計約 100 kB，前端完全沒用到：資料都走自己的 `/api/`，Supabase 只拿來登入與換 token。
+
+- `AuthService` 從 `createClient()` 改成直接建立 `@supabase/auth-js` 的 `GoTrueClient`；`package.json` 以 `@supabase/auth-js` 取代 `@supabase/supabase-js`（鎖在原本解出的 2.105.4，沒有順便升級）。
+- 新增 `authClientOptions()`，照 supabase-js 原本傳給登入模組的設定組出端點（`<url>/auth/v1`）、`apikey`／`Authorization` header、`sb-<子網域>-auth-token` storage key、`persistSession`／`autoRefreshToken`／`detectSessionInUrl` 與 implicit flow。storage key 不變，**已登入的使用者升級後不會被登出**。
+- 結果：initial 由 516.88 kB 降到 410.33 kB（傳輸量估計 129.95 → 105.60 kB），預算警告消失；預算維持 500 kB 不放寬。
+
+### 沒做的事
+
+- 沒有把登入模組延後載入：`AuthService` 開機就要還原 session，延後只會讓第一個帶 token 的請求變慢。
+- `X-Client-Info` header 不再送出（原本是 `supabase-js-web/<版本>`），Supabase Auth 不依賴它。
+
+### 驗證
+
+- `ng test`：59 個檔案、637 項通過（新增 `auth.spec.ts` 3 項）；`ng build` 無預算警告。
+- **未驗證**：瀏覽器內對真 Supabase 的實際登入、重新整理後還原 session、token 自動換新（沙箱沒有 Supabase 帳號與瀏覽器）。設定對照 supabase-js 2.105.4 的原始碼逐項比對。
