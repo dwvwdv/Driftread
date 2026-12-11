@@ -330,6 +330,25 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼依賴被刪除的表與函式簽章，回滾應用程式碼前必須另寫 migration 重建它們；本版不提供 down migration。
 
+## 使用者資料夾（PR #125）
+
+`20261211010000_user_folders.sql` 由 API 的 migration runner 套用，只新增：`user_folders` 表、`user_feeds.folder_id`（可為 NULL）、複合外鍵 `user_feeds_folder_fkey` 與一個部分索引。加外鍵時對 `user_feeds` 短暫持有 SHARE ROW EXCLUSIVE 鎖並驗證既有列；套用當下所有 `folder_id` 都是 NULL，驗證不需要掃描比對。`ON DELETE SET NULL (folder_id)` 需要 PostgreSQL 15 以上，套用前在 Supabase SQL Editor 用 `SHOW server_version;` 確認。沒有新的環境變數或 Dashboard 設定；新表已在 migration 內開 RLS、建 owner policy 並給 `authenticated`／`service_role` 權限。
+
+**回滾**：舊版程式碼不讀 `folder_id` 與 `user_folders`，可以直接回滾應用程式；不需要刪表。
+
+## 更新後端依賴
+
+`backend/requirements.txt` 寫允許的版本範圍，`backend/constraints.txt` 寫實際安裝的確切版本；Docker 映像與 CI 都用 `pip install -r requirements.txt -c constraints.txt`，所以只要 `constraints.txt` 沒改，重建映像就裝到同一組版本。
+
+更新時在 Python 3.12（與 Docker 相同）的乾淨 venv 裡：
+
+```bash
+python3.12 -m venv /tmp/deps && /tmp/deps/bin/pip install -r backend/requirements.txt
+/tmp/deps/bin/pip freeze --exclude pip --exclude setuptools --exclude wheel
+```
+
+把輸出換掉 `constraints.txt` 註解以下的內容，跑完 backend 測試再開 PR；只想升級單一套件時，直接改那一行並確認測試通過。新增依賴時兩個檔案都要加，`tests/test_dependency_constraints.py` 會擋下沒有釘版本的套件。
+
 ## 回滾
 
 批量清理與待探索管理需先停止舊 worker，再套用 `20261018033131_admin_cleanup.sql` 與 `20261018034910_discovery_control.sql`，然後部署 worker／frontend；MCP 新權限須重新同意。部署順序、可選 key 與資料處置語義見 [後台清理](ADMIN_CLEANUP.md#部署與驗證)。回滾應用不會還原永久刪除資料；保留新 schema 與 migration ledger，勿回放舊 publication view 蓋掉文章暫存條件。
