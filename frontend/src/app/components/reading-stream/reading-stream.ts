@@ -1,6 +1,6 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { StreamArticle } from '../../models';
@@ -29,12 +29,15 @@ import { ToastService } from '../../ui/toast/toast';
   imports: [RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty, ObPageHeader, ObStat],
   templateUrl: './reading-stream.html',
   styleUrl: './reading-stream.scss',
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class ReadingStream {
   protected auth = inject(AuthService);
   protected stream = inject(ReadingStreamService);
   private confirm = inject(ConfirmService);
   private toast = inject(ToastService);
+  private router = inject(Router);
+  private document = inject(DOCUMENT);
 
   feedId = signal<string | null>(null);
   unreadOnly = signal(false);
@@ -53,6 +56,27 @@ export class ReadingStream {
   rows = computed(() =>
     this.visibleItems().map((article) => ({ article, preview: stripHtml(article.summary) })),
   );
+
+  /** Keyboard selection (j/k). Tracked by article id, not index, so a reload,
+   * "隱藏已讀" or a load-more that changes the list never silently moves the
+   * cursor onto a different article. */
+  selectedId = signal<string | null>(null);
+  selectedIndex = computed(() => {
+    const id = this.selectedId();
+    return id === null ? -1 : this.visibleItems().findIndex((a) => a.id === id);
+  });
+  showShortcuts = signal(false);
+
+  /** Shortcut table, also rendered by the help panel so the two can't drift. */
+  readonly shortcuts: readonly { keys: string; label: string }[] = [
+    { keys: 'j／k', label: '下一篇／上一篇' },
+    { keys: 'o 或 Enter', label: '開啟選取的文章' },
+    { keys: 'v', label: '在新分頁開啟原文' },
+    { keys: 'm', label: '切換已讀／未讀' },
+    { keys: 'r', label: '重新整理' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '取消選取' },
+  ];
 
   get emptyMessage(): string {
     if (this.mode() === 'heat') return '近期沒有符合你偏好的文章。';
@@ -120,6 +144,106 @@ export class ReadingStream {
     );
   }
 
+  /**
+   * Reader shortcuts. Ignored while typing in a field, with a modifier held
+   * (browser shortcuts stay intact), or while a dialog overlay is open — the
+   * confirm dialog owns the keyboard then.
+   */
+  onKeydown(event: KeyboardEvent): void {
+    if (!this.auth.session() || event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.isTypingTarget(event.target)) return;
+    if (this.document.querySelector('.cdk-overlay-pane')) return;
+
+    const handled = this.handleKey(event.key);
+    if (handled) event.preventDefault();
+  }
+
+  private handleKey(key: string): boolean {
+    switch (key) {
+      case 'j':
+        this.moveSelection(1);
+        return true;
+      case 'k':
+        this.moveSelection(-1);
+        return true;
+      case 'o':
+      case 'Enter': {
+        const article = this.selectedArticle();
+        if (!article) return false;
+        void this.router.navigate(['/articles', article.id]);
+        return true;
+      }
+      case 'v': {
+        const article = this.selectedArticle();
+        if (!article || !isWebUrl(article.url)) return false;
+        this.document.defaultView?.open(article.url, '_blank', 'noopener,noreferrer');
+        return true;
+      }
+      case 'm': {
+        const article = this.selectedArticle();
+        if (!article || this.stream.isPending(article.id)) return false;
+        this.toggleRead(article);
+        return true;
+      }
+      case 'r':
+        this.reload();
+        return true;
+      case '?':
+        this.showShortcuts.update((v) => !v);
+        return true;
+      case 'Escape':
+        if (this.showShortcuts()) {
+          this.showShortcuts.set(false);
+          return true;
+        }
+        if (this.selectedId() !== null) {
+          this.selectedId.set(null);
+          return true;
+        }
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  private selectedArticle(): StreamArticle | null {
+    const index = this.selectedIndex();
+    return index < 0 ? null : this.visibleItems()[index];
+  }
+
+  private moveSelection(step: 1 | -1): void {
+    const items = this.visibleItems();
+    if (items.length === 0) return;
+    const current = this.selectedIndex();
+    let next: number;
+    if (current < 0) {
+      next = step === 1 ? 0 : items.length - 1;
+    } else {
+      next = Math.min(items.length - 1, Math.max(0, current + step));
+      // At the bottom, j pulls the next page in — the cursor then continues
+      // onto it on the following press.
+      if (step === 1 && current === items.length - 1 && this.stream.hasMore() && !this.stream.loadingMore()) {
+        this.loadMore();
+      }
+    }
+    const id = items[next].id;
+    this.selectedId.set(id);
+    this.scrollIntoView(id);
+  }
+
+  private scrollIntoView(articleId: string): void {
+    const el = this.document.getElementById(`stream-row-${articleId}`);
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  private isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
   toggleRead(article: StreamArticle): void {
     if (article.is_read) {
       this.stream.markUnread(article.id, (e) => this.toast.danger(apiMessage(e, '標記未讀失敗')));
@@ -156,5 +280,15 @@ export class ReadingStream {
       (marked) => this.toast.info(`已標記 ${marked} 篇為已讀`),
       (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')),
     );
+  }
+}
+
+/** Only open http(s) links from feed data — never javascript: or data: URLs. */
+function isWebUrl(url: string): boolean {
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
   }
 }
