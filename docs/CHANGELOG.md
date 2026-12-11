@@ -354,3 +354,21 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 追趕只在滿批時觸發，每輪上限 2,000 篇；受保護文章不受影響，所以 TTL／cap 仍不是配額硬上限。
 
 驗證：backend `pytest` 本機 Python 3.12 + PostgreSQL 16 共 1833 項，1832 通過；唯一失敗的 `test_sync_postgres.py::test_personal_search_selective_query_uses_gin_before_projection` 在未改動的 master 上本機同樣因 5 秒 statement timeout 失敗（CI 使用 PostgreSQL 17）。新增 `test_db_maintenance_postgres.py` 在真 PostgreSQL 上實際執行 VACUUM／VACUUM FULL、pgstattuple、鎖逾時與 advisory lock。frontend `npm test` 57 files／607 tests 通過，`npm run build` 通過（既有 initial bundle 514.67 kB 預算警告不變）。合併 PR #123 後重跑：backend 1864 項通過（同一個 GIN 測試因本機逾時排除），新 migration 在 `20261210000300` 之後套用與重放皆通過；frontend 57 files／607 tests 與 build 通過；`scripts/check_docs.py` 通過。**未驗證**：正式 Supabase 套用、Supabase 上 `pgstattuple_approx` 的角色權限、Docker 部署與實機瀏覽器。
+
+## 階段六十二：閱讀流鍵盤快捷鍵（PR #124，2026-12-11）
+
+「我的閱讀」是主要閱讀入口，但只能用滑鼠逐篇點標題、點勾勾，一次看幾十篇時操作成本高。這次只改前端，沿用既有的已讀 API 與文章頁，不新增後端端點。
+
+- `j`／`k` 在目前列表上下移動選取，第一次按 `j` 選第一篇、`k` 選最後一篇；到底再按 `j` 會觸發「載入更多」，下一次按鍵接著往下走。選取以文章 id 追蹤，而非索引：重新載入、「隱藏已讀」把選取的那篇濾掉時，游標不會悄悄跳到別篇，而是回到未選取。
+- `o`／`Enter` 開啟站內文章頁，`v` 在新分頁開原文（只允許 `http(s)`，`noopener,noreferrer`），`m` 切換已讀（沿用 `toggleRead` 的樂觀更新與失敗回滾，pending 中不重送），`r` 重新整理，`?` 開關說明面板，`Esc` 先關說明、再取消選取。頁首新增「快捷鍵」按鈕，面板與按鍵處理共用同一份清單，避免說明與實作脫節。
+- 在輸入框／下拉選單／contenteditable 內打字、按著 Ctrl／Cmd／Alt，或確認對話框（CDK overlay）開著時一律不攔截，瀏覽器與系統快捷鍵不受影響。
+
+### 沒做的事
+
+- 沒有收藏鍵：閱讀流的 API 回應不帶 `is_bookmarked`，要做需另改 publication 查詢與回應形狀，留待之後。
+- 沒有「移到下一篇時自動標已讀」：已讀仍由使用者明確操作，避免捲動瀏覽就把未讀吃掉。
+- 其他列表（來源文章、搜尋、收藏）暫不加快捷鍵，先在主要入口驗證手感。
+
+### 驗證
+
+- 新增 8 個 `reading-stream.spec.ts` 案例：上下移動與邊界、`k` 從尾端開始、`m` 切換已讀、`o` 導向文章頁、`v` 只開 `http(s)`、輸入框與修飾鍵不攔截、隱藏已讀後選取不錯位、`?`／`Esc` 順序。

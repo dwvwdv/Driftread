@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
@@ -170,5 +170,104 @@ describe('ReadingStream', () => {
     expect(page.feedId()).toBeNull();
     expect(page.unreadOnly()).toBe(false);
     expect(page.hideRead()).toBe(false);
+  });
+
+  describe('keyboard shortcuts', () => {
+    const key = (k: string, init: KeyboardEventInit = {}, target?: EventTarget) => {
+      const event = new KeyboardEvent('keydown', { key: k, cancelable: true, ...init });
+      if (target) Object.defineProperty(event, 'target', { value: target });
+      return event;
+    };
+
+    it('j and k move the selection and stop at the ends', () => {
+      const { page } = setup();
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('a');
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('b');
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('b');
+      page.onKeydown(key('k'));
+      expect(page.selectedId()).toBe('a');
+      page.onKeydown(key('k'));
+      expect(page.selectedId()).toBe('a');
+    });
+
+    it('k with nothing selected starts from the last article', () => {
+      const { page } = setup();
+      page.onKeydown(key('k'));
+      expect(page.selectedId()).toBe('b');
+    });
+
+    it('m toggles read state of the selected article', () => {
+      const { page, stream } = setup();
+      page.onKeydown(key('j'));
+      const event = key('m');
+      page.onKeydown(event);
+      expect(stream.items()[0].is_read).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('o opens the selected article in the reader', () => {
+      const { page } = setup();
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      page.onKeydown(key('o'));
+      expect(navigate).not.toHaveBeenCalled();
+      page.onKeydown(key('j'));
+      page.onKeydown(key('o'));
+      expect(navigate).toHaveBeenCalledWith(['/articles', 'a']);
+    });
+
+    it('v opens only http(s) originals in a new tab', () => {
+      const { page } = setup();
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      page.onKeydown(key('j'));
+      page.onKeydown(key('v'));
+      expect(open).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+
+      open.mockClear();
+      streamPage = { items: [article('x', { url: 'javascript:alert(1)' })], next_cursor: null };
+      page.reload();
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('x');
+      page.onKeydown(key('v'));
+      expect(open).not.toHaveBeenCalled();
+      open.mockRestore();
+    });
+
+    it('ignores keys typed into form fields or with modifiers held', () => {
+      const { page, stream } = setup();
+      page.onKeydown(key('j', {}, document.createElement('input')));
+      expect(page.selectedId()).toBeNull();
+      page.onKeydown(key('j', { ctrlKey: true }));
+      expect(page.selectedId()).toBeNull();
+      page.onKeydown(key('j'));
+      page.onKeydown(key('m', { metaKey: true }));
+      expect(stream.items()[0].is_read).toBe(false);
+    });
+
+    it('selection follows the article, not the index, when hide-read filters the list', () => {
+      const { page } = setup();
+      page.onKeydown(key('j'));
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('b');
+      page.hideRead.set(true); // 'b' is read and disappears
+      expect(page.selectedIndex()).toBe(-1);
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('a');
+    });
+
+    it('? toggles the help panel and Escape closes it before clearing selection', () => {
+      const { page } = setup();
+      page.onKeydown(key('j'));
+      page.onKeydown(key('?'));
+      expect(page.showShortcuts()).toBe(true);
+      page.onKeydown(key('Escape'));
+      expect(page.showShortcuts()).toBe(false);
+      expect(page.selectedId()).toBe('a');
+      page.onKeydown(key('Escape'));
+      expect(page.selectedId()).toBeNull();
+    });
   });
 });

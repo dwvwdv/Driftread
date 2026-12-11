@@ -8,7 +8,27 @@
     <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon" aria-label="重新整理" (click)="reload()">
       <ob-icon name="refresh" [size]="14" />
     </button>
+    <button
+      type="button"
+      class="ob-btn ob-btn--ghost ob-btn--sm"
+      [attr.aria-expanded]="showShortcuts()"
+      aria-controls="stream-shortcuts"
+      (click)="showShortcuts.set(!showShortcuts())"
+    >
+      快捷鍵
+    </button>
   </ob-page-header>
+
+  @if (showShortcuts()) {
+    <section id="stream-shortcuts" class="shortcuts" aria-label="鍵盤快捷鍵">
+      <dl>
+        @for (s of shortcuts; track s.keys) {
+          <dt><kbd>{{ s.keys }}</kbd></dt>
+          <dd>{{ s.label }}</dd>
+        }
+      </dl>
+    </section>
+  }
 
   <div class="stats">
     <ob-stat label="總未讀" [value]="stream.totalUnread()" tone="accent" />
@@ -97,7 +117,11 @@
   } @else {
     <div class="list">
       @for (row of rows(); track row.article.id) {
-        <ob-list-row>
+        <ob-list-row
+          [attr.id]="'stream-row-' + row.article.id"
+          [class.is-selected]="row.article.id === selectedId()"
+          [attr.aria-current]="row.article.id === selectedId() ? 'true' : null"
+        >
           <a rowTitle [class.is-read]="row.article.is_read" [routerLink]="['/articles', row.article.id]">
             {{ row.article.title }}
           </a>

@@ -70,3 +70,29 @@
   justify-content: center;
   padding-top: var(--sp-5);
 }
+
+// Keyboard cursor (j/k). ob-list-row's host element sits in this template, so
+// a class on it is reachable from here; only its inner wrappers are not.
+ob-list-row.is-selected {
+  box-shadow: inset var(--border-width) 0 0 var(--accent);
+  background: var(--surface-sunken);
+}
+
+.shortcuts {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-raised);
+  border: var(--border-width) solid var(--border);
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--sp-2) var(--sp-4);
+    margin: 0;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-dim);
+  }
+}
