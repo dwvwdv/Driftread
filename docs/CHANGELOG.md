@@ -611,3 +611,23 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - 新增 `tests/sql/test_search_subscribed.sql` 與 `test_search_subscribed_postgres.py`（真 PostgreSQL：只回自己的訂閱、靜音仍命中、封存與別人的訂閱不出現、語言篩選、已讀狀態、keyset 分頁不重複、重跑兩次只有一個 overload、anon／authenticated 不能呼叫）；`test_search.py` 新增兩項（呼叫正確函式並帶呼叫者 id、cursor 不能跨範圍、未登入 401）。
 - backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過、`ng build` 通過；`scripts/check_docs.py` 通過。
 - 未驗證：瀏覽器實際操作，以及正式環境套用 migration（部署由使用者決定）。
+
+## 階段七十五：RUNBOOK 補上一次升級到 2026-12 版的部署順序（PR 待定，2026-12-11）
+
+### 為什麼
+
+正式資料庫的 ledger 停在 `20261022120000_article_cap.sql`（2026-12-11 唯讀查詢），下一次部署會一次套用十支 migration，其中 `20261210000300_lean_pipeline` 會刪表、需要先停舊 api 與 worker。各支的說明散在 RUNBOOK 不同段落，順序要求也不一致（有的寫「一般部署」，有的寫先停 worker），PR #131、#132、#135、#136 的 migration 則完全沒有部署說明。
+
+### 做了什麼
+
+- `docs/RUNBOOK.md` 新增「閱讀與搜尋的加法 migration」：四支 migration 都是加法、沒有新環境變數或 Dashboard 設定、可以直接回滾應用程式。
+- 新增「從 2026-10 版一次升級到 2026-12 版」：部署前（備份、更新 compose 檔讓新預設值生效、`DATABASE_URL` 用 session 連線、PostgreSQL 版本）、部署（先停 worker 與 api，api 套完 migration 再起 worker 與 frontend）、部署後的檢查與回滾限制。
+
+### 沒做什麼
+
+- 沒有改程式碼、migration 或環境變數。
+- 沒有部署，也沒有寫入正式資料庫；正式環境的查詢只有唯讀 SQL。
+
+### 驗證
+
+- `python3 scripts/check_docs.py`
