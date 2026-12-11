@@ -412,3 +412,21 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 ### 驗證
 
 - 新增 `subscription-health.spec.ts` 8 項（健康、封存優先、單次失敗不標、持續失敗與天數、從未成功、暫停不誤報、沒有文章、新來源寬限）與 `my-feeds.spec.ts` 2 項（數量、標籤、只看這些來源、篩選自動解除）。
+
+## 階段六十五：後端依賴釘版本（PR #127，2026-12-11）
+
+`backend/requirements.txt` 只有下限（例如 `fastapi>=0.115.0`），Docker 映像每次建置都會裝當下最新版。上游一發新版，沒有人改程式，正式映像的行為也可能改變，而且無法從 git 看出差異（本機測試已出現 Starlette 對 `httpx` 測試客戶端的棄用警告）。
+
+- 新增 `backend/constraints.txt`：在 Python 3.12（與 Docker 映像相同）的乾淨環境由 `requirements.txt` 解出的 62 個確切版本，含間接依賴。
+- Dockerfile 與 backend CI 改用 `pip install -r requirements.txt -c constraints.txt`；CI 的 pip 快取同時以兩個檔案為鍵。
+- 新增 `tests/test_dependency_constraints.py`：`requirements.txt` 每個套件都要在 `constraints.txt` 有 `==` 版本、版本要落在宣告的範圍內，Docker 與 CI 都要帶 `-c constraints.txt`。
+- RUNBOOK 新增「更新後端依賴」，以及 PR #125 的「使用者資料夾」部署說明（純新增、需要 PostgreSQL 15 以上、可直接回滾應用程式）。
+
+### 沒做的事
+
+- 沒有把 `pytest` 從正式映像拆出（目前與執行期依賴同一個 `requirements.txt`）。
+- 沒有自動升級機制（例如 Dependabot）；升級照 RUNBOOK 手動產生。
+
+### 驗證
+
+- 以 Python 3.12 依 `constraints.txt` 的版本組合跑 backend 全部測試：1888 項通過（排除本機逾時的同一個 GIN 測試），新增的 3 項通過；`scripts/check_docs.py` 通過。**未驗證**：Docker 映像在 CI 以外的實際建置。
