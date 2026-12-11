@@ -259,6 +259,26 @@ def test_duplicate_feeds_scoped_per_user(client):
     assert [c_[0][1]["p_user_id"] for c_ in rpc_calls] == [USER_A, USER_B]
 
 
+def test_mute_keywords_scoped_per_user(client):
+    c, mock_db = client
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.execute.return_value = MagicMock(data=[])
+    mock_db.table.return_value.insert.return_value.execute.return_value = MagicMock(
+        data=[{"id": "55555555-5555-5555-5555-555555555555", "keyword": "x", "created_at": None}])
+
+    assert c.get("/api/me/mute-keywords", headers=_auth(USER_A)).status_code == 200
+    assert c.get("/api/me/mute-keywords", headers=_auth(USER_B)).status_code == 200
+    _assert_isolated(mock_db.table.return_value.select.return_value.eq.call_args_list)
+
+    c.post("/api/me/mute-keywords", json={"keyword": "x"}, headers=_auth(USER_A))
+    c.post("/api/me/mute-keywords", json={"keyword": "x"}, headers=_auth(USER_B))
+    assert [call[0][0]["user_id"] for call in mock_db.table.return_value.insert.call_args_list] == [USER_A, USER_B]
+
+    kid = "55555555-5555-5555-5555-555555555555"
+    c.delete(f"/api/me/mute-keywords/{kid}", headers=_auth(USER_A))
+    c.delete(f"/api/me/mute-keywords/{kid}", headers=_auth(USER_B))
+    _assert_isolated(mock_db.table.return_value.delete.return_value.eq.call_args_list)
+
+
 # --- Bookmarks ---------------------------------------------------------------
 
 

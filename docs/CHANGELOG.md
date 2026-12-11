@@ -567,3 +567,27 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 
 - 三個路徑各新增一項測試（`EN_us` → `en`、`en-GB` → `en`、`ja-JP` → `ja`，OPML 另驗沒有宣告時由中文內容偵測為 `zh`）；既有一項 OPML 測試的假文章補上真實型別的 `title`／`summary`。
 - backend 全部 1918 項通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
+
+## 階段七十三：「我的閱讀」關鍵字靜音（PR 待定，2026-12-11）
+
+來源靜音只能整個來源一起關掉，但常見的困擾是同一個好來源偶爾混進抽獎、贊助或某個不想追的話題。這次加上以標題關鍵字靜音單篇文章，只影響呼叫者自己看到的內容。
+
+- 新表 `user_mute_keywords`（migration `20261211100000_stream_mute_keywords.sql`）：每人最多 50 個，1–100 字，`(user_id, lower(keyword))` 唯一，RLS owner policy 與 grant 比照 `user_folders`。
+- `list_reading_publications`、`list_reading_publications_by_folder`、`reading_stream_unread_counts` 以 `CREATE OR REPLACE` 保留原本的簽章，只多一段 `NOT EXISTS`，用 `strpos(lower(title), lower(keyword))` 做字面子字串比對，`%`、`_` 不會被當成萬用字元。簽章不變，ledger 清空後重跑也不會炸。
+- `mark_reading_stream_read` 刻意不排除：「全部已讀」的意思是這個範圍都看過了，被靜音的文章一起標記，之後移除關鍵字也不會冒出一批舊未讀。這與來源靜音的選擇相反，因為來源靜音是暫時的，關鍵字是要長期擋掉的內容。
+- 「我的近期熱度」走 Python 排序，`routers/mute_keywords.without_muted_titles` 在排序前用同樣的不分大小寫子字串規則濾掉候選；歷史快照在讀取時套用目前的關鍵字。
+- `GET/POST/DELETE /me/mute-keywords`，所有查詢都帶 `user_id` 條件，`tests/test_me_isolation.py` 補一項。
+- 前端在「偏好設定」底部新增「我的閱讀：靜音關鍵字」區塊（新增、移除、上限提示，寫入等伺服器確認才更新畫面，換帳號時丟掉舊回應），「我的閱讀」頁首加一個連到偏好設定的「靜音關鍵字」按鈕。
+
+### 沒做的事
+
+- 只比對標題，不比對摘要或正文：摘要常是截斷的 HTML，誤殺率高，也讓 SQL 比對成本變大。
+- 不支援正規表示式或整字比對；中文沒有天然的字詞邊界，子字串比對對兩種語言都一致。
+- 熱門、日報、RSS 輸出與推薦不套用關鍵字靜音，這些是共用或推薦面，與「我的閱讀」的個人時間流不同。
+- Python 的 `str.lower()` 與 PostgreSQL 的 `lower()` 在少數 Unicode 字元上可能不同，熱度排序與時間流在這些字元上可能有落差，正常的中英文關鍵字不受影響。
+
+### 驗證
+
+- 新增 `tests/sql/test_stream_mute_keywords.sql` 與 `test_stream_mute_keywords_postgres.py`（真 PostgreSQL：大小寫、`50%_off` 字面比對、資料夾版本、未讀數、別人不受影響、全部已讀含被靜音文章、重複與前後空白被約束擋下、ledger 清空後重跑兩次、三個函式各只有一個 overload、anon／authenticated 不能呼叫）；`test_mute_keywords.py` 涵蓋 API 與熱度過濾。
+- backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過、`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：瀏覽器實際操作，以及正式環境套用 migration（部署由使用者決定）。

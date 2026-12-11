@@ -35,6 +35,7 @@ from routers import (
     events,
     personal_heat,
     me,
+    mute_keywords,
     opml,
     recommendations,
     search,
@@ -231,6 +232,7 @@ app.include_router(admin_settings.router, prefix="/api")
 app.include_router(admin_source_reviews.router, prefix="/api")
 app.include_router(me.router, prefix="/api")
 app.include_router(folders.router, prefix="/api")
+app.include_router(mute_keywords.router, prefix="/api")
 app.include_router(consumption.router, prefix="/api")
 app.include_router(sync.router, prefix="/api")
 app.mount("/api/mcp", AuthenticatedMCP())

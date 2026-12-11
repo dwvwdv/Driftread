@@ -40,6 +40,7 @@ describe('Preferences', () => {
 
     const me = {
       getPreferences: () => of(saved),
+      listMuteKeywords: () => of([]),
       updatePreferences: (prefs: UserPreferences) => {
         updateCalls.push(prefs);
         return updateCall;
@@ -84,6 +85,7 @@ describe('Preferences', () => {
     };
 
     const me = {
+      listMuteKeywords: () => of([]),
       getPreferences: () => {
         const call = new Subject<UserPreferences>();
         prefsCalls.push(call);

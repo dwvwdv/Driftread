@@ -182,7 +182,11 @@ def test_personal_heat_api_bounds_filters_and_user_isolation(client):
         )
 
     db.rpc.side_effect = rpc
-    with patch("routers.personal_heat._load_signals"):
+    # The shared table chain returns snapshot rows, not mute keywords; mute
+    # filtering has its own tests in tests/test_mute_keywords.py.
+    with patch("routers.personal_heat._load_signals"), patch(
+        "routers.personal_heat.without_muted_titles", side_effect=lambda db, user, snap: snap
+    ):
         for user in ["one", "two"]:
             response = c.get(
                 "/api/me/personal-heat",
@@ -228,7 +232,9 @@ def test_history_list_read_repair_have_explicit_owner_and_frozen_time(client):
         return SimpleNamespace(execute=lambda: SimpleNamespace(data=data))
 
     db.rpc.side_effect = rpc
-    with patch("routers.personal_heat._load_signals"):
+    with patch("routers.personal_heat._load_signals"), patch(
+        "routers.personal_heat.without_muted_titles", side_effect=lambda db, user, snap: snap
+    ):
         for user in ["one", "two"]:
             headers = {"Authorization": f"Bearer {_token(user)}"}
             response = c.get("/api/me/personal-heat/history", headers=headers)

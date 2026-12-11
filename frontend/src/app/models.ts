@@ -271,6 +271,12 @@ export interface UserPreferences {
   preferred_languages: string[];
 }
 
+export interface MuteKeyword {
+  id: string;
+  keyword: string;
+  created_at: string;
+}
+
 export interface OpmlImportResult {
   imported: number;
   subscribed: number;

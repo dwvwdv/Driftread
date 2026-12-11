@@ -8,6 +8,7 @@ from auth import AuthUser, get_current_user
 from database import get_client
 from models import PaginatedStream
 from rate_limit import rate_limit
+from routers.mute_keywords import without_muted_titles
 from routers.recommendations import Signals, _load_signals
 from services.personal_heat import CANDIDATE_LIMIT, _time, rank_personal_heat
 
@@ -41,6 +42,7 @@ def personal_heat(
         .execute()
         .data
     )
+    snapshot = without_muted_titles(db, user.id, snapshot)
     signals = Signals()
     _load_signals(db, user.id, signals)
     return rank_personal_heat(snapshot, signals, at, limit)
@@ -98,6 +100,7 @@ def read_heat_history(
     ).execute().data
     if not snapshot:
         raise HTTPException(404, "Heat snapshot not found")
+    snapshot = without_muted_titles(db, user.id, snapshot)
     signals = Signals()
     _load_signals(db, user.id, signals)
     return rank_personal_heat(snapshot, signals, _time(snapshot["snapshot_at"]), limit)

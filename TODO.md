@@ -336,6 +336,9 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       但 `list_reading_stream`／`reading_stream_unread_counts` 排除已靜音的訂閱，不出現在
       「我的閱讀」的文章時間流、未讀數或來源篩選清單裡；`mark_reading_stream_read` 刻意不排除
       ——靜音是可逆的，不該讓靜音期間累積的未讀在解除靜音後被追溯性地當作「已讀」跳過）
+- [x] 「我的閱讀」可依標題關鍵字靜音文章。
+      （`/me/mute-keywords` 與 `user_mute_keywords`，migration `20261211100000_stream_mute_keywords.sql`；
+      閱讀流的 SQL 與「我的近期熱度」的排序都排除命中的文章，「全部已讀」仍會一併標記。前端在「偏好設定」管理）
 - [x] 支援每個來源的使用者自訂名稱。
       （migration 021：`user_feeds.custom_title`，per-(user, feed) 屬性，不寫回
       `feeds.title`——那是所有訂閱者共用的目錄名稱。`GET /me/feeds` 回傳新增的

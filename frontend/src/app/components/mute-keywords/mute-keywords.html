@@ -1,0 +1,57 @@
+<section class="mute" aria-labelledby="mute-keywords-heading">
+  <h2 id="mute-keywords-heading" class="ob-label">我的閱讀：靜音關鍵字</h2>
+  <p class="hint">標題含有這些字的文章不會出現在「我的閱讀」，也不算進未讀數。不分大小寫。</p>
+
+  @if (loading()) {
+    <ob-loading label="讀取中" />
+  } @else if (error()) {
+    <ob-error [message]="error()">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+    </ob-error>
+  } @else {
+    <form class="add" (submit)="$event.preventDefault(); add()">
+      <label class="ob-visually-hidden" for="mute-keyword-input">新增靜音關鍵字</label>
+      <input
+        id="mute-keyword-input"
+        class="ob-input"
+        type="text"
+        maxlength="100"
+        placeholder="例如：抽獎、sponsored"
+        [disabled]="full()"
+        [value]="draft()"
+        (input)="draft.set($any($event.target).value)"
+      />
+      <button
+        type="submit"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        [disabled]="adding() || full() || !draft().trim()"
+      >
+        {{ adding() ? '新增中…' : '新增' }}
+      </button>
+    </form>
+    @if (full()) {
+      <p class="hint">已達 {{ max }} 個上限，先移除一些再新增。</p>
+    }
+
+    @if (keywords().length === 0) {
+      <p class="empty-hint">還沒有靜音任何關鍵字。</p>
+    } @else {
+      <ul class="chips">
+        @for (k of keywords(); track k.id) {
+          <li class="ob-chip ob-chip--neutral">
+            <span>{{ k.keyword }}</span>
+            <button
+              type="button"
+              class="remove"
+              [attr.aria-label]="'移除「' + k.keyword + '」'"
+              [disabled]="removing().has(k.id)"
+              (click)="remove(k)"
+            >
+              ×
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  }
+</section>
