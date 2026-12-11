@@ -8,7 +8,8 @@
 --    35,181 rows and 4,083 dead tuples, below the default trigger of
 --    50 + 0.2 * reltuples (~7,086), so dead space waited days for a vacuum.
 --    0.05 / 500 triggers at ~2,259 for that size and keeps a small table from
---    vacuuming on every few writes. Only Driftread's three high-churn tables;
+--    vacuuming on every few writes. Only Driftread's two remaining high-churn
+--    tables (article_discoveries was dropped by 20261210000300_lean_pipeline);
 --    database-wide defaults and other schemas stay untouched. Cost limits are
 --    left to the platform. ALTER TABLE ... SET is idempotent on replay, and
 --    ALTER TABLE ... RESET (...) restores the defaults.
@@ -16,11 +17,6 @@ ALTER TABLE driftread.articles SET (
     autovacuum_vacuum_scale_factor = 0.05,
     autovacuum_vacuum_threshold = 500,
     autovacuum_vacuum_insert_scale_factor = 0.05,
-    autovacuum_analyze_scale_factor = 0.05
-);
-ALTER TABLE driftread.article_discoveries SET (
-    autovacuum_vacuum_scale_factor = 0.05,
-    autovacuum_vacuum_threshold = 500,
     autovacuum_analyze_scale_factor = 0.05
 );
 -- Insert-mostly with per-article pruning (10 versions): dead tuples come from
@@ -59,8 +55,9 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog 
     ), picked AS (
         (SELECT * FROM rel ORDER BY total_bytes DESC, relname LIMIT 25)
         UNION
-        SELECT * FROM rel WHERE relname IN ('articles', 'article_revisions', 'article_discoveries',
-            'sync_changes', 'discovery_targets', 'background_jobs')
+        -- article_discoveries / sync_changes were dropped by 20261210000300.
+        SELECT * FROM rel WHERE relname IN ('articles', 'article_revisions',
+            'discovery_targets', 'background_jobs')
     ), tuned AS (
         SELECT p.*,
                driftread.reloption_or_setting(p.reloptions, 'autovacuum_vacuum_threshold') AS vac_threshold,
@@ -126,7 +123,7 @@ GRANT EXECUTE ON FUNCTION driftread.database_capacity() TO service_role;
 --    'interrupted' by the next request (backend/services/db_maintenance.py).
 CREATE TABLE IF NOT EXISTS driftread.db_maintenance_runs(
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    table_name text NOT NULL CHECK (table_name IN ('articles', 'article_discoveries', 'article_revisions')),
+    table_name text NOT NULL CHECK (table_name IN ('articles', 'article_revisions')),
     action text NOT NULL CHECK (action IN ('vacuum', 'vacuum_full')),
     status text NOT NULL DEFAULT 'running'
         CHECK (status IN ('running', 'succeeded', 'failed', 'skipped', 'interrupted')),

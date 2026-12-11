@@ -44,6 +44,32 @@ async def test_adapter_parses_claim_and_requires_literal_boolean_ack():
 
 
 @pytest.mark.asyncio
+async def test_poll_is_one_round_trip_and_returns_next_due_time():
+    db = RPCClient([
+        {'job': {'id': 'j', 'lease_token': 't', 'kind': 'refresh', 'attempts': 1, 'payload': {},
+                 'timeout_seconds': 900}, 'next_available_at': None},
+        {'job': None, 'next_available_at': '2026-12-10T00:05:00+00:00'},
+    ])
+    queue = JobQueue(db)
+    job, nxt = await queue.poll('refresh', 'worker', 300)
+    assert job == Job('j', 't', 'refresh', 1, {}, 900) and nxt is None
+    job, nxt = await queue.poll('refresh', 'worker', 300)
+    assert job is None and nxt.isoformat() == '2026-12-10T00:05:00+00:00'
+    assert [name for name, _ in db.calls] == ['poll_background_job', 'poll_background_job']
+    assert db.calls[0][1] == {'p_kind': 'refresh', 'p_worker_id': 'worker', 'p_lease_seconds': 120,
+                              'p_repeat_seconds': 300, 'p_timeout_seconds': 900}
+
+
+def test_idle_loop_sleeps_until_next_due_job_within_bounds():
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    assert worker._idle_seconds(None) == worker.POLL_SECONDS
+    assert worker._idle_seconds(now - timedelta(seconds=5)) == worker.MIN_IDLE_SECONDS
+    assert 290 < worker._idle_seconds(now + timedelta(seconds=300)) <= 300
+    assert worker._idle_seconds(now + timedelta(days=1)) == worker.MAX_IDLE_SECONDS
+
+
+@pytest.mark.asyncio
 async def test_lease_loss_cancels_action_and_never_acknowledges(monkeypatch):
     monkeypatch.setattr(worker,'RENEW_SECONDS',0.001)
     cancelled = asyncio.Event()

@@ -652,7 +652,7 @@ export interface ArticleTtlSummary {
 
 /** #120: capacity level against DATABASE_QUOTA_MB (api container). */
 export type CapacityLevel = 'ok' | 'warning' | 'critical' | 'exceeded';
-export type MaintenanceTable = 'articles' | 'article_discoveries' | 'article_revisions';
+export type MaintenanceTable = 'articles' | 'article_revisions';
 export type MaintenanceAction = 'vacuum' | 'vacuum_full';
 
 /** pgstattuple_approx over heap + TOAST; indexes are not measured. */

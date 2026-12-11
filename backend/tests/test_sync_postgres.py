@@ -1,4 +1,4 @@
-"""Commit-ordered private invalidations, owner RLS writes and rights revocation."""
+"""Snapshot-digest sync cursors, owner RLS writes and rights revocation."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -23,48 +23,51 @@ def subscribed(conn):
     return feed, article, owner
 
 
-def test_owner_data_api_writes_can_record_private_invalidations(pg_database):
-    with connection(pg_database) as setup:
-        _, article, _, owner = seed_article(setup)
-        before = scalar(setup,'SELECT sequence FROM driftread.sync_clock')
+def test_owner_rls_writes_change_only_the_owner_digest(pg_database):
+    with connection(pg_database) as setup, connection(pg_database,'service_role') as reader:
+        _, article, owner = subscribed(setup)
+        other = scalar(setup,'INSERT INTO auth.users VALUES(%s) RETURNING id',(str(uuid4()),))
         with setup.cursor() as cur:
             cur.execute((Path(__file__).parent/'sql'/'test_sync_permissions.sql').read_text())
-    with connection(pg_database,'authenticated') as caller:
-        with caller.cursor() as cur:
-            cur.execute("SELECT set_config('request.jwt.claims',%s,false)", (json.dumps({'sub':str(owner),'is_anonymous':False}),))
-            cur.execute('INSERT INTO driftread.user_article_reads(user_id,article_id) VALUES(%s,%s)', (owner,article))
-            cur.execute("INSERT INTO driftread.user_bookmarks(user_id,article_id,bookmark_type) VALUES(%s,%s,'favorite')", (owner,article))
-        caller.commit()
-        with pytest.raises(psycopg2.errors.InsufficientPrivilege):
-            scalar(caller,'SELECT count(*) FROM driftread.sync_changes')
-    with connection(pg_database,'service_role') as observer:
-        assert scalar(observer,'SELECT sequence FROM driftread.sync_clock') == before + 2
-        assert scalar(observer,'SELECT count(*) FROM driftread.sync_changes WHERE sequence>%s AND user_id=%s',(before,owner)) == 2
+        setup.commit()
+        mine, theirs = snapshot(reader,owner)['digest'], snapshot(reader,other)['digest']
+        reader.commit()
+        with connection(pg_database,'authenticated') as caller:
+            with caller.cursor() as cur:
+                cur.execute("SELECT set_config('request.jwt.claims',%s,false)", (json.dumps({'sub':str(owner),'is_anonymous':False}),))
+                cur.execute('INSERT INTO driftread.user_article_reads(user_id,article_id) VALUES(%s,%s)', (owner,article))
+                cur.execute("INSERT INTO driftread.user_bookmarks(user_id,article_id,bookmark_type) VALUES(%s,%s,'favorite')", (owner,article))
+            caller.commit()
+        after = snapshot(reader,owner,mine)
+        assert after['changed'] is True and after['digest'] != mine
+        row = next(r for r in after['items'] if r['id']==str(article))
+        assert row['is_read'] is True and row['bookmark_types'] == ['favorite']
+        unaffected = snapshot(reader,other,theirs)
+        assert unaffected['changed'] is False and unaffected['items'] is None
 
 
-def test_snapshot_cannot_skip_uncommitted_write_and_rollback_does_not_advance(pg_database):
-    with connection(pg_database) as writer, connection(pg_database,'service_role') as reader, connection(pg_database) as observer:
+def test_digest_never_skips_a_commit_and_rollback_keeps_it(pg_database):
+    with connection(pg_database) as writer, connection(pg_database,'service_role') as reader:
         _, article, owner = subscribed(writer)
-        initial = snapshot(reader,owner)['sequence']; reader.commit()
+        initial = snapshot(reader,owner)['digest']; reader.commit()
         with writer.cursor() as cur:
             cur.execute("UPDATE driftread.articles SET title='committed title' WHERE id=%s",(article,))
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(snapshot,reader,owner,initial)
-            try:
-                assert_blocked(observer,reader.get_backend_pid(),future)
-            finally:
-                writer.commit()
-            result = future.result(timeout=5)
+        # Writers take no global lock: the reader sees the last committed state
+        # at once, and the cursor compares content rather than a sequence, so
+        # this later commit is still reported to a client holding `initial`.
+        assert snapshot(reader,owner,initial)['changed'] is False
         reader.commit()
-        assert result['sequence'] == initial+1
-        assert result['changed'] is True
+        writer.commit()
+        result = snapshot(reader,owner,initial)
+        reader.commit()
+        assert result['changed'] is True and result['digest'] != initial
         assert next(r for r in result['items'] if r['id']==str(article))['title']=='committed title'
         assert all('content' not in r and 'search_vector' not in r for r in result['items'])
         with writer.cursor() as cur:
             cur.execute("UPDATE driftread.articles SET title='rolled back' WHERE id=%s",(article,))
         writer.rollback()
-        unchanged=snapshot(reader,owner,result['sequence'])
-        assert unchanged['sequence']==result['sequence'] and unchanged['changed'] is False
+        unchanged=snapshot(reader,owner,result['digest'])
+        assert unchanged['digest']==result['digest'] and unchanged['changed'] is False
 
 
 @pytest.mark.parametrize('revocation',['private','signal_only','unsubscribe','mute','delete','rights'])
@@ -85,7 +88,7 @@ def test_revocation_replaces_snapshot_and_rechecks_pending_permission(pg_databas
             else:
                 cur.execute('DELETE FROM driftread.articles WHERE id=%s',(article,))
         writer.commit()
-        after=snapshot(reader,owner,before['sequence'],[article])
+        after=snapshot(reader,owner,before['digest'],[article])
         assert after['changed'] is True
         if revocation=='rights':
             row=next(r for r in after['items'] if r['id']==str(article))
@@ -95,7 +98,7 @@ def test_revocation_replaces_snapshot_and_rechecks_pending_permission(pg_databas
             assert not any(r['id']==str(article) for r in after['items'])
 
 
-def test_search_is_owner_scoped_and_ledger_window_reset_is_bounded(pg_database):
+def test_search_is_owner_scoped_and_unknown_cursor_resends_bounded_cache(pg_database):
     with connection(pg_database) as setup, connection(pg_database,'service_role') as reader:
         feed, article, owner=subscribed(setup)
         other=scalar(setup,'INSERT INTO auth.users VALUES(%s) RETURNING id',(str(uuid4()),))
@@ -105,12 +108,12 @@ def test_search_is_owner_scoped_and_ledger_window_reset_is_bounded(pg_database):
         assert scalar(reader,'SELECT count(*) FROM driftread.personal_publication_search(%s,%s,1000)',(owner,'syncneedle'))==1
         assert scalar(reader,'SELECT count(*) FROM driftread.personal_publication_search(%s,%s,1000)',(other,'syncneedle'))==0
         reader.commit()
-        # A compacted/stale ledger cursor resets the whole bounded recent cache.
-        with setup.cursor() as cur:
-            cur.execute('UPDATE driftread.sync_clock SET sequence=60000 WHERE singleton')
-        setup.commit()
-        result=snapshot(reader,owner,0)
-        assert result['reset'] is True and result['cache_limit']==100 and len(result['items'])<=100
+        # A digest the server never produced (old client, other cache) resends
+        # the whole bounded recent cache.
+        result=snapshot(reader,owner,'0'*32)
+        assert result['changed'] is True and result['reset'] is False
+        assert result['cache_limit']==100 and 1<=len(result['items'])<=100
+        assert snapshot(reader,owner)['reset'] is True
 
 
 def test_personal_search_candidates_preserve_rights_and_replay(pg_database):
@@ -119,6 +122,7 @@ def test_personal_search_candidates_preserve_rights_and_replay(pg_database):
         with conn.cursor() as cur:
             for _ in range(2):
                 cur.execute((root / 'migrations/20261009000700_incremental_sync.sql').read_text())
+                cur.execute((root / 'migrations/20261210000300_lean_pipeline.sql').read_text())
                 cur.execute((Path(__file__).parent / 'sql/test_personal_search_candidates.sql').read_text())
 
 
@@ -149,11 +153,10 @@ def test_personal_search_selective_query_uses_gin_before_projection(pg_database)
                 yield from nodes(child)
 
         gin = [node for node in nodes(plan) if node.get('Index Name') == 'articles_search_vector_idx']
-        assert len(gin) == 1, json.dumps(plan)
-        assert gin[0]['Actual Rows'] == 1 and gin[0]['Actual Loops'] == 1
-        excerpt_gin = [node for node in nodes(plan) if node.get('Index Name') == 'articles_excerpt_search_vector_idx']
-        assert len(excerpt_gin) == 1, json.dumps(plan)
-        assert excerpt_gin[0]['Actual Rows'] == 1 and excerpt_gin[0]['Actual Loops'] == 1
+        # Candidates (and possibly the projection filter) probe the GIN; every
+        # probe stays selective instead of scanning the 5,000-row history.
+        assert gin, json.dumps(plan)
+        assert all(node['Actual Rows'] == 1 and node['Actual Loops'] == 1 for node in gin), json.dumps(plan)
         candidates = [node for node in nodes(plan) if node.get('Subplan Name') == 'CTE candidates']
         assert len(candidates) == 1 and candidates[0]['Actual Rows'] == 1
         assert plan['Actual Rows'] == 1

@@ -27,9 +27,9 @@ from services.storage_history import storage_history
 
 logger = logging.getLogger(__name__)
 
-TABLES = ("articles", "article_discoveries", "article_revisions")
+TABLES = ("articles", "article_revisions")
 Action = Literal["vacuum", "vacuum_full"]
-TableName = Literal["articles", "article_discoveries", "article_revisions"]
+TableName = Literal["articles", "article_revisions"]
 
 MIN_RECLAIM_BYTES = 16 * 1024 * 1024
 MIN_RECLAIM_RATIO = 0.2

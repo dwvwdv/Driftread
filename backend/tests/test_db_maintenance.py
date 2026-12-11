@@ -207,11 +207,11 @@ async def test_plain_vacuum_records_run_then_executes_in_background(monkeypatch)
     ledger = _Ledger()
     calls = []
     with patch.object(db_maintenance, "_execute", lambda *args: calls.append(args[1:])):
-        run = await db_maintenance.start_run(_db(ledger), "article_discoveries", "vacuum")
+        run = await db_maintenance.start_run(_db(ledger), "article_revisions", "vacuum")
         for task in list(db_maintenance._tasks):
             await task
     assert run.status == "running" and ledger.inserts[0]["action"] == "vacuum"
-    assert calls == [(run.id, "article_discoveries", "vacuum")]
+    assert calls == [(run.id, "article_revisions", "vacuum")]
     # Stale sweep then ledger prune ran before the insert.
     assert ledger.updates[0]["status"] == "interrupted"
 

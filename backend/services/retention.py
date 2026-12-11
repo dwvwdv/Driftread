@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from supabase import Client
 
 from env_utils import env_int
+from services.discovery_config import discovery_enabled
 
 MIN_RETENTION_DAYS = 7
 MAX_RETENTION_DAYS = 3650
@@ -56,17 +57,17 @@ def retention_enabled() -> bool:
 
 def retention_days() -> int:
     return min(
-        env_int("ARTICLE_RETENTION_DAYS", 30, minimum=MIN_RETENTION_DAYS),
+        env_int("ARTICLE_RETENTION_DAYS", 14, minimum=MIN_RETENTION_DAYS),
         MAX_RETENTION_DAYS,
     )
 
 
 def batch_size() -> int:
-    return min(env_int("ARTICLE_RETENTION_BATCH_SIZE", 200), MAX_BATCH_SIZE)
+    return min(env_int("ARTICLE_RETENTION_BATCH_SIZE", 1000), MAX_BATCH_SIZE)
 
 
 def tick_seconds() -> int:
-    return min(env_int("ARTICLE_RETENTION_INTERVAL_MINUTES", 1440), 10080) * 60
+    return min(env_int("ARTICLE_RETENTION_INTERVAL_MINUTES", 60), 10080) * 60
 
 
 async def compact_content(
@@ -78,9 +79,10 @@ async def compact_content(
 ) -> RetentionSummary:
     """Preview/apply one batch using the same eligibility rules in both modes.
 
-    The RPC protects any bookmark/read/subscription, requires a successful
-    extraction of the current content hash, and preserves title/summary/URL.
-    No fallback to individual UPDATEs is safe if the migration is missing.
+    The RPC keeps bodies of favorites/read-later, preserves title/summary/URL,
+    and waits for link extraction of the current hash only while discovery can
+    still use it (otherwise nothing would ever mark it and no body would ever
+    be compacted). No fallback to individual UPDATEs is safe.
     """
     days = retention_days() if days is None else days
     limit = batch_size() if limit is None else limit
@@ -91,7 +93,9 @@ async def compact_content(
     if type(dry_run) is not bool:
         raise ValueError("dry_run must be a boolean")
 
-    params = {"p_retention_days": days, "p_limit": limit, "p_dry_run": dry_run}
+    require_extraction = _discovery_active()
+    params = {"p_retention_days": days, "p_limit": limit, "p_dry_run": dry_run,
+              "p_require_extraction": require_extraction}
     result = await asyncio.to_thread(
         lambda: db.rpc("compact_article_content", params).execute()
     )
@@ -101,6 +105,17 @@ async def compact_content(
     if summary.eligible > limit or (dry_run and summary.compacted):
         raise RuntimeError("Retention RPC violated its batch/preview contract")
     return summary
+
+
+def _discovery_active() -> bool:
+    """Wait for extraction whenever this deployment runs discovery at all.
+
+    Only the deployment switch relaxes the rule. A runtime pause is temporary:
+    bodies compacted during it would resume as summary-only and their links
+    would be marked harvested without ever being read. A long pause keeps
+    bodies longer; the storage guard bounds that.
+    """
+    return discovery_enabled()
 
 
 async def scheduled_compaction(db: Client) -> RetentionSummary | None:

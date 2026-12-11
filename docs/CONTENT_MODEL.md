@@ -20,9 +20,9 @@
 
 ## Discovery provenance
 
-私有 `article_discoveries` 保存 `article_id`、`feed_id`、`canonical_url`、入口 `origin`、來源 feed URL、首次／最近看見時間，以及最近觀測 hash。`(article_id,origin,source_url)` 冪等去重；相同入口重抓時，觀測 hash 改變立即更新，`last_seen_at` 則最多每 6 小時更新一次（#114），所以它是「最近看見時間」的 6 小時精度，不是每次 refresh 的紀錄。兩個 feed 指向同一 URL 時，可依 canonical URL 找到兩個獨立來源；同一 feed 經 RSS 與登入使用者 discover/import 進入時，兩個入口都留下證據。文章寫入與證據保存同 transaction，失敗一起 rollback。
+`article_discoveries` 已由 `20261210000300_lean_pipeline.sql` 移除（舊設計見 [階段六十](CHANGELOG.md)）。它每篇記錄入口 `origin`、來源 feed URL、首次／最近看見時間與最近觀測 hash，但沒有任何程式讀取，舊站時約占 30 MB、每次入庫還要多寫一列。移除後**不再保存「同一篇文章經由哪些入口、何時被看見」的證據**；兩個 feed 指向同一 URL 時仍各自有文章列（`UNIQUE(feed_id,url)`），可依 `canonical_url` 找到，只是沒有入口歷史。
 
-目前入口為 `rss`、`discover_import`、`historical_import`。沒有公開 provenance API，沒有新增任意 URL 抓取入口。`services.articles.upsert_articles()` 提供明確 ingestion context，未指定時沿用 RSS；不接受任意 origin 或超過 100 字元的 historical reason。
+入口 `rss`、`discover_import`、`historical_import` 仍由 `services.articles.upsert_articles()` 與入庫 RPC 驗證（不接受任意 origin 或超過 100 字元的 historical reason），並決定首次保存的 `backfill`／`backfill_reason`（見下節），但不再落庫。沒有公開 provenance API，沒有新增任意 URL 抓取入口。日後若真的需要入口歷史，應以有讀者的需求重新設計，而不是恢復每次入庫都寫一列的表。
 
 ## 發布、發現與時間流
 
@@ -37,7 +37,7 @@
 
 ## 驗證
 
-`backend/tests/test_article_revisions.py` 與 SQL fixture 使用實際 migration chain、隔離 PostgreSQL 17 資料庫，驗證版本、不同入口、不同 feed rendering、rollback、legacy baseline、migration 重跑、權限、相同版本縮減與並發 ingestion；`backend/tests/test_article_revision_retention.py` 驗證版本上限、其他文章不受影響、清理函式不可呼叫，以及既有超量版本在 migration 時一次清掉、重跑安全。Python ingestion 測試驗證 context 與輸入限制。測試只使用 localhost 的 `*_test` 入口，從不使用正式資料庫。
+`backend/tests/test_article_revisions.py` 與 SQL fixture 使用實際 migration chain、隔離 PostgreSQL 17 資料庫，驗證版本、不同 feed rendering、rollback、legacy baseline、migration 重跑、權限、相同版本縮減與並發 ingestion；`backend/tests/test_article_revision_retention.py` 驗證版本上限、其他文章不受影響、清理函式不可呼叫，以及既有超量版本在 migration 時一次清掉、重跑安全。Python ingestion 測試驗證 context 與輸入限制。測試只使用 localhost 的 `*_test` 入口，從不使用正式資料庫。
 
 ## 發布時間與寫入放大
 

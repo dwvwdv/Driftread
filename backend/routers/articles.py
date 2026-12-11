@@ -15,7 +15,7 @@ router = APIRouter(tags=["articles"])
 
 
 @router.get("/feeds/{feed_id}/articles", response_model=PaginatedFeedArticles)
-async def list_articles(
+def list_articles(
     feed_id: UUID,
     cursor: str | None = None,
     limit: int = Query(20, ge=1, le=100),
@@ -58,7 +58,7 @@ async def list_articles(
 
 
 @router.get("/articles/{article_id}", response_model=Article)
-async def get_article(article_id: UUID, db: Client = Depends(get_client)) -> Article:
+def get_article(article_id: UUID, db: Client = Depends(get_client)) -> Article:
     row = get_publication(db, str(article_id))
     if not row:
         raise HTTPException(status_code=404, detail="Article not found")

@@ -25,19 +25,19 @@
 
 來源收錄評審另設獨立授權的 `/api/admin/mcp/`，不改此個人唯讀介面；管理工具、專用 key 與可選人工覆核見 [來源評審](SOURCE_REVIEW.md)。
 
-個人搜尋的一般正詞 AND／OR 查詢先使用原始 `articles.search_vector` 與許可摘要 expression 的兩個 GIN 索引聯集篩選候選 ID，再以 publication 的許可向量確認命中及排序。摘要索引使用與 summary-only projection 完全相同的表達式，保留摘要 500 字元裁切產生的詞；禁止正文不會影響結果相關度，也不回傳正文或向量。負詞／片語查詢刻意退回本人未靜音訂閱的許可向量比對，避免原始正文的負詞或政策裁切後的詞位置排除可見結果；此類查詢仍可能掃描訂閱歷史。摘要 expression 索引增加一份摘要／metadata 的索引儲存與文章寫入成本。
+個人搜尋的一般正詞 AND／OR 查詢以 `articles.search_vector`（標題＋摘要前 500 字元＋作者，不含正文）的單一 GIN 索引篩選候選 ID，再以 publication 確認權限及排序；不回傳正文或向量。負詞／片語查詢刻意退回本人未靜音訂閱的向量比對；此類查詢仍可能掃描訂閱歷史。
 
 ## 同步與離線快取的限制
 
-`GET /api/me/sync?cursor=...&pending_ids=<uuid>` 使用帳號綁定的版本化游標；另一個使用者的游標與畸形游標回 400。游標不是權限憑證，每次仍須認證。最多 100 個 pending article IDs（extension 超過上限會要求先同步），回應會再次確認其訂閱／publication 權限。
+`GET /api/me/sync?cursor=...&pending_ids=<uuid>` 使用帳號綁定的版本化游標（v2：`{v, user, digest}`）；另一個使用者的游標與畸形游標回 400，同一帳號的舊版 v1 游標視為 reset。游標不是權限憑證，每次仍須認證。最多 100 個 pending article IDs（extension 超過上限會要求先同步），回應會再次確認其訂閱／publication 權限。
 
-這是「增量判斷是否有變更 + 有界快取快照」，不是任意長度閱讀歷史的 incremental delta。相關變更會回傳最近 100 篇的完整 replacement snapshot；client 整批替換快取。DELETE、取消／靜音訂閱、來源 private／signal_only 和 rights 更新都會失效舊快取；無相關變更時只推進 cursor，不重送 items。回應不包含正文或 search_vector。
+這是「判斷快照是否改變 + 有界快取快照」，不是任意長度閱讀歷史的 incremental delta。伺服器每次都組出最近 100 篇的快照（與 client 快取相同的白名單欄位，含已讀與收藏狀態），以 `md5(items::text)` 作為 digest；與游標中的 digest 不同才回傳 `changed` 與完整 replacement snapshot，client 整批替換快取，相同就只回新游標。DELETE、取消／靜音訂閱、來源 private／signal_only、rights 更新與已讀／收藏改變都會改變快照，因此自然失效舊快取。回應不包含正文或 search_vector。
 
-`sync_clock` 全域單列鎖在交易內指派 sequence，snapshot 取得同一把鎖，避免跳過尚未提交的早期寫入；rollback 同時回滾 sequence 與 ledger。這會序列化相關寫入與 snapshot，是目前單一自架部署接受的成本。ledger 只記 table、operation、user_id 與時間，不留文章／使用者 payload；約保留 50,000 次 invalidation（每 1,000 次修剪，最多短暫多 999 筆），過期或超前 cursor 會 reset 至最近 100 篇。既有已授權 owner RLS 寫入由限定用途的 SECURITY DEFINER trigger 寫私有 ledger；固定 pg_catalog search_path，撤銷 PUBLIC／anon／authenticated EXECUTE。snapshot／search RPC 僅 service_role 可執行。
+`20261210000300_lean_pipeline.sql` 移除了舊的 `sync_clock` 全域單列鎖、`sync_changes` ledger 與 5 個同步 trigger。舊設計讓每次 feed refresh、文章寫入與已讀／收藏都排隊搶同一列鎖，而且任何文章寫入都把所有使用者標成「有變更」，invalidation 幾乎總是成立。digest 設計沒有寫入端成本；代價是每次同步都要在伺服器組一次 100 篇的有界快照（單一查詢，與舊設計在有變更時的成本相同）。快照在單一語句快照內計算，之後才提交的寫入會讓下一次 digest 不同，不會被跳過；摘要碰撞只會讓一次變更延後到下一次快照改變時才送出。snapshot／search RPC 僅 service_role 可執行。
 
 Extension 同步先拉權限 snapshot，剔除失權 pending operation，再用原帳號 connectionId 與 token 呼叫 `POST /api/me/sync/operations`（article_id、kind、enabled），最後拉回 authoritative snapshot。專用 service-only INVOKER RPC 同交易鎖定 normal 來源、本人未靜音訂閱與 publication 文章，再冪等寫入／刪除 read、favorite 或 read_later；user_id 只由認證取得。preflight 後撤權回 404，丟棄該操作並繼續更新。公開 reader 的原已讀／收藏 API 語義保留，不作為離線重放入口。
 
-批次文章寫入與 sync ledger 的既有鎖順序可能與 replay 競跑；RPC 設 250ms lock timeout，捕捉鎖逾時／死鎖時由 exception subtransaction 回滾狀態與 ledger，回 503／Retry-After: 1。Client 保留 pending，下一次同步再送，不以 409 丟掉暫時繁忙的操作。網路失敗同樣保留 queue。已老化出最近 100 篇、仍有權限的 pending operation 可繼續重放。
+批次文章寫入的鎖順序可能與 replay 競跑；RPC 設 250ms lock timeout，捕捉鎖逾時／死鎖時由 exception subtransaction 回滾狀態，回 503／Retry-After: 1。Client 保留 pending，下一次同步再送，不以 409 丟掉暫時繁忙的操作。網路失敗同樣保留 queue。已老化出最近 100 篇、仍有權限的 pending operation 可繼續重放。
 
 本機快取只有摘要和狀態；有效期 24 小時，明確斷線、目前連線收到 401／403、成功切換帳號或 API 時清除，token 只存 Chrome session storage，不跨 Chrome 帳號同步。跨頁面的連線及快取變更由擴充 service worker 序列化，斷線／切帳號會等待已接受的 storage 寫入完成再清除或替換，拒絕舊 connectionId 的後續寫入；細節見 [extension 連線契約](../extension/README.md#安裝與連線)。候選連線驗證失敗保留目前帳號的快取與 pending，同一 API／帳號重新連線保留 queue。沒有 server push；離線時無法即時察覺撤權，須重新連線同步或等待快取過期。沒有完整歷史下載、正文離線閱讀或無限期離線支援。
 
@@ -46,7 +46,7 @@ Extension 同步先拉權限 snapshot，剔除失權 pending operation，再用�
 Issue #92 的行動出口採 **PWA**，不另建 Flutter app。理由：
 
 - 沿用既有 Angular 前端、Offbeat 元件庫、Supabase 登入與 publication 讀取層，只多一份 manifest、service worker 與離線模組；Flutter 要再維護一套 UI、認證、權限與發佈流程（兩個商店的審核與簽章），對單一自架部署成本過高。
-- `/me/sync` 的 invalidation／100 篇 replacement snapshot 與 `/me/sync/operations` 的離線重送已由 extension 驗證過契約，PWA 直接重用，不新增後端資料模型、API 或 migration。
+- `/me/sync` 的 digest／100 篇 replacement snapshot 與 `/me/sync/operations` 的離線重送已由 extension 驗證過契約，PWA 直接重用，不新增後端資料模型、API 或 migration。
 - 同一個 frontend image 即可安裝到 Android／iOS 主畫面，部署順序不變。
 
 ### Service worker 快取策略

@@ -327,7 +327,7 @@ RFC 9309 語義：4xx ⇒ 全允許、5xx ⇒ 全拒絕、不可達 ⇒ 拒絕�
 
 來源角色與正文政策集中在 `article_publications`：所有 reader、搜尋、閱讀流、收藏、日報、RSS、MCP 與同步出口沿用同一 projection。原始 `articles` 撤銷 anon／authenticated SELECT，避免從 Data API 繞過限制；搜尋命中、rank 與片段也按許可內容重查。所有 service-role 個人查詢仍顯式帶呼叫者 user_id，cursor 的帳號／查詢 fingerprint 不取代授權。詳細契約與 archived 行為見 [PUBLICATION.md](PUBLICATION.md)。
 
-佇列、告警、版本證據、人工事件與同步 ledger 均開 RLS、零公開 policy、撤銷 PUBLIC／anon／authenticated 權限。RPC 為 service-only `SECURITY INVOKER`。同步 invalidation trigger 是窄範圍 `SECURITY DEFINER` 例外：鎖定 `search_path=pg_catalog`、使用 schema-qualified objects、撤銷直接 EXECUTE；讓正常 owner RLS 允許的 Data API 寫入可同交易通知私有 ledger，不讓 owner 呼叫任意 user 的 snapshot。交易、正常 authenticated owner 寫入與 rollback 由真 PostgreSQL 驗證，詳見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md)。文章版本上限的清理 trigger（`prune_article_revisions`）是第二個同類例外：同樣鎖定 `search_path`、撤銷所有角色的 EXECUTE，只刪除剛寫入那篇文章超過保留數的舊版本，service_role 仍沒有 DELETE 權限，詳見 [CONTENT_MODEL.md](CONTENT_MODEL.md)。
+佇列、告警、版本證據、人工事件與同步 ledger 均開 RLS、零公開 policy、撤銷 PUBLIC／anon／authenticated 權限。RPC 為 service-only `SECURITY INVOKER`。原本的同步 invalidation trigger（窄範圍 `SECURITY DEFINER`）與其 ledger 已由 `20261210000300_lean_pipeline.sql` 移除，同步改為比對快照 digest，snapshot RPC 仍只有 service_role 可執行，不讓 owner 呼叫任意 user 的 snapshot（詳見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md)）。文章版本上限的清理 trigger（`prune_article_revisions`）是目前唯一的同類例外：同樣鎖定 `search_path`、撤銷所有角色的 EXECUTE，只刪除剛寫入那篇文章超過保留數的舊版本，service_role 仍沒有 DELETE 權限，詳見 [CONTENT_MODEL.md](CONTENT_MODEL.md)。
 
 MCP 在既有 API 程序使用官方 SDK，逐請求驗證永久使用者 JWT，唯讀工具由 server 認證決定 user_id，檢查 Origin；RSS 使用 Bearer header 且不接受 URL token。離線擴充採 session token、帳號／連線 generation，排除跨帳號在途回應與 pending replay；快取／連線寫入統一由 service worker 協調，只接受本擴充 popup／options 頁面的 mutation message，避免網站 content script 修改私人資料。本地只保存有期限的摘要與原文連結，斷線或切帳號後不能由舊頁面的延遲寫入復活快取；連線契約與測試見 [extension README](../extension/README.md)。正文與來源撤權後依 authoritative snapshot 清掉 cache。安裝瀏覽器的真實 lifecycle 仍須部署走查。
 
@@ -388,7 +388,7 @@ public origin 只能來自環境設定，不能信任 Host／forwarded headers�
 
 ### #37 — 資料庫維護使用 migration 角色的直連（#120）
 
-VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL` 不走 PostgREST RPC，而是以 `DATABASE_URL` 的 autocommit 連線、以表擁有者（migration 角色）身分執行，和管理登入狀態（`services/manage_auth.py`）一樣不切換到 service_role。限制：端點沿用管理 session 或機器 key，不授權任何 MCP；表名只接受 `articles`／`article_discoveries`／`article_revisions` 三者（pydantic Literal 加服務層再檢查），SQL 是固定語句加 `psycopg2.sql.Identifier`，請求內容不進 SQL；`pgstattuple_approx` 以 `%s::regclass` 參數傳入固定字串。statement／lock timeout 由模組常數設定；FULL 另需預設關閉的 `DB_VACUUM_FULL_ENABLED`、伺服器重新量測的回收量與配額餘裕閘門，避免重寫時超過配額讓資料庫進入唯讀。日誌與 `db_maintenance_runs` 只存 SQLSTATE 或例外類別，不存連線字串或例外文字。`database_capacity()` 與 `reloption_or_setting()` 為 INVOKER、只授權 service_role；`db_maintenance_runs` 開 RLS 零 policy。
+VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL` 不走 PostgREST RPC，而是以 `DATABASE_URL` 的 autocommit 連線、以表擁有者（migration 角色）身分執行，和管理登入狀態（`services/manage_auth.py`）一樣不切換到 service_role。限制：端點沿用管理 session 或機器 key，不授權任何 MCP；表名只接受 `articles`／`article_revisions` 兩者（pydantic Literal 加服務層再檢查），SQL 是固定語句加 `psycopg2.sql.Identifier`，請求內容不進 SQL；`pgstattuple_approx` 以 `%s::regclass` 參數傳入固定字串。statement／lock timeout 由模組常數設定；FULL 另需預設關閉的 `DB_VACUUM_FULL_ENABLED`、伺服器重新量測的回收量與配額餘裕閘門，避免重寫時超過配額讓資料庫進入唯讀。日誌與 `db_maintenance_runs` 只存 SQLSTATE 或例外類別，不存連線字串或例外文字。`database_capacity()` 與 `reloption_or_setting()` 為 INVOKER、只授權 service_role；`db_maintenance_runs` 開 RLS 零 policy。
 
 ## 目前的防線總覽
 
@@ -398,9 +398,9 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 
 後台清理使用 service_role-only／INVOKER RPC，選取 ID 有界且預設 dry-run；永久刪除需暫存及明確確認。管理 MCP 另驗 `catalog:manage`，既有評審憑證不擴權。取消探索及刪文防重新入庫的交易／鎖、OAuth 同意與部署契約見 [後台清理](ADMIN_CLEANUP.md)。
 
-正式永久刪除使用既有 DATABASE_URL，連線後 SET LOCAL ROLE service_role 執行原 INVOKER RPC；不以 migration 角色的額外權限刪資料。SQL／等鎖分別限 45／3 秒，錯誤回滾整筆、日誌僅記 SQLSTATE，不輸出連線字串或原始例外。預覽、暫存與還原保留 Data API 路徑。資料庫維護則因 VACUUM 需要表擁有者權限而以 migration 角色執行固定語句，表名限三張 allowlist，FULL 預設關閉並有回收量／配額閘門（見 #37）。
+正式永久刪除使用既有 DATABASE_URL，連線後 SET LOCAL ROLE service_role 執行原 INVOKER RPC；不以 migration 角色的額外權限刪資料。SQL／等鎖分別限 45／3 秒，錯誤回滾整筆、日誌僅記 SQLSTATE，不輸出連線字串或原始例外。預覽、暫存與還原保留 Data API 路徑。資料庫維護則因 VACUUM 需要表擁有者權限而以 migration 角色執行固定語句，表名限兩張 allowlist，FULL 預設關閉並有回收量／配額閘門（見 #37）。
 
-文章計數修復 RPC `reconcile_feed_article_count(uuid)` 為 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，僅 service_role 可執行；與批次入庫共用來源列鎖，不擴大公開寫入權限。失敗階段只保存固定碼，日誌不加入原始 DB／外連例外。
+文章計數修復 RPC `reconcile_feed_article_count(uuid)` 為 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，僅 service_role 可執行；與批次入庫共用來源列鎖，不擴大公開寫入權限。`20261210000300_lean_pipeline.sql` 新增的 `ingest_feed_items`、`begin_feed_refresh`、`finish_feed_refresh`、`known_discovery_hosts`、`mark_article_discovery`、`schema_storage_bytes` 與 `url_host` 同樣是 INVOKER、撤銷 PUBLIC／anon／authenticated、僅 service_role 可執行；`finish_feed_refresh` 只接受白名單欄位，其他 key 回 22023，不讓呼叫端以 jsonb 改寫任意來源欄位；計數 trigger 函式是 INVOKER，在寫入者自己的權限下執行（`tests/test_lean_pipeline_postgres.py` 驗證 anon／authenticated 無 EXECUTE）。失敗階段只保存固定碼，日誌不加入原始 DB／外連例外。
 
 | 層 | 機制 | 位置 |
 |----|------|------|

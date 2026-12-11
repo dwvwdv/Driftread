@@ -236,3 +236,34 @@ def test_restarted_scheduler_updates_future_interval_without_losing_singleton(pg
         scalar(conn,"SELECT driftread.enqueue_background_job('refresh','{}','scheduler')")
         assert scalar(conn,'SELECT repeat_seconds FROM driftread.background_jobs WHERE id=%s',(job,))==600
         conn.commit()
+
+
+def test_poll_creates_singleton_claims_and_reports_next_due_without_rewrites(pg_database):
+    worker_id = str(uuid4())
+    with connection(pg_database, 'service_role') as conn:
+        first = scalar(conn, "SELECT driftread.poll_background_job('storage',%s,120,3600,300)", (worker_id,))
+        assert first['job']['kind'] == 'storage' and first['job']['attempts'] == 1
+        assert first['next_available_at'] is None
+        job = first['job']
+        assert scalar(conn, "SELECT driftread.finish_background_job(%s,%s,true)",
+                      (job['id'], job['lease_token'])) is True
+        conn.commit()
+        # Not due yet: nothing claimed, the next occurrence's time is returned.
+        idle = scalar(conn, "SELECT driftread.poll_background_job('storage',%s,120,3600,300)", (worker_id,))
+        assert idle['job'] is None and idle['next_available_at'] is not None
+        conn.commit()
+        row = "SELECT xmin::text FROM driftread.background_jobs WHERE kind='storage' AND status='queued'"
+        before = scalar(conn, row)
+        scalar(conn, "SELECT driftread.poll_background_job('storage',%s,120,3600,300)", (worker_id,))
+        conn.commit()
+        # An unchanged schedule must not write a new tuple version per poll.
+        assert scalar(conn, row) == before
+        scalar(conn, "SELECT driftread.poll_background_job('storage',%s,120,1800,300)", (worker_id,))
+        conn.commit()
+        assert scalar(conn, "SELECT repeat_seconds FROM driftread.background_jobs "
+                            "WHERE kind='storage' AND status='queued'") == 1800
+        assert scalar(conn, "SELECT count(*) FROM driftread.background_jobs "
+                            "WHERE kind='storage' AND status IN ('queued','running')") == 1
+    with connection(pg_database) as conn:
+        assert scalar(conn, "SELECT has_function_privilege('authenticated',"
+                            "'driftread.poll_background_job(text,uuid,integer,integer,integer)','EXECUTE')") is False

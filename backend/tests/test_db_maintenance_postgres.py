@@ -23,7 +23,7 @@ def test_migration_replays_and_tunes_only_driftread_tables(pg_database):
             (name, opts) for name, opts in _fetch(conn, """SELECT c.relname, c.reloptions FROM pg_class c
                 JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='driftread'
                 AND c.reloptions IS NOT NULL AND c.relkind='r'"""))
-        assert set(options) == {"articles", "article_discoveries", "article_revisions"}
+        assert set(options) == {"articles", "article_revisions"}
         assert "autovacuum_vacuum_scale_factor=0.05" in options["articles"]
         assert "autovacuum_vacuum_threshold=500" in options["articles"]
         assert "autovacuum_vacuum_insert_scale_factor=0.1" in options["article_revisions"]

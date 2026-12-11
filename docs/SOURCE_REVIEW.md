@@ -97,6 +97,16 @@ python scripts/reconcile_source_review_holds.py --apply REVIEW_ID POLICY_VERSION
 
 `reconcile_source_review(...,p_dry_run=true)` 僅 service_role 可用，沿用政策→候選→任務鎖。apply 時再驗證目前政策與任務政策版本一致、enabled／skip 皆 true、候選版本、最新任務、無人工覆寫／human_review、有效未過期快照、有效非 demo 樣本、原始 analysis_results 及品質門檻；任一不符回 `eligible=false`。不重送付費請求、不產生新的 AI 決策，完成後保留 result／analysis_results，記 `gate_reason=reconciled_discovery_pause` 作為審計標記。重跑不重複准入或排程抓取。升級前的正式唯讀成因統計記於 CHANGELOG 的階段五十三；部署後仍須以新 RPC 重跑預覽，本 PR 不直接處理正式候選。
 
+## 排程成本
+
+舊站的資料庫統計顯示，`request_due_source_reviews` 平均 729 ms、占歷史資料庫時間約 29%：它每分鐘對**每個** pending 候選跑一次「最新評審」LATERAL 查詢與 `source_review_candidate_blocked()`，即使沒有任何候選符合條件。`20261210000200_review_scheduling_cost.sql` 改成與符合條件的數量成正比：
+
+- 私有 `source_review_latest`（每候選一列：最新評審 ID、狀態、時間）由 `source_reviews` 的 AFTER INSERT／UPDATE OF status trigger 維護，migration 一次回填。RLS 開啟、零 policy、只有 service_role。
+- 先用便宜的條件與 `discovery_candidates` 的部分索引篩選，`blocked()` 只對通過的列依序評估，湊滿批次就停。
+- `prune_source_reviews` 只拜訪實際超過十筆評審的候選（走 `(candidate_id, created_at DESC, id DESC)` 索引），快照到期另有部分索引，不再對整張評審表跑 window function。
+
+本機 PostgreSQL 16 合成資料（數千候選與評審）上，沒有可評審候選時從約 65 ms 降到 2.6 ms，申請 10 筆從 57–72 ms 降到約 4 ms；prune 從 16–24 ms 降到 4–5 ms。正式 Supabase 未量測。
+
 ## 評審資料與模型介面
 
 資料包包括來源 metadata、採集政策、近期有限樣本及快照 hash。樣本只來自候選既有的 feed URL，沿用 SSRF、大小上限、robots 與禮貌限制；不建立任意 URL 抓取工具，也不在來源通過前寫入公開文章表。原文中的文字是待審資料，不能修改工具權限或執行政策。

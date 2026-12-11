@@ -21,7 +21,7 @@ def test_revision_provenance_and_retention_fixture(pg_database):
 
 def test_revision_tables_are_private_and_service_history_is_append_only(pg_database):
     for role in ('anon', 'authenticated'):
-        for table in ('article_revisions', 'article_discoveries'):
+        for table in ('article_revisions',):
             with connection(pg_database, role) as conn:
                 with pytest.raises(psycopg2.errors.InsufficientPrivilege):
                     scalar(conn, f'SELECT count(*) FROM driftread.{table}')
@@ -31,7 +31,7 @@ def test_revision_tables_are_private_and_service_history_is_append_only(pg_datab
                 cur.execute('DELETE FROM driftread.article_revisions')
 
 
-def test_parallel_same_article_creates_one_identity_revision_and_discovery(pg_database):
+def test_parallel_same_article_creates_one_identity_and_revision(pg_database):
     with connection(pg_database) as conn:
         feed = scalar(conn, "INSERT INTO driftread.feeds(title,url) VALUES('parallel',%s) RETURNING id",
                       (f'https://{uuid4().hex}.example/rss',))
@@ -51,7 +51,6 @@ def test_parallel_same_article_creates_one_identity_revision_and_discovery(pg_da
     with connection(pg_database) as conn:
         article = scalar(conn, 'SELECT id FROM driftread.articles WHERE feed_id=%s', (feed,))
         assert scalar(conn, 'SELECT count(*) FROM driftread.article_revisions WHERE article_id=%s', (article,)) == 1
-        assert scalar(conn, 'SELECT count(*) FROM driftread.article_discoveries WHERE article_id=%s', (article,)) == 1
 
 
 def test_ingestion_rollback_removes_article_history_and_provenance(pg_database):
@@ -65,7 +64,6 @@ def test_ingestion_rollback_removes_article_history_and_provenance(pg_database):
         conn.rollback()
         assert scalar(conn, 'SELECT count(*) FROM driftread.articles WHERE id=%s', (article,)) == 0
         assert scalar(conn, 'SELECT count(*) FROM driftread.article_revisions WHERE article_id=%s', (article,)) == 0
-        assert scalar(conn, 'SELECT count(*) FROM driftread.article_discoveries WHERE article_id=%s', (article,)) == 0
 
 
 def test_legacy_baseline_and_replayed_migration_preserve_versions(pg_database):

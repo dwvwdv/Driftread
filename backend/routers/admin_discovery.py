@@ -1,4 +1,5 @@
 from __future__ import annotations
+import asyncio
 
 from uuid import UUID
 
@@ -63,7 +64,7 @@ async def update_discovery_control(body: discovery_control.ControlUpdate, db: Cl
     response_model=RecentFeedAdmissions,
     dependencies=[Depends(require_api_key)],
 )
-async def list_recent_admissions(
+def list_recent_admissions(
     limit: int = Query(10, ge=1, le=50),
     db: Client = Depends(get_client),
 ) -> RecentFeedAdmissions:
@@ -132,29 +133,10 @@ async def seed_targets(
             rejected.append(f"{raw}: host is on the discovery denylist")
             continue
 
-        existing = _row_or_none(
-            db.table("discovery_targets")
-            .select("id,status")
-            .eq("host", host)
-            .maybe_single()
-            .execute()
-        )
-        if existing is None:
-            # The admin's own scheme and authority, not a rebuilt
-            # https://<normalized host>/ — they may have deliberately given a
-            # www. or http:// address because that's the one that works.
-            db.table("discovery_targets").insert({
-                "url": origin_of(safe_url) or f"https://{host}/",
-                "host": host,
-                "source": "seed",
-            }).execute()
+        outcome = await asyncio.to_thread(_seed_one, db, host, safe_url)
+        if outcome == "accepted":
             accepted += 1
-        elif existing["status"] in _REQUEUEABLE:
-            db.table("discovery_targets").update({
-                "status": "pending",
-                "attempts": 0,
-                "last_failure_reason": None,
-            }).eq("id", str(existing["id"])).execute()
+        elif outcome == "requeued":
             requeued += 1
         else:
             # Already pending, or rejected by an admin — either way, nothing to do.
@@ -165,12 +147,41 @@ async def seed_targets(
     )
 
 
+def _seed_one(db: Client, host: str, safe_url: str) -> str:
+    """Blocking PostgREST work for one seed URL, run off the event loop."""
+    existing = _row_or_none(
+        db.table("discovery_targets")
+        .select("id,status")
+        .eq("host", host)
+        .maybe_single()
+        .execute()
+    )
+    if existing is None:
+        # The admin's own scheme and authority, not a rebuilt
+        # https://<normalized host>/ — they may have deliberately given a
+        # www. or http:// address because that's the one that works.
+        db.table("discovery_targets").insert({
+            "url": origin_of(safe_url) or f"https://{host}/",
+            "host": host,
+            "source": "seed",
+        }).execute()
+        return "accepted"
+    if existing["status"] in _REQUEUEABLE:
+        db.table("discovery_targets").update({
+            "status": "pending",
+            "attempts": 0,
+            "last_failure_reason": None,
+        }).eq("id", str(existing["id"])).execute()
+        return "requeued"
+    return "skipped"
+
+
 @router.get(
     "/targets",
     response_model=PaginatedDiscoveryTargets,
     dependencies=[Depends(require_api_key)],
 )
-async def list_targets(
+def list_targets(
     status: str | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
@@ -198,7 +209,7 @@ async def list_targets(
     response_model=DiscoveryTarget,
     dependencies=[Depends(require_api_key)],
 )
-async def block_target(
+def block_target(
     target_id: UUID,
     db: Client = Depends(get_client),
 ) -> DiscoveryTarget:
@@ -238,7 +249,7 @@ async def block_target(
     response_model=PaginatedFeedCandidates,
     dependencies=[Depends(require_api_key)],
 )
-async def list_pending_candidates(
+def list_pending_candidates(
     status: str | None = Query(
         "pending", description="Candidate status, or awaiting_human for the latest review awaiting manual review",
     ),
@@ -261,7 +272,7 @@ async def list_pending_candidates(
     response_model=Feed,
     dependencies=[Depends(require_api_key)],
 )
-async def approve(
+def approve(
     candidate_id: UUID,
     body: ApproveCandidateRequest,
     db: Client = Depends(get_client),
@@ -294,7 +305,7 @@ async def approve(
     response_model=FeedCandidate,
     dependencies=[Depends(require_api_key)],
 )
-async def hold(
+def hold(
     candidate_id: UUID,
     body: HoldCandidateRequest,
     db: Client = Depends(get_client),
@@ -314,7 +325,7 @@ async def hold(
     response_model=FeedCandidate,
     dependencies=[Depends(require_api_key)],
 )
-async def reject(
+def reject(
     candidate_id: UUID,
     body: RejectCandidateRequest,
     db: Client = Depends(get_client),
@@ -335,7 +346,7 @@ async def reject(
     response_model=list[DiscoverySource],
     dependencies=[Depends(require_api_key)],
 )
-async def list_sources(
+def list_sources(
     db: Client = Depends(get_client),
 ) -> list[DiscoverySource]:
     result = (
@@ -370,7 +381,7 @@ async def add_sources(
     response_model=DiscoverySource,
     dependencies=[Depends(require_api_key)],
 )
-async def update_source(
+def update_source(
     source_id: UUID,
     body: UpdateSourceRequest,
     db: Client = Depends(get_client),
@@ -403,7 +414,7 @@ async def update_source(
     response_model=dict,
     dependencies=[Depends(require_api_key)],
 )
-async def reload_default_sources(db: Client = Depends(get_client)) -> dict:
+def reload_default_sources(db: Client = Depends(get_client)) -> dict:
     """Re-seed from backend/seeds/discovery_sources.json. Idempotent, and never
     resets an operator's enabled flag or interval."""
     return {"loaded": load_default_sources(db)}
@@ -454,5 +465,5 @@ async def run_discovery_cycle(
 @router.get(
     "/stats", response_model=DiscoveryStats, dependencies=[Depends(require_api_key)]
 )
-async def discovery_stats(db: Client = Depends(get_client)) -> DiscoveryStats:
+def discovery_stats(db: Client = Depends(get_client)) -> DiscoveryStats:
     return DiscoveryStats(**stats(db))

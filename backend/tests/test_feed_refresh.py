@@ -9,6 +9,7 @@ import pytest
 
 from rss_parser import ConditionalFetch, ParsedArticle, ParsedFeed
 from services import feed_refresh
+from services.articles import IngestResult
 from services.feed_refresh import (
     AUTO_ARCHIVE_FAILURE_THRESHOLD,
     next_interval,
@@ -74,6 +75,7 @@ class _FakeDB:
         self.source_fetch_calls: list[dict] = []
         self.count_calls: list[dict] = []
         self.subscribers = 0
+        self.storage_bytes = 0
 
     def rpc(self, name, args):
         if name == "reconcile_feed_article_count":
@@ -84,8 +86,18 @@ class _FakeDB:
             return _FakeTable(result).query()
         if name == "find_mirror_sources":
             return _FakeTable(_FakeResult()).query()
-        assert name == "record_source_fetch"
-        self.source_fetch_calls.append(args)
+        if name == "schema_storage_bytes":
+            result = _FakeResult()
+            result.data = self.storage_bytes
+            return _FakeTable(result).query()
+        if name == "begin_feed_refresh":
+            self.source_fetch_calls.append({"p_ok": False, "p_at": args["p_at"]})
+            self.feed_updates.append({"last_fetch_result": args["p_diagnostics"]})
+            return _FakeTable(_FakeResult()).query()
+        assert name == "finish_feed_refresh", name
+        if args["p_ok"]:
+            self.source_fetch_calls.append({"p_ok": True, "p_at": args["p_at"]})
+        self.feed_updates.append(args["p_changes"])
         return _FakeTable(_FakeResult()).query()
 
     def table(self, name):
@@ -134,6 +146,17 @@ class _ArticlesProxy:
             value = counts.pop(0) if counts else 0
             return _FakeResult(count=value)
         return self._db._upsert_result
+
+
+def _ingested(db: "_FakeDB", touched: int = 0):
+    """Stand-in for ingest_articles: [before, after] counts become the RPC's
+    inserted/total report, exactly as the database trigger maintains them."""
+    def ingest(*args, **kwargs):
+        counts = db._articles_counts
+        before = counts.pop(0) if counts else 0
+        after = counts.pop(0) if counts else before
+        return IngestResult(touched=touched, inserted=max(0, after - before), total=after)
+    return ingest
 
 
 def _feed_row(**overrides) -> dict:
@@ -204,7 +227,7 @@ def test_env_int_falls_back_on_garbage(monkeypatch):
     monkeypatch.setenv("FEED_REFRESH_BATCH_SIZE", "not-a-number")
     assert feed_refresh.batch_size() == 50
     monkeypatch.setenv("FEED_REFRESH_CONCURRENCY", "0")
-    assert feed_refresh.concurrency() == 5
+    assert feed_refresh.concurrency() == 10
 
 
 # ----------------------------------------------------------- select_due_feeds
@@ -242,14 +265,14 @@ async def test_refresh_one_not_modified_skips_articles():
             "services.feed_refresh.fetch_and_parse_conditional",
             return_value=ConditionalFetch(not_modified=True, etag='W/"abc"'),
         ),
-        patch("services.feed_refresh.upsert_articles") as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
     assert result.status == "not_modified"
     upsert.assert_not_called()
     assert db.articles_ops == []
-    assert len(db.count_calls) == 1  # 304 also repairs a historical stale cache
+    assert db.count_calls == []  # the triggers maintain article_count; no count(*)
 
     update = db.feed_updates[-1]
     assert update["consecutive_failures"] == 0
@@ -270,7 +293,7 @@ async def test_refresh_one_passes_stored_validators():
             "services.feed_refresh.fetch_and_parse_conditional",
             return_value=ConditionalFetch(not_modified=False, parsed=_parsed(2)),
         ) as fetch,
-        patch("services.feed_refresh.upsert_articles", return_value=2),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 2)),
     ):
         await refresh_one(db, feed)
 
@@ -292,7 +315,7 @@ async def test_refresh_one_new_articles_shortens_interval_and_stores_cumulative_
                 not_modified=False, parsed=_parsed(5), etag='W/"new"'
             ),
         ),
-        patch("services.feed_refresh.upsert_articles", return_value=5),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 5)),
     ):
         result = await refresh_one(db, feed)
 
@@ -311,10 +334,10 @@ async def test_refresh_one_new_articles_shortens_interval_and_stores_cumulative_
 
 @pytest.mark.asyncio
 async def test_refresh_one_treats_zero_count_delta_as_unchanged():
-    """The regression this pins down: upsert_articles returns rows *touched*, so
-    a feed serving the same 5 items every poll reports 5 while nothing is new.
-    Only the count delta may drive the backoff decision — otherwise every feed
-    looks perpetually active and the interval never backs off.
+    """The regression this pins down: ingestion reports rows *touched*, so a
+    feed serving the same 5 (edited) items every poll reports 5 while nothing
+    is new. Only inserted rows may drive the backoff decision — otherwise every
+    feed looks perpetually active and the interval never backs off.
     """
     db = _FakeDB(articles_counts=[5, 5])  # same count before and after
     feed = _feed_row(fetch_interval_minutes=60)
@@ -325,11 +348,11 @@ async def test_refresh_one_treats_zero_count_delta_as_unchanged():
             "services.feed_refresh.fetch_and_parse_conditional",
             return_value=ConditionalFetch(not_modified=False, parsed=_parsed(5)),
         ),
-        patch("services.feed_refresh.upsert_articles", return_value=5) as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 5)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
-    assert upsert.return_value == 5   # upsert did report touched rows
+    upsert.assert_called_once()
     assert result.new_articles == 0   # ...but nothing was actually new
     assert result.upserted == 5
     assert db.feed_updates[-1]["fetch_interval_minutes"] == 120  # backed off
@@ -499,7 +522,7 @@ async def test_first_successful_fetch_carries_historical_context(previous_fetch)
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional',
               return_value=ConditionalFetch(not_modified=False, parsed=_parsed(1))),
-        patch('services.feed_refresh.upsert_articles', return_value=1) as ingest,
+        patch('services.feed_refresh.ingest_articles', side_effect=_ingested(db, 1)) as ingest,
     ):
         await refresh_one(db, feed)
     assert ingest.call_args.kwargs['backfill'] is (previous_fetch is None)
@@ -524,7 +547,7 @@ async def test_first_fetch_archives_comment_feed_without_storing_items():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_comment_items())),
-        patch("services.feed_refresh.upsert_articles") as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
@@ -545,7 +568,7 @@ async def test_first_fetch_archives_mirror_of_existing_source():
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_parsed(6).articles)),
         patch("services.feed_refresh.new_source_rejection", return_value=mirror) as gate,
-        patch("services.feed_refresh.upsert_articles") as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
@@ -565,7 +588,7 @@ async def test_first_fetch_keeps_a_source_someone_already_subscribed_to():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_comment_items())),
-        patch("services.feed_refresh.upsert_articles", return_value=4) as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 4)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
@@ -582,7 +605,7 @@ async def test_admitted_sources_skip_the_admission_gate():
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_comment_items())),
         patch("services.feed_refresh.new_source_rejection") as gate,
-        patch("services.feed_refresh.upsert_articles", return_value=0),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 0)),
     ):
         result = await refresh_one(db, feed)
 
@@ -599,7 +622,7 @@ async def test_sources_too_small_to_judge_are_checked_again_later():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_comment_items())),
-        patch("services.feed_refresh.upsert_articles") as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as upsert,
     ):
         result = await refresh_one(db, feed)
 
@@ -623,7 +646,7 @@ async def test_concurrent_new_sources_check_and_store_one_at_a_time():
         events.append(f"start:{feed_id}")
         time.sleep(0.05)
         events.append(f"end:{feed_id}")
-        return len(articles)
+        return IngestResult(touched=len(articles), inserted=len(articles), total=len(articles))
 
     db = _FakeDB()
     feeds = [_feed_row(last_fetched_at=None, admitted_at=None) for _ in range(2)]
@@ -631,7 +654,7 @@ async def test_concurrent_new_sources_check_and_store_one_at_a_time():
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_parsed(6).articles)),
         patch("services.feed_refresh.new_source_rejection", side_effect=gate),
-        patch("services.feed_refresh.upsert_articles", side_effect=ingest),
+        patch("services.feed_refresh.ingest_articles", side_effect=ingest),
     ):
         await asyncio.gather(*(refresh_one(db, feed) for feed in feeds))
 
@@ -648,7 +671,7 @@ async def test_source_is_admitted_once_enough_items_are_stored():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_parsed(6).articles)),
-        patch("services.feed_refresh.upsert_articles", return_value=6),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 6)),
     ):
         await refresh_one(db, feed)
     assert db.feed_updates[-1]["admitted_at"]
@@ -659,7 +682,7 @@ async def test_source_is_admitted_once_enough_items_are_stored():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_parsed(3).articles)),
-        patch("services.feed_refresh.upsert_articles", return_value=3),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 3)),
     ):
         await refresh_one(db, _feed_row(last_fetched_at=None, admitted_at=None))
     assert "admitted_at" not in db.feed_updates[-1]
@@ -672,7 +695,7 @@ async def test_gate_applies_the_comment_url_rule_to_metadata_only_imports():
     with (
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_parsed(6).articles)),
-        patch("services.feed_refresh.upsert_articles") as upsert,
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as upsert,
     ):
         result = await refresh_one(db, feed)
     upsert.assert_not_called()
@@ -687,7 +710,7 @@ async def test_rows_without_the_admission_column_keep_the_old_behavior():
         patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
         patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(_comment_items())),
         patch("services.feed_refresh.new_source_rejection") as gate,
-        patch("services.feed_refresh.upsert_articles", return_value=4),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 4)),
     ):
         result = await refresh_one(db, feed)
     gate.assert_not_called()
@@ -707,7 +730,7 @@ async def test_refresh_diagnoses_empty_missing_duplicate_and_new_entries(article
     with (
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional', return_value=_fetched(articles)),
-        patch('services.feed_refresh.upsert_articles', return_value=0),
+        patch('services.feed_refresh.ingest_articles', side_effect=_ingested(db, 0)),
     ):
         await refresh_one(db, _feed_row())
     result = db.feed_updates[-1]['last_fetch_result']
@@ -723,7 +746,7 @@ async def test_zero_article_source_downloads_body_and_ingest_failure_is_retriabl
     with (
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional', return_value=_fetched(_parsed(2).articles)) as fetch,
-        patch('services.feed_refresh.upsert_articles', side_effect=RuntimeError('token=SECRET')),
+        patch('services.feed_refresh.ingest_articles', side_effect=RuntimeError('token=SECRET')),
     ):
         result = await refresh_one(db, _feed_row(article_count=0, etag='old', last_modified='old'))
     assert fetch.call_args.kwargs == {'etag': None, 'last_modified': None}
@@ -757,7 +780,7 @@ async def test_forced_admin_refresh_recounts_even_with_existing_validators():
     with (
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional', return_value=_fetched(_parsed(3).articles)) as fetch,
-        patch('services.feed_refresh.upsert_articles', return_value=0),
+        patch('services.feed_refresh.ingest_articles', side_effect=_ingested(db, 0)),
     ):
         result = await refresh_one(db, _feed_row(article_count=999, etag='old'), force=True)
     assert fetch.call_args.kwargs['etag'] is None
@@ -771,7 +794,7 @@ async def test_partial_ingest_retry_downloads_body_even_with_a_nonzero_count():
     with (
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional', return_value=_fetched(_parsed(2).articles)) as fetch,
-        patch('services.feed_refresh.upsert_articles', return_value=1),
+        patch('services.feed_refresh.ingest_articles', side_effect=_ingested(db, 1)),
     ):
         result = await refresh_one(db, _feed_row(article_count=1, etag='old', last_modified='old',
             last_fetch_result={'outcome': 'ingest_failed'}))
@@ -781,15 +804,16 @@ async def test_partial_ingest_retry_downloads_body_even_with_a_nonzero_count():
 
 
 @pytest.mark.asyncio
-async def test_304_reconciles_count_without_downloading_or_ingesting():
-    db = _FakeDB(articles_counts=[20])
+async def test_304_reports_the_maintained_count_without_counting_or_ingesting():
+    db = _FakeDB(articles_counts=[999])
     with (
         patch('services.feed_refresh.validate_fetch_url', side_effect=lambda u: u),
         patch('services.feed_refresh.fetch_and_parse_conditional', return_value=ConditionalFetch(not_modified=True)),
-        patch('services.feed_refresh.upsert_articles') as ingest,
+        patch('services.feed_refresh.ingest_articles', side_effect=_ingested(db)) as ingest,
     ):
-        result = await refresh_one(db, _feed_row(article_count=999))
+        result = await refresh_one(db, _feed_row(article_count=20))
     ingest.assert_not_called()
+    assert db.count_calls == []
     assert result.status == 'not_modified' and result.total_articles == 20
     assert db.feed_updates[-1]['last_fetch_result']['total_articles'] == 20
 
@@ -799,3 +823,117 @@ def test_reconcile_rejects_invalid_counts(value):
     db = _FakeDB(articles_counts=[value])
     with pytest.raises(RuntimeError, match='Article count unavailable'):
         feed_refresh.count_articles(db, 'source')
+
+
+# ------------------------------------------------- fingerprint, drain, storage
+
+@pytest.mark.asyncio
+async def test_unchanged_item_fingerprint_skips_the_ingest_round_trip():
+    parsed = _parsed(3)
+    fingerprint = feed_refresh.items_fingerprint(parsed.articles)
+    db = _FakeDB()
+    feed = _feed_row(article_count=3, last_items_fingerprint=fingerprint, fetch_interval_minutes=60)
+    with (
+        patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
+        patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(parsed.articles)),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as ingest,
+        patch("services.feed_refresh.resolve_feed_language") as language,
+    ):
+        result = await refresh_one(db, feed)
+    ingest.assert_not_called()
+    language.assert_not_called()
+    assert result.status == "updated" and result.new_articles == 0 and result.total_articles == 3
+    update = db.feed_updates[-1]
+    assert update["last_items_fingerprint"] == fingerprint
+    assert update["last_fetch_result"]["items_unchanged"] is True
+    assert update["fetch_interval_minutes"] == 120
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overrides,force", [
+    ({"last_items_fingerprint": "stale"}, False),           # items changed
+    ({}, True),                                              # admin force
+    ({"article_count": 0}, False),                           # nothing stored yet
+    ({"last_fetch_result": {"outcome": "ingest_failed"}}, False),  # retry a failed write
+    ({"admitted_at": None}, False),                          # admission gate re-runs
+])
+async def test_fingerprint_never_skips_work_that_must_run(overrides, force):
+    parsed = _parsed(6)
+    db = _FakeDB(articles_counts=[3, 3])
+    feed = _feed_row(**{"article_count": 3,
+                        "last_items_fingerprint": feed_refresh.items_fingerprint(parsed.articles),
+                        **overrides})
+    with (
+        patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
+        patch("services.feed_refresh.fetch_and_parse_conditional", return_value=_fetched(parsed.articles)),
+        patch("services.feed_refresh.new_source_rejection", return_value=None),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db)) as ingest,
+    ):
+        await refresh_one(db, feed, force=force)
+    ingest.assert_called_once()
+
+
+def test_item_fingerprint_ignores_order_but_not_content():
+    first, second = _parsed(2).articles
+    assert feed_refresh.items_fingerprint([first, second]) == feed_refresh.items_fingerprint([second, first])
+    edited = ParsedArticle(title=first.title + "!", url=first.url, content=first.content)
+    assert feed_refresh.items_fingerprint([edited, second]) != feed_refresh.items_fingerprint([first, second])
+
+
+@pytest.mark.asyncio
+async def test_refresh_due_drains_full_batches_until_nothing_is_due():
+    batches = [[_feed_row() for _ in range(3)], [_feed_row() for _ in range(3)], [_feed_row()]]
+    db = _FakeDB()
+    calls = []
+
+    def select(_db, limit):
+        calls.append(limit)
+        return batches[len(calls) - 1] if len(calls) <= len(batches) else []
+
+    async def done(_db, feed):
+        return feed_refresh.RefreshResult(feed_id=feed["id"], status="updated")
+
+    with (
+        patch("services.feed_refresh.select_due_feeds", side_effect=select),
+        patch("services.feed_refresh.refresh_one", side_effect=done),
+    ):
+        results = await refresh_due(db, limit=3, max_concurrency=2)
+    assert len(results) == 7 and calls == [3, 3, 3]  # third batch was short: stop
+
+
+@pytest.mark.asyncio
+async def test_refresh_due_attempts_a_stuck_feed_once_and_respects_the_budget():
+    stuck = [_feed_row() for _ in range(2)]
+    db = _FakeDB()
+
+    async def failed(_db, feed):
+        return feed_refresh.RefreshResult(feed["id"], "failed")
+
+    async def updated(_db, feed):
+        return feed_refresh.RefreshResult(feed["id"], "updated")
+
+    with (
+        patch("services.feed_refresh.select_due_feeds", return_value=stuck),
+        patch("services.feed_refresh.refresh_one", side_effect=failed),
+    ):
+        results = await refresh_due(db, limit=2)
+    assert [r.feed_id for r in results] == [f["id"] for f in stuck]
+    fresh = iter([[_feed_row(), _feed_row()] for _ in range(100)])
+    with (
+        patch("services.feed_refresh.select_due_feeds", side_effect=lambda _db, limit: next(fresh)),
+        patch("services.feed_refresh.refresh_one", side_effect=updated),
+    ):
+        assert len(await refresh_due(db, limit=2, budget_seconds=0)) == 2
+
+
+@pytest.mark.asyncio
+async def test_refresh_pauses_at_the_storage_limit(monkeypatch, caplog):
+    monkeypatch.setenv("DRIFTREAD_STORAGE_LIMIT_MB", "100")
+    db = _FakeDB(feeds_result=_FakeResult([_feed_row()]))
+    db.storage_bytes = 100 * 1024 * 1024
+    with patch("services.feed_refresh.refresh_one") as one:
+        assert await refresh_due(db) == []
+    one.assert_not_called()
+    assert "paused" in caplog.text
+    monkeypatch.setenv("DRIFTREAD_STORAGE_LIMIT_MB", "0")  # guard disabled
+    assert not feed_refresh.storage_exhausted(db)

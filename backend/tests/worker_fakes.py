@@ -21,3 +21,9 @@ class MemoryQueue:
 
     async def reconcile(self):
         return 0
+
+    async def poll(self, kind, worker_id, interval):
+        # Same order as poll_background_job: reconcile, ensure singleton, claim.
+        await self.reconcile()
+        await self.enqueue(kind, interval)
+        return await self.claim(kind, worker_id), None

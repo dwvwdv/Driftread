@@ -35,12 +35,9 @@ BEGIN
  END IF;
  INSERT INTO driftread.feeds(title,url) VALUES('second entrance','https://other-revisions.example/rss') RETURNING id INTO other_feed;
  PERFORM driftread.ingest_article_batch(other_feed,jsonb_set(payload,'{0,title}','"other rendering"'));
- IF (SELECT count(*) FROM driftread.article_discoveries WHERE canonical_url='https://revisions.example/post')<>2 OR (SELECT title FROM driftread.articles WHERE id=article)<>'corrected' THEN
+ IF (SELECT count(*) FROM driftread.articles WHERE canonical_url='https://revisions.example/post')<>2 OR (SELECT title FROM driftread.articles WHERE id=article)<>'corrected' THEN
   RAISE EXCEPTION 'multiple source provenance lost or renderer overwritten';
  END IF;
- payload:=jsonb_set(payload,'{0,origin}','"discover_import"');
- PERFORM driftread.ingest_article_batch(feed,payload);
- IF (SELECT count(*) FROM driftread.article_discoveries WHERE article_id=article)<>2 THEN RAISE EXCEPTION 'multiple origin missing'; END IF;
  BEGIN
   UPDATE driftread.article_revisions SET title='tampered' WHERE id=original_revision;
   RAISE EXCEPTION 'immutable revision updated';

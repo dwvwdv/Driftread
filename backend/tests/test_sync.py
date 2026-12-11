@@ -34,13 +34,27 @@ def test_offline_replay_auth_validation_owner_scope_and_revocation(client):
         app.dependency_overrides.pop(get_current_user, None)
 
 
+D1 = 'a' * 32
+D2 = 'b' * 32
+
+
+def _legacy_cursor(user, sequence):
+    import base64, json
+    return base64.urlsafe_b64encode(json.dumps({"v": 1, "user": user, "sequence": sequence}).encode()).decode().rstrip("=")
+
+
 def test_sync_cursor_rejects_other_account_and_malformed_input():
     from fastapi import HTTPException
-    cursor = sync_cursor('owner', 123)
-    assert decode_sync_cursor(cursor, 'owner') == 123
-    for value in (cursor, '[]', 'e30', '%%%'):
+    cursor = sync_cursor('owner', D1)
+    assert decode_sync_cursor(cursor, 'owner') == D1
+    # Ledger-era cursors stay valid for their own account and resend once.
+    assert decode_sync_cursor(_legacy_cursor('owner', 7), 'owner') is None
+    for value in (cursor, _legacy_cursor('owner', 7), '[]', 'e30', '%%%'):
         with pytest.raises(HTTPException):
             decode_sync_cursor(value, 'another')
+    for digest in ('A' * 32, 'a' * 31, 'g' * 32, 123):
+        with pytest.raises(HTTPException):
+            decode_sync_cursor(sync_cursor('owner', digest), 'owner')
 
 
 def test_sync_requires_auth_and_does_not_trust_cursor_user(client):
@@ -50,16 +64,17 @@ def test_sync_requires_auth_and_does_not_trust_cursor_user(client):
     from main import app
     app.dependency_overrides[get_current_user] = lambda: AuthUser('owner')
     try:
-        assert c.get('/api/me/sync?cursor=' + sync_cursor('other', 2)).status_code == 400
+        assert c.get('/api/me/sync?cursor=' + sync_cursor('other', D1)).status_code == 400
         db.rpc.assert_not_called()
         call = Mock(spec=['execute']); call.execute.return_value = Mock(data={
-            'sequence':5,'changed':True,'reset':False,'items':[],'cache_limit':100})
+            'digest':D2,'changed':True,'reset':False,'items':[],'cache_limit':100})
         db.rpc.return_value = call
-        response = c.get('/api/me/sync?cursor=' + sync_cursor('owner', 2))
+        response = c.get('/api/me/sync?cursor=' + sync_cursor('owner', D1))
         assert response.status_code == 200
-        assert response.json()['account_id'] == 'owner'
-        assert decode_sync_cursor(response.json()['cursor'],'owner') == 5
-        db.rpc.assert_called_once_with('personal_sync_snapshot', {'p_user_id':'owner','p_since':2,'p_pending_ids':[]})
+        body = response.json()
+        assert body['account_id'] == 'owner' and 'digest' not in body
+        assert decode_sync_cursor(body['cursor'],'owner') == D2
+        db.rpc.assert_called_once_with('personal_sync_snapshot', {'p_user_id':'owner','p_since':D1,'p_pending_ids':[]})
         assert response.headers['cache-control'] == 'private, no-store'
     finally:
         app.dependency_overrides.pop(get_current_user,None)

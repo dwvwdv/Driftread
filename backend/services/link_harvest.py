@@ -478,8 +478,43 @@ class PendingHarvest:
     retry_pending: bool = False
 
 
+_HOST_LOOKUP_CHUNK = 1000
+
+
+def build_scoped_host_index(db: "Client", hosts) -> HostIndex:
+    """What we already know about only these hosts, for one feed's link batch.
+
+    build_host_index pages every feed and frontier row; a refresh needs the
+    answer for the few hundred hosts its new articles link to. Host strings are
+    passed as one RPC array argument, never as PostgREST filter text.
+    """
+    wanted = sorted({host for host in hosts if host})
+    feed_hosts: set[str] = set()
+    target_hosts: dict[str, str] = {}
+    blocked: set[str] = set()
+    pending = 0
+    for offset in range(0, max(len(wanted), 1), _HOST_LOOKUP_CHUNK):
+        data = db.rpc("known_discovery_hosts", {
+            "p_hosts": wanted[offset:offset + _HOST_LOOKUP_CHUNK],
+        }).execute().data or {}
+        feed_hosts.update(data.get("feed_hosts") or [])
+        for host, target in (data.get("targets") or {}).items():
+            target_hosts[host] = str(target["id"])
+            if target.get("status") in ("rejected", "blocked"):
+                blocked.add(host)
+        pending = int(data.get("pending") or 0)
+    limit = max_frontier_size()
+    return HostIndex(
+        feed_hosts=frozenset(feed_hosts),
+        target_hosts=target_hosts,
+        frontier_full=pending >= limit,
+        frontier_remaining=[max(0, limit - pending)],
+        blocked_hosts=frozenset(blocked),
+    )
+
+
 def harvest_pending_articles(
-    db: "Client", feed: dict, index: HostIndex, limit: int,
+    db: "Client", feed: dict, index: HostIndex | None, limit: int,
     prepared: dict[tuple[str, str], DocumentExtraction] | None = None,
     pending_rows: list[dict] | None = None,
 ) -> PendingHarvest:
@@ -488,6 +523,9 @@ def harvest_pending_articles(
     Successful empty results are marked. Failed writes and a full frontier leave
     the version pending, and each completion is guarded against concurrent RSS
     updates. Per-document parsing and per-feed host budgets bound the work.
+    Decisions are planned in memory first, then written as one frontier insert,
+    one referrer upsert and one marking RPC, whatever the article count. With
+    index=None only the hosts these rows link to are looked up.
     """
     feed_id = str(feed["id"])
     rows = pending_rows if pending_rows is not None else list(
@@ -496,11 +534,7 @@ def harvest_pending_articles(
         }).execute().data or []
     )
     self_hosts = {normalize_host(feed.get("url")), normalize_host(feed.get("website_url"))}
-    max_hosts = harvest_max_links_per_feed()
-    seen: set[str] = set()
-    scanned = anchors = created = referrers = 0
-    deferred = False
-    retry_pending = False
+    parsed: list[tuple[dict, str, DocumentExtraction]] = []
     for article in rows:
         fingerprint = article.get("content_hash") or content_fingerprint(
             article.get("content"), article.get("summary")
@@ -510,6 +544,27 @@ def harvest_pending_articles(
             extraction = extract_document_hosts(
                 article.get("content") or article.get("summary") or "", article["url"]
             )
+        parsed.append((article, fingerprint, extraction))
+    if index is None:
+        index = build_scoped_host_index(
+            db, {host for _, _, extraction in parsed for host, _ in extraction.pairs}
+        )
+
+    max_hosts = harvest_max_links_per_feed()
+    known = index.target_hosts
+    capacity = 0 if index.frontier_full else (
+        index.frontier_remaining[0] if index.frontier_remaining is not None else None
+    )
+    planned: dict[str, str] = {}
+    edges: set[str] = set()
+    seen: set[str] = set()
+    done: list[dict] = []
+    retry: list[dict] = []
+    initialize: list[tuple[dict, str]] = []
+    scanned = anchors = 0
+    deferred = False
+    retry_pending = False
+    for article, fingerprint, extraction in parsed:
         pairs = extraction.pairs
         eligible: dict[str, str] = {}
         for host, absolute in pairs:
@@ -520,47 +575,76 @@ def harvest_pending_articles(
                 eligible.setdefault(host, origin)
         # A document exceeding the new-host budget progresses across retries.
         remaining = max_hosts - len(seen)
-        fresh = [host for host in eligible if host not in index.target_hosts]
-        chosen = fresh[:remaining]
-        host_urls = {host: eligible[host] for host in chosen}
-        host_urls.update({host: url for host, url in eligible.items()
-                          if host in index.target_hosts})
+        fresh = [host for host in eligible if host not in known and host not in planned]
+        chosen = fresh[:max(0, remaining)]
+        seen.update(chosen)
+        creatable = chosen if capacity is None else chosen[:max(0, capacity - len(planned))]
+        for host in creatable:
+            planned[host] = eligible[host]
+        edges.update(host for host in eligible if host in known or host in planned)
         scanned += 1
         anchors += len(pairs)
-        seen.update(chosen)
-        new_count, edge_count = record_targets(db, feed_id, host_urls, index)
-        created += new_count
-        referrers += edge_count
         if article.get("content_hash") is None:
-            # Pass long source bodies in POST JSON, never URL query filters.
-            db.rpc("initialize_article_source_hash", {
-                "p_feed_id": feed_id,
-                "p_url": article["url"],
-                "p_content": article.get("content"),
-                "p_summary": article.get("summary"),
-                "p_hash": fingerprint,
-            }).execute()
+            initialize.append((article, fingerprint))
+        mark = {"url": article["url"], "hash": fingerprint}
         if not extraction.complete:
-            db.table("articles").update({
-                "discovery_retry_at": (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat(),
-            }, returning="minimal").eq("feed_id", feed_id).eq("url", article["url"]).eq(
-                "content_hash", fingerprint
-            ).execute()
+            retry.append(mark)
             retry_pending = True
             continue
-        if any(host not in index.target_hosts for host in eligible):
+        if any(host not in known and host not in planned for host in eligible):
             # Frontier pressure and budgets are pending work, never completion.
             deferred = True
             continue
-        db.table("articles").update({
-            "discovery_retry_at": None,
-            "discovery_extracted_hash": fingerprint,
-            "discovery_extracted_at": datetime.now(timezone.utc).isoformat(),
-        }, returning="minimal").eq("feed_id", feed_id).eq("url", article["url"]).eq(
-            "content_hash", fingerprint
+        done.append(mark)
+
+    created = _create_targets(db, feed_id, planned, known)
+    if index.frontier_remaining is not None:
+        index.frontier_remaining[0] -= created
+    target_ids = sorted({known[host] for host in edges if host in known})
+    if target_ids:
+        # Only {target_id, feed_id}: re-harvesting never rewrites first_seen_at.
+        db.table("discovery_target_referrers").upsert(
+            [{"target_id": tid, "feed_id": feed_id} for tid in target_ids],
+            on_conflict="target_id,feed_id",
         ).execute()
-    return PendingHarvest(scanned, anchors, len(seen), created, referrers,
+    for article, fingerprint in initialize:
+        # Pass long source bodies in POST JSON, never URL query filters.
+        db.rpc("initialize_article_source_hash", {
+            "p_feed_id": feed_id,
+            "p_url": article["url"],
+            "p_content": article.get("content"),
+            "p_summary": article.get("summary"),
+            "p_hash": fingerprint,
+        }).execute()
+    if done or retry:
+        db.rpc("mark_article_discovery", {
+            "p_feed_id": feed_id, "p_done": done, "p_retry": retry,
+        }).execute()
+    return PendingHarvest(scanned, anchors, len(seen), created, len(target_ids),
                           deferred or len(rows) >= limit, retry_pending)
+
+
+def _create_targets(db: "Client", feed_id: str, planned: dict[str, str], known: dict[str, str]) -> int:
+    """Insert the batch's new targets; returns how many rows this call created.
+
+    The whole batch is one write, so a URL another worker inserted after our
+    scoped lookup must not fail it (that would drop every article's progress
+    in the chunk). Conflicting URLs are skipped and their ids read back.
+    """
+    if not planned:
+        return 0
+    result = db.table("discovery_targets").upsert([
+        {"url": url, "host": host, "source": "article_link", "source_feed_id": feed_id}
+        for host, url in planned.items()
+    ], on_conflict="url", ignore_duplicates=True).execute()
+    for row in result.data or []:
+        known[row["host"]] = str(row["id"])
+    raced = [url for host, url in planned.items() if host not in known]
+    if raced:
+        rows = db.table("discovery_targets").select("id,host,url").in_("url", raced).execute()
+        for row in rows.data or []:
+            known.setdefault(row["host"], str(row["id"]))
+    return len(result.data or [])
 
 
 def _schedule_next_harvest(db: "Client", feed_id: str, *, success: bool = True,

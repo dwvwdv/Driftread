@@ -8,7 +8,7 @@
 
 `feeds.fulltext_policy` 的 `rss` 沿用原有 RSS 快取正文；`summary_only` 立即令讀取層的 `content` 為 null、`fulltext_allowed` 為 false。原始正文繼續供抓取與保存流程使用。兩種政策均保留 feed 提供的 title／author；`summary_only` 的 summary 先移除 HTML 再限制最多 500 字元，避免完整 RSS description 繞過正文限制。摘要不從被禁止的 content 衍生。`rss` 只表示部署設定允許目前閱讀方式，不代表系統判定出版者授予任意再散布授權；其他出口仍應按自身產品政策限制內容，例如 RSS remix 使用摘要及原文連結。
 
-搜尋相關度、命中條件及片段同樣依閱讀層許可的 title／summary（含摘要模式的裁切）／author／content 計算。原始 `articles.search_vector` 的 GIN 索引僅用於篩選候選，接著以 publication 向量重新檢查；禁止的正文既不能造成命中，也不能影響 rank 或片段。政策更新即時生效，無需重建索引。
+搜尋相關度與命中條件依 title、摘要（移除 HTML 後前 500 字元，與 `summary_only` 的裁切相同）與 author 計算，**不索引正文**（`20261210000300_lean_pipeline.sql`）：兩種正文政策得到同一個向量，所以 publication 直接沿用 `articles.search_vector` 與其 GIN 索引，禁止的正文不可能造成命中或影響 rank，政策更新即時生效，無需重建索引。正文縮減也不改變搜尋結果。代價是只出現在正文中的詞查不到；正文向量平均比正文本身還大，見 [容量上限](CRAWLER_OPERATIONS.md#容量上限)。
 
 View 使用 `security_invoker=true`，僅 `service_role` 具 SELECT；anon／authenticated 的原始 `articles` SELECT 已撤銷，防止 Data API 繞過正文或來源限制。內部 RPC 僅 backend 可執行；所有使用者資料 join 仍自行帶 `user_id`，因 backend 的 service_role 繞過 RLS。
 

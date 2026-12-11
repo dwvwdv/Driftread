@@ -31,7 +31,7 @@ _MAX_QUERY_LEN = 200
     response_model=PaginatedArticleSearchResults,
     dependencies=[Depends(rate_limit("search_publications"))],
 )
-async def search_articles(
+def search_articles(
     q: str = Query(..., min_length=1, max_length=_MAX_QUERY_LEN),
     language: str | None = None,
     cursor: str | None = None,
@@ -82,7 +82,7 @@ async def search_articles(
     response_model=PaginatedFeedSearchResults,
     dependencies=[Depends(rate_limit("search_feeds"))],
 )
-async def search_feeds(
+def search_feeds(
     q: str = Query(..., min_length=1, max_length=_MAX_QUERY_LEN),
     language: str | None = None,
     cursor: str | None = None,

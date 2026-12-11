@@ -60,24 +60,24 @@ def test_hidden_sources_return_no_readable_metadata(role):
 async def test_catalog_filter_precedes_count_and_page():
     from routers.feeds import list_feeds
     db=DB([source(),source(participation_mode='private'),source(participation_mode='signal_only')])
-    result=await list_feeds(page=1,page_size=20,search=None,db=db)
+    result=list_feeds(page=1,page_size=20,search=None,db=db)
     assert result.total==1 and len(result.items)==1
 @pytest.mark.asyncio
 async def test_source_patch_preserves_omitted_metadata():
     from routers.admin import update_source_metadata
     row=source(first_party=True,signal_group='publisher');db=DB([row])
-    await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(participation_mode='signal_only'),db=db)
+    update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(participation_mode='signal_only'),db=db)
     assert row['first_party'] is True and row['signal_group']=='publisher' and row['participation_mode']=='signal_only'
 @pytest.mark.asyncio
 async def test_source_patch_sets_and_clears_article_cap_override():
     from routers.admin import update_source_metadata
     row=source(article_cap=None);db=DB([row])
-    saved=await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=300),db=db)
+    saved=update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=300),db=db)
     assert row['article_cap']==300 and saved.article_cap==300 and row['participation_mode']=='normal'
     # Explicit null falls back to the article.cap setting; omission keeps it.
-    await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(first_party=True),db=db)
+    update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(first_party=True),db=db)
     assert row['article_cap']==300
-    saved=await update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=None),db=db)
+    saved=update_source_metadata(feed_id=UUID(row['id']),body=SourceMetadataUpdate(article_cap=None),db=db)
     assert row['article_cap'] is None and saved.article_cap is None
     for invalid in [99,100001,1.5]:
         with pytest.raises(ValidationError): SourceMetadataUpdate(article_cap=invalid)
@@ -86,23 +86,25 @@ async def test_failure_records_attempt_but_not_success():
     from services.feed_refresh import refresh_one
     db=DB();row=source()
     with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(side_effect=ValueError('fetch failed'))): result=await refresh_one(db,row)
-    assert result.status=='failed' and [a['p_ok'] for _,a in db.rpcs]==[False]
+    assert result.status=='failed' and [n for n,_ in db.rpcs]==['begin_feed_refresh','finish_feed_refresh']
+    assert db.rpcs[-1][1]['p_ok'] is False
 @pytest.mark.asyncio
 async def test_304_advances_ok_without_article_writes():
     from services.feed_refresh import refresh_one
     db=DB();row=source();fetched=SimpleNamespace(not_modified=True,etag='e',last_modified=None)
     with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)): result=await refresh_one(db,row)
-    assert result.status=='not_modified' and [a['p_ok'] for n,a in db.rpcs if n=='record_source_fetch']==[False,True]
+    assert result.status=='not_modified' and [a['p_ok'] for n,a in db.rpcs if n=='finish_feed_refresh']==[True]
     assert not any(n=='articles' for n,_,_ in db.calls)
 
 @pytest.mark.asyncio
 async def test_success_record_survives_article_ingestion_failure():
     from services.feed_refresh import refresh_one
     db=DB();row=source();fetched=SimpleNamespace(not_modified=False,parsed=SimpleNamespace(articles=[]))
-    with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)),patch('services.feed_refresh.upsert_articles',side_effect=RuntimeError('business write failed')):
+    with patch('services.feed_refresh.validate_fetch_url',new=AsyncMock(return_value=row['url'])),patch('services.feed_refresh.fetch_and_parse_conditional',new=AsyncMock(return_value=fetched)),patch('services.feed_refresh.ingest_articles',side_effect=RuntimeError('business write failed')):
         result = await refresh_one(db,row)
     assert result.status == 'failed' and result.error == 'ingest_failed'
-    assert [a['p_ok'] for n,a in db.rpcs if n=='record_source_fetch']==[False,True]
+    # The source answered: reachability advances even though our write failed.
+    assert [a['p_ok'] for n,a in db.rpcs if n=='finish_feed_refresh']==[True]
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('role',['signal_only','private'])
@@ -112,8 +114,8 @@ async def test_hidden_source_cannot_be_subscribed_or_liked(role):
     from routers.me import subscribe,set_feed_feedback
     row=source(participation_mode=role);db=DB([row],single=True)
     user=AuthUser(user_id=str(uuid4()),email='reader@example.test')
-    with pytest.raises(HTTPException): await subscribe(feed_id=UUID(row['id']),user=user,db=db)
-    with pytest.raises(HTTPException): await set_feed_feedback(feed_id=UUID(row['id']),body=FeedFeedbackCreate(feedback_type='liked'),user=user,db=db)
+    with pytest.raises(HTTPException): subscribe(feed_id=UUID(row['id']),user=user,db=db)
+    with pytest.raises(HTTPException): set_feed_feedback(feed_id=UUID(row['id']),body=FeedFeedbackCreate(feedback_type='liked'),user=user,db=db)
     assert all(name=='feeds' for name,_,_ in db.calls)
 
 @pytest.mark.asyncio
@@ -126,8 +128,8 @@ async def test_admin_legacy_reimport_preserves_source_metadata():
         def upsert(self,data,**kwargs): row.update(data); return self
         def execute(self): return SimpleNamespace(data=[row])
     db=ImportDB()
-    await import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'])]),db=db)
+    import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'])]),db=db)
     assert row['participation_mode']=='private' and row['first_party'] is True
     assert row['signal_group']=='publisher' and row['fulltext_policy']=='summary_only'
-    await import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'],participation_mode='normal',fulltext_policy='rss')]),db=db)
+    import_feeds(body=ImportFeedsRequest(feeds=[FeedCreate(title='new title',url=row['url'],participation_mode='normal',fulltext_policy='rss')]),db=db)
     assert row['participation_mode']=='normal' and row['fulltext_policy']=='rss'
