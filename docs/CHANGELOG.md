@@ -320,7 +320,7 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - CI 的 backend workflow 通過，含 Docker image build（PR 不推送 image）。
 - **未驗證**：compose 實跑、真 Supabase 套用（含 PostgREST schema reload 與 Data API 權限）、正式流量下的 `pg_stat_statements` 前後對照，以及瀏覽器擴充／PWA 對新游標的端對端同步（只有後端單元測試與既有前端測試）。上述 API 與評審的倍數是本機 harness／合成資料，不是正式環境量測。
 
-## 階段六十一：閱讀流鍵盤快捷鍵（PR 待定，2026-12-11）
+## 階段六十一：閱讀流鍵盤快捷鍵（PR #124，2026-12-11）
 
 「我的閱讀」是主要閱讀入口，但只能用滑鼠逐篇點標題、點勾勾，一次看幾十篇時操作成本高。這次只改前端，沿用既有的已讀 API 與文章頁，不新增後端端點。
 
