@@ -336,6 +336,41 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀 `folder_id` 與 `user_folders`，可以直接回滾應用程式；不需要刪表。
 
+## 閱讀與搜尋的加法 migration（PR #131、#132、#135、#136）
+
+`20261211080000_stream_folder_filter.sql`、`20261211090000_duplicate_subscriptions.sql`、`20261211100000_stream_mute_keywords.sql`、`20261211110000_search_subscribed.sql` 由 API 的 migration runner 套用。前兩支與第四支只新增 service-only 函式；`stream_mute_keywords` 新增 `user_mute_keywords` 表（RLS owner-only），並以相同簽章 `CREATE OR REPLACE` 三支閱讀流函式（`list_reading_publications`、`list_reading_publications_by_folder`、`reading_stream_unread_counts`），只多一個靜音條件。沒有新的環境變數或 Dashboard 設定。
+
+照一般順序先更新 API、確認 ledger，再更新 worker 與 frontend。舊版前端不呼叫新端點，新版 API 對舊前端相容。
+
+**回滾**：舊版程式碼不讀新表與新函式，可以直接回滾應用程式；靜音條件留在資料庫函式裡，沒有設定關鍵字的使用者結果與舊版相同。
+
+## 從 2026-10 版一次升級到 2026-12 版
+
+正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十支 migration：`20261030010000_article_ttl` 到 `20261211110000_search_subscribed`。各支的細節在上方對應段落；這裡只列一次升級的順序。
+
+**部署前**
+
+1. 確認資料庫備份可還原。`20261210000300_lean_pipeline` 會刪表，見「精簡管線」。
+2. `git pull` 取得新的 `docker-compose.yml`。新的預設值（儲存護欄 250 MB、資料庫配額 500 MB、抓取並發 10、正文縮減 14 天／每批 1000 篇／每 60 分鐘）只有在 compose 檔更新後才會生效；`.env` 有寫同名變數時以 `.env` 為準。
+3. `.env` 的 `DATABASE_URL` 用 Supabase 的 session pooler（port 5432）或直連字串；migration 的 advisory lock、`SET ROLE service_role` 與 VACUUM 維護都需要 session 連線，不要用 transaction pooler（port 6543）。
+4. 在 Supabase SQL Editor 用 `SHOW server_version;` 確認 15 以上（`user_folders` 需要）。
+
+**部署**
+
+1. `docker compose stop worker api`（不要讓舊 worker 與新 schema 混跑）
+2. `docker compose pull`
+3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十支 `Applied:` 且健康檢查轉綠
+4. `docker compose up -d worker frontend`
+
+**部署後**
+
+1. `docker compose config | grep -E 'DRIFTREAD_STORAGE_LIMIT_MB|DATABASE_QUOTA_MB|FEED_REFRESH_CONCURRENCY|ARTICLE_RETENTION_'` 確認 `api` 與 `worker` 一致。
+2. worker log 沒有 `Feed refresh paused`。
+3. 後台「總覽」：每來源文章上限已啟用、文章到期刪除預設停用（沒有設定列時不會自行刪除）、「資料庫容量與維護」顯示兩張表已調整 Autovacuum。
+4. Supabase Dashboard → Database → Advisors 跑一次，確認沒有新的公開存取或缺 grant。
+
+**回滾**：`20261210000300_lean_pipeline` 之後不能只回退 image，見「精簡管線」的回滾說明。
+
 ## 更新後端依賴
 
 `backend/requirements.txt` 寫正式映像需要的套件與允許範圍，`backend/requirements-dev.txt` 在它之上加測試工具（pytest），`backend/constraints.txt` 寫兩者實際安裝的確切版本。Docker 映像用 `pip install -r requirements.txt -c constraints.txt`，CI 用 `-r requirements-dev.txt -c constraints.txt`，所以只要 `constraints.txt` 沒改，重建映像就裝到同一組版本。
