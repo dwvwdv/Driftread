@@ -1,0 +1,5 @@
+# 映像內會重新 npm ci 與 build，本機產物不要送進 build context。
+node_modules/
+dist/
+.angular/
+coverage/

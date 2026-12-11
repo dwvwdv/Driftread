@@ -241,7 +241,7 @@ python3 scripts/gen_env.py
 ```bash
 # Backend（terminal 1）
 cd backend
-pip install -r requirements.txt
+pip install -r requirements-dev.txt -c constraints.txt   # 含 pytest；正式映像只裝 requirements.txt
 uvicorn main:app --reload --env-file ../.env   # http://localhost:8000，docs 在 /docs
 
 # Backend 測試（在 backend/ 底下）
