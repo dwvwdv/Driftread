@@ -401,9 +401,9 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       （新增 `docs/RUNBOOK.md`；順便發現 GHCR image 過去只打 `:latest` tag、沒有任何可回滾的
       版本化 tag，一併把 `.github/workflows/{backend,frontend}.yml` 改成同時打
       `sha-<commit sha>`，回滾 runbook 才有真的能操作的步驟）
-- [ ] backend Python dependencies 改為可重現安裝：鎖定版本或提交 lockfile，避免只寫無上限的最低版本。
-      （本 sandbox 的 pip index allowlist 擋掉 PyPI，無法在本機解析版本產生真的 lockfile，
-      留給有網路的環境做）
+- [x] backend Python dependencies 改為可重現安裝：鎖定版本或提交 lockfile，避免只寫無上限的最低版本。
+      （PR #127：`backend/constraints.txt` 鎖定含間接依賴的確切版本，Dockerfile 與 CI 都以
+      `-c constraints.txt` 安裝，`tests/test_dependency_constraints.py` 守住；先前漏勾）
 - [ ] 定期檢查 Supabase changelog 與 auth／Data API breaking changes。
 
 ### Auth 與安全
@@ -466,7 +466,9 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       點——讀者先按 跳過 再等訂閱回應時牌堆會前進兩格，而 `next()` 只進不退，中間那張推薦就
       這樣沒被看過就從這批消失。修法：成功回呼只在「畫面上仍是當初按下訂閱的那張卡」時才
       `next()`，`rec.like()` 這個較強的正向訊號照樣記錄）
-- [ ] backend 測試中的 DNS／外部網路依賴全部 mock，讓測試在隔離環境可重現。
+- [x] backend 測試中的 DNS／外部網路依賴全部 mock，讓測試在隔離環境可重現。
+      （`backend/tests/conftest.py` 在整個測試期間擋住對外 DNS 查詢與連線，只放行 loopback
+      與 IP 字面值的本地解析；漏 mock 的測試會立刻失敗，`tests/test_network_guard.py` 守住）
 
 ## 建議開發批次
 
