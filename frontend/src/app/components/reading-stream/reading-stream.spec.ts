@@ -7,7 +7,7 @@ import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ToastService } from '../../ui/toast/toast';
-import { PaginatedStream, StreamArticle, UnreadSummary } from '../../models';
+import { PaginatedStream, StreamArticle, UNFILED_FOLDER, UnreadSummary, UserFolder } from '../../models';
 
 const article = (id: string, overrides: Partial<StreamArticle> = {}): StreamArticle => ({
   id,
@@ -28,23 +28,32 @@ describe('ReadingStream', () => {
   let streamPage: PaginatedStream;
   let confirmCalls: number;
   let markAllCalls: unknown[];
-  let getStreamCalls: { feedId?: string | null; unreadOnly?: boolean }[];
+  let getStreamCalls: { feedId?: string | null; folder?: string | null; unreadOnly?: boolean }[];
+  let folders: UserFolder[];
+  let listFoldersCalls: number;
   let heatCalls: { feedId?: string | null; unreadOnly?: boolean }[];
 
-  function setup() {
+  function setup(summaryOverride?: UnreadSummary, folderList: UserFolder[] = []) {
+    folders = folderList;
     streamPage = { items: [article('a'), article('b', { is_read: true })], next_cursor: null };
     confirmCalls = 0;
     markAllCalls = [];
     getStreamCalls = [];
     heatCalls = [];
+    listFoldersCalls = 0;
 
     const unreadSummary: UnreadSummary = {
       total_unread: 1,
       feeds: [{ feed_id: 'feed-1', feed_title: 'Feed One', unread_count: 1 }],
     };
+    if (summaryOverride) Object.assign(unreadSummary, summaryOverride);
 
     const me = {
-      getStream: (opts: { feedId?: string | null; unreadOnly?: boolean }) => {
+      listFolders: () => {
+        listFoldersCalls++;
+        return of(folders);
+      },
+      getStream: (opts: { feedId?: string | null; folder?: string | null; unreadOnly?: boolean }) => {
         getStreamCalls.push(opts);
         return of(streamPage);
       },
@@ -170,6 +179,90 @@ describe('ReadingStream', () => {
     expect(page.feedId()).toBeNull();
     expect(page.unreadOnly()).toBe(false);
     expect(page.hideRead()).toBe(false);
+  });
+
+  describe('folder filter', () => {
+    const folderList: UserFolder[] = [
+      { id: 'folder-tech', name: 'Tech', position: 0, created_at: '2026-12-11T00:00:00Z' },
+      { id: 'folder-news', name: 'News', position: 1, created_at: '2026-12-11T00:00:00Z' },
+    ];
+    const summary: UnreadSummary = {
+      total_unread: 6,
+      feeds: [
+        { feed_id: 'feed-1', feed_title: 'One', unread_count: 1, folder_id: 'folder-tech' },
+        { feed_id: 'feed-2', feed_title: 'Two', unread_count: 2, folder_id: 'folder-tech' },
+        { feed_id: 'feed-3', feed_title: 'Three', unread_count: 3, folder_id: null },
+      ],
+    };
+
+    it('stays hidden for a reader with no folders', () => {
+      const { page } = setup();
+      expect(page.folderOptions()).toEqual([]);
+    });
+
+    it('sums unread per folder and lists 未分類 only when a source has no folder', () => {
+      const { page } = setup(summary, folderList);
+      expect(page.folderOptions()).toEqual([
+        { value: 'folder-tech', label: 'Tech', unread: 3 },
+        { value: 'folder-news', label: 'News', unread: 0 },
+        { value: UNFILED_FOLDER, label: '未分類', unread: 3 },
+      ]);
+    });
+
+    it('reloads the stream for the folder and narrows the source picker to it', () => {
+      const { page } = setup(summary, folderList);
+      page.onFolderFilter('folder-tech');
+      expect(getStreamCalls.at(-1)?.folder).toBe('folder-tech');
+      expect(page.feedOptions().map((f) => f.feed_id)).toEqual(['feed-1', 'feed-2']);
+      page.onFolderFilter(UNFILED_FOLDER);
+      expect(page.feedOptions().map((f) => f.feed_id)).toEqual(['feed-3']);
+    });
+
+    it('drops a source filter that falls outside the new folder', () => {
+      const { page } = setup(summary, folderList);
+      page.onFeedFilter('feed-3');
+      page.onFolderFilter('folder-tech');
+      expect(page.feedId()).toBeNull();
+      page.onFeedFilter('feed-1');
+      page.onFolderFilter('folder-tech');
+      expect(page.feedId()).toBe('feed-1');
+    });
+
+    it('loads folders on a full reload but not on every filter change', () => {
+      const { page } = setup(summary, folderList);
+      const before = listFoldersCalls;
+      page.onFolderFilter('folder-tech');
+      page.onUnreadOnly(true);
+      expect(listFoldersCalls).toBe(before);
+      page.reload();
+      expect(listFoldersCalls).toBe(before + 1);
+    });
+
+    it('clears the folder when switching to personal heat', () => {
+      const { page } = setup(summary, folderList);
+      page.onFolderFilter('folder-tech');
+      page.onMode('heat');
+      expect(page.folder()).toBeNull();
+    });
+
+    it('markScopeRead scopes to the folder in force', async () => {
+      const { page } = setup(summary, folderList);
+      page.onFolderFilter('folder-tech');
+      await page.markScopeRead();
+      expect(markAllCalls).toEqual([{ folder_id: 'folder-tech' }]);
+      page.onFolderFilter(UNFILED_FOLDER);
+      await page.markScopeRead();
+      expect(markAllCalls.at(-1)).toEqual({ unfiled: true });
+    });
+
+    it('falls back to every folder when the chosen folder no longer exists', () => {
+      const { page } = setup(summary, folderList);
+      page.onFolderFilter('folder-news');
+      folders = [folderList[0]];
+      page.reload();
+      expect(page.folder()).toBeNull();
+      expect(getStreamCalls.at(-1)?.folder).toBeUndefined();
+    });
   });
 
   describe('keyboard shortcuts', () => {

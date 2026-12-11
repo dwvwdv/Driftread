@@ -314,6 +314,8 @@ class FeedUnreadCount(BaseModel):
     feed_id: UUID
     feed_title: str
     unread_count: int
+    # The caller's own folder for this subscription; None means 未分類.
+    folder_id: UUID | None = None
 
 
 class UnreadSummary(BaseModel):
@@ -331,6 +333,10 @@ class MarkAllReadRequest(BaseModel):
     article_ids: list[UUID] | None = Field(default=None, max_length=500)
     feed_id: UUID | None = None
     before: datetime | None = None
+    # One of the caller's folders, or `unfiled` for 未分類; the two are
+    # mutually exclusive (routers/me.py rejects both at once).
+    folder_id: UUID | None = None
+    unfiled: bool = False
 
 
 class MarkAllReadResult(BaseModel):

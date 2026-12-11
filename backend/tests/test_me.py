@@ -659,3 +659,131 @@ def test_stream_unread_counts_sums_total(client):
     name, params = mock_db.rpc.call_args[0]
     assert name == "reading_stream_unread_counts"
     assert params == {"p_user_id": "user-abc"}
+
+
+def test_list_stream_passes_folder_filter_to_rpc(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+
+    resp = c.get(
+        "/api/me/stream",
+        params={"folder_id": "44444444-4444-4444-4444-444444444444"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "list_reading_publications_by_folder"
+    assert params["p_folder_id"] == "44444444-4444-4444-4444-444444444444"
+    assert params["p_unfiled"] is False
+    assert params["p_user_id"] == "user-abc"
+
+
+def test_list_stream_passes_unfiled_filter_to_rpc(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+
+    resp = c.get(
+        "/api/me/stream",
+        params={"unfiled": "true"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "list_reading_publications_by_folder"
+    assert params["p_folder_id"] is None
+    assert params["p_unfiled"] is True
+
+
+def test_list_stream_rejects_folder_and_unfiled_together(client):
+    c, mock_db = client
+    resp = c.get(
+        "/api/me/stream",
+        params={"folder_id": "44444444-4444-4444-4444-444444444444", "unfiled": "true"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert resp.status_code == 422
+    mock_db.rpc.assert_not_called()
+
+
+def test_list_stream_cursor_is_bound_to_its_folder(client):
+    """A cursor minted for one folder can't page another folder's stream,
+    and an unfiltered cursor keeps working unchanged."""
+    c, mock_db = client
+    from utils import cursor_scope, encode_scoped_cursor
+    position = base64.urlsafe_b64encode(
+        b"2026-08-14T10:00:00+00:00|11111111-1111-1111-1111-111111111111"
+    ).decode()
+    folder = "44444444-4444-4444-4444-444444444444"
+    cursor = encode_scoped_cursor(position, cursor_scope(
+        "stream", user_id="user-abc", feed_id=None, unread_only=False, folder_id=folder))
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+
+    other = c.get(
+        "/api/me/stream",
+        params={"cursor": cursor, "folder_id": "55555555-5555-5555-5555-555555555555"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    same = c.get(
+        "/api/me/stream",
+        params={"cursor": cursor, "folder_id": folder},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert other.status_code == 400
+    assert same.status_code == 200
+
+
+def test_mark_all_read_passes_folder_scope_to_rpc(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[{"marked": 2}])
+
+    resp = c.post(
+        "/api/me/reads/mark-all",
+        json={"folder_id": "44444444-4444-4444-4444-444444444444"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "mark_reading_stream_read_by_folder"
+    assert params["p_folder_id"] == "44444444-4444-4444-4444-444444444444"
+    assert params["p_unfiled"] is False
+    assert params["p_feed_id"] is None
+    assert params["p_user_id"] == "user-abc"
+
+
+def test_mark_all_read_rejects_folder_and_unfiled_together(client):
+    c, mock_db = client
+    resp = c.post(
+        "/api/me/reads/mark-all",
+        json={"folder_id": "44444444-4444-4444-4444-444444444444", "unfiled": True},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert resp.status_code == 422
+    mock_db.rpc.assert_not_called()
+
+
+def test_stream_unread_counts_carries_folder(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(
+        data=[
+            {"feed_id": "22222222-2222-2222-2222-222222222222", "feed_title": "A", "unread_count": 3},
+            {"feed_id": "33333333-3333-3333-3333-333333333333", "feed_title": "B", "unread_count": 1},
+        ]
+    )
+    folders_query = mock_db.table.return_value.select.return_value.eq.return_value
+    folders_query.execute.return_value = MagicMock(data=[
+        {"feed_id": "22222222-2222-2222-2222-222222222222", "folder_id": "44444444-4444-4444-4444-444444444444"},
+        {"feed_id": "33333333-3333-3333-3333-333333333333", "folder_id": None},
+    ])
+
+    resp = c.get("/api/me/stream/unread-counts", headers={"Authorization": f"Bearer {_token()}"})
+
+    assert resp.status_code == 200
+    feeds = resp.json()["feeds"]
+    assert feeds[0]["folder_id"] == "44444444-4444-4444-4444-444444444444"
+    assert feeds[1]["folder_id"] is None
+    mock_db.table.assert_called_with("user_feeds")
+    mock_db.table.return_value.select.return_value.eq.assert_called_with("user_id", "user-abc")

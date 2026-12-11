@@ -323,7 +323,7 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 - [x] Feed 可加入多個資料夾，或明確限制為單一資料夾並在資料模型中固定。
       （固定為單一資料夾：`user_feeds.folder_id`，以 `(user_id, folder_id)` 複合外鍵指向
       `user_folders(user_id, id)`，訂閱不可能指到別人的資料夾；刪除時 `ON DELETE SET NULL
-      (folder_id)`。「我的閱讀」依資料夾篩選尚未做）
+      (folder_id)`。「我的閱讀」依資料夾篩選見 `20261211080000_stream_folder_filter.sql` 與 `components/reading-stream`）
 - [x] OPML 匯出保留資料夾與自訂名稱。
       （資料夾依使用者排序成為父 outline，未分類留在最上層；有 `custom_title` 時以它命名）
 - [x] 支援來源靜音／暫停，不必取消訂閱。
@@ -478,7 +478,7 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 6. [x] 回饋持久化、可解釋推薦權重與推薦理由。
 7. [~] Feed 完整文章分頁、全文搜尋與資料夾管理。
       （Feed 完整文章分頁與全文搜尋已完成，見上方「Feed 完整文章列表」／「全文搜尋」；
-      資料夾管理已完成，見上方「資料夾與來源控制」；「我的閱讀」依資料夾篩選尚未做）
+      資料夾管理與「我的閱讀」依資料夾篩選已完成，見上方「資料夾與來源控制」）
 8. [ ] 查詢效能、migration lock、JWT/JWKS、extension auth 與 CI hardening。
 
 ## 完成定義

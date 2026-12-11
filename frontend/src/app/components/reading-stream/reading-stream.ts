@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
-import { StreamArticle } from '../../models';
+import { MeService } from '../../services/me';
+import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { ConfirmService } from '../../ui/confirm/confirm';
@@ -38,8 +39,14 @@ export class ReadingStream {
   private toast = inject(ToastService);
   private router = inject(Router);
   private document = inject(DOCUMENT);
+  private me = inject(MeService);
 
+  readonly unfiled = UNFILED_FOLDER;
   feedId = signal<string | null>(null);
+  /** One of the reader's folder ids, UNFILED_FOLDER for 未分類, or null for
+   * every folder. Timeline only: switching to personal heat clears it. */
+  folder = signal<string | null>(null);
+  folders = signal<readonly UserFolder[]>([]);
   unreadOnly = signal(false);
   hideRead = signal(false);
   error = signal('');
@@ -51,6 +58,32 @@ export class ReadingStream {
   visibleItems = computed(() => {
     const items = this.stream.items();
     return this.hideRead() ? items.filter((a) => !a.is_read) : items;
+  });
+
+  /** Folder picker entries with unread summed over each folder's sources;
+   * 未分類 is listed only when some source sits in no folder. Empty when the
+   * reader has no folders, which hides the picker altogether. */
+  folderOptions = computed(() => {
+    const folders = this.folders();
+    if (folders.length === 0) return [];
+    const unread = new Map<string | null, number>();
+    for (const f of this.stream.feedCounts()) {
+      const key = f.folder_id ?? null;
+      unread.set(key, (unread.get(key) ?? 0) + f.unread_count);
+    }
+    const options = folders.map((f) => ({ value: f.id, label: f.name, unread: unread.get(f.id) ?? 0 }));
+    if (this.stream.feedCounts().some((f) => !f.folder_id)) {
+      options.push({ value: UNFILED_FOLDER, label: '未分類', unread: unread.get(null) ?? 0 });
+    }
+    return options;
+  });
+
+  /** The source picker, narrowed to the chosen folder. */
+  feedOptions = computed(() => {
+    const folder = this.folder();
+    const feeds = this.stream.feedCounts();
+    if (!folder) return feeds;
+    return feeds.filter((f) => (folder === UNFILED_FOLDER ? !f.folder_id : f.folder_id === folder));
   });
 
   rows = computed(() =>
@@ -80,7 +113,7 @@ export class ReadingStream {
 
   get emptyMessage(): string {
     if (this.mode() === 'heat') return '近期沒有符合你偏好的文章。';
-    if (this.feedId() || this.unreadOnly() || this.hideRead()) {
+    if (this.feedId() || this.folder() || this.unreadOnly() || this.hideRead()) {
       return '沒有符合目前篩選條件的文章。';
     }
     return '訂閱一些信息源，文章就會出現在這裡。';
@@ -105,41 +138,76 @@ export class ReadingStream {
     });
   }
 
+  /** Full refresh (first visit, the refresh button, `r`): folders too. */
   reload(): void {
+    this.loadFolders();
+    this.loadStream();
+  }
+
+  /** Counts and the first page for the current filters. */
+  private loadStream(): void {
     this.error.set('');
     this.stream.loadCounts((e) => this.toast.danger(apiMessage(e, '讀取未讀數失敗')));
     this.stream.load(
-      { feedId: this.feedId(), unreadOnly: this.unreadOnly(), mode: this.mode() },
+      { feedId: this.feedId(), folder: this.folder(), unreadOnly: this.unreadOnly(), mode: this.mode() },
       (e) => this.error.set(apiMessage(e, '讀取閱讀流失敗')),
     );
   }
 
   onUnreadOnly(checked: boolean): void {
     this.unreadOnly.set(checked);
-    this.reload();
+    this.loadStream();
   }
 
   onMode(value: string): void {
     this.mode.set(value === 'heat' ? 'heat' : 'timeline');
-    this.reload();
+    if (this.mode() === 'heat') this.folder.set(null);
+    this.loadStream();
   }
 
   onFeedFilter(value: string): void {
     this.feedId.set(value || null);
-    this.reload();
+    this.loadStream();
+  }
+
+  /** Narrows the timeline to one folder (or 未分類). A source filter that
+   * falls outside the new folder is dropped rather than left matching nothing. */
+  onFolderFilter(value: string): void {
+    this.folder.set(value || null);
+    const feed = this.feedId();
+    if (feed && !this.feedOptions().some((f) => f.feed_id === feed)) this.feedId.set(null);
+    this.loadStream();
+  }
+
+  /** Folder names and order for the picker. A failure only leaves the picker
+   * hidden; the stream itself still loads. */
+  private loadFolders(): void {
+    this.me.listFolders().subscribe({
+      next: (folders) => {
+        this.folders.set(folders);
+        const folder = this.folder();
+        // The chosen folder was deleted elsewhere: fall back to every folder.
+        if (folder && folder !== UNFILED_FOLDER && !folders.some((f) => f.id === folder)) {
+          this.folder.set(null);
+          this.loadStream();
+        }
+      },
+      error: () => this.folders.set([]),
+    });
   }
 
   clearFilters(): void {
     this.mode.set('timeline');
     this.feedId.set(null);
+    this.folder.set(null);
     this.unreadOnly.set(false);
     this.hideRead.set(false);
-    this.reload();
+    this.loadStream();
   }
 
   loadMore(): void {
     this.stream.loadMore(
-      { feedId: this.feedId(), unreadOnly: this.unreadOnly() },
+      { feedId: this.feedId(), folder: this.folder(), unreadOnly: this.unreadOnly() },
       (e) => this.toast.danger(apiMessage(e, '載入更多失敗')),
     );
   }
@@ -261,22 +329,33 @@ export class ReadingStream {
     );
   }
 
+  /** Label of the folder filter in force, for the mark-all prompt and button. */
+  folderLabel = computed(() => {
+    const folder = this.folder();
+    if (!folder) return null;
+    return this.folderOptions().find((f) => f.value === folder)?.label ?? '此資料夾';
+  });
+
   async markScopeRead(): Promise<void> {
     const scopedFeed = this.feedId();
+    const scopedFolder = this.folder();
     const scopedFeedTitle = scopedFeed
       ? (this.stream.feedCounts().find((f) => f.feed_id === scopedFeed)?.feed_title ?? '此來源')
       : null;
+    const folderLabel = this.folderLabel();
     const ok = await this.confirm.ask({
       heading: '全部標為已讀',
       body: scopedFeedTitle
         ? `將把「${scopedFeedTitle}」的所有文章標記為已讀，包含尚未載入的部分。`
-        : '將把目前所有已訂閱來源的文章標記為已讀，包含尚未載入的部分。',
+        : folderLabel
+          ? `將把資料夾「${folderLabel}」裡所有來源的文章標記為已讀，包含尚未載入的部分。`
+          : '將把目前所有已訂閱來源的文章標記為已讀，包含尚未載入的部分。',
       confirmLabel: '全部標為已讀',
     });
     if (!ok) return;
 
     this.stream.markAllReadInScope(
-      scopedFeed,
+      scopedFolder ? { feedId: scopedFeed, folder: scopedFolder } : scopedFeed,
       (marked) => this.toast.info(`已標記 ${marked} 篇為已讀`),
       (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')),
     );

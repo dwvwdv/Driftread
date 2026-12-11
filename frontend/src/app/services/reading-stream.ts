@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { AuthService } from './auth';
 import { MeService } from './me';
-import { FeedUnreadCount, StreamArticle, PersonalHeatSnapshot } from '../models';
+import { FeedUnreadCount, MarkAllReadRequest, StreamArticle, PersonalHeatSnapshot, UNFILED_FOLDER } from '../models';
 
 /** Matches backend/models.py MarkAllReadRequest.article_ids' `max_length`
  * validation cap — "本頁全部已讀" must batch requests below this or a
@@ -21,8 +21,17 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * can never drift apart. */
 export interface StreamFilters {
   feedId?: string | null;
+  /** One of the reader's folder ids, or UNFILED_FOLDER for 未分類. The
+   * timeline only: personal heat has no folder scope. */
+  folder?: string | null;
   unreadOnly?: boolean;
   mode?: 'timeline' | 'heat';
+}
+
+/** The server-evaluated scope of a "mark everything read" request. */
+export interface StreamScope {
+  feedId?: string | null;
+  folder?: string | null;
 }
 
 /**
@@ -314,7 +323,10 @@ export class ReadingStreamService {
     this._heatSnapshot.set(null);
     this._nextCursor.set(null);
     const options = { feedId: filters.feedId, unreadOnly: filters.unreadOnly };
-    const request = filters.mode === 'heat' ? this.me.getPersonalHeat(options) : this.me.getStream(options);
+    const request =
+      filters.mode === 'heat'
+        ? this.me.getPersonalHeat(options)
+        : this.me.getStream(filters.folder ? { ...options, folder: filters.folder } : options);
     request.subscribe({
       next: (page) => {
         if (this.loadedFor !== requestedFor || generation !== this._itemsGeneration) return;
@@ -343,7 +355,12 @@ export class ReadingStreamService {
     const asOf = this.beginFetch();
     this._loadingMore.set(true);
     this.me
-      .getStream({ cursor, feedId: filters.feedId, unreadOnly: filters.unreadOnly })
+      .getStream({
+        cursor,
+        feedId: filters.feedId,
+        unreadOnly: filters.unreadOnly,
+        ...(filters.folder ? { folder: filters.folder } : {}),
+      })
       .subscribe({
         next: (page) => {
           if (this.loadedFor !== requestedFor || generation !== this._itemsGeneration) return;
@@ -640,19 +657,32 @@ export class ReadingStreamService {
    * the unread counts from the server, which is authoritative either way.
    */
   markAllReadInScope(
-    feedId: string | null,
+    scope: string | null | StreamScope,
     onSuccess?: (marked: number) => void,
     onError?: (err: unknown) => void,
   ): void {
+    const { feedId = null, folder = null } =
+      typeof scope === 'object' && scope !== null ? scope : { feedId: scope };
+    const body: MarkAllReadRequest = {};
+    if (feedId) body.feed_id = feedId;
+    if (folder === UNFILED_FOLDER) body.unfiled = true;
+    else if (folder) body.folder_id = folder;
+    // Which folder each loaded row's source sits in, from the same counts
+    // the folder picker sums — so only rows the server scope covered flip.
+    const folderOf = new Map(this._countsBaselineFeeds.map((f) => [f.feed_id, f.folder_id ?? null]));
+    const inFolder = (feed: string) =>
+      !folder || (folder === UNFILED_FOLDER ? folderOf.get(feed) == null : folderOf.get(feed) === folder);
     const requestedFor = this.loadedFor;
-    this.me.markAllRead(feedId ? { feed_id: feedId } : {}).subscribe({
+    this.me.markAllRead(body).subscribe({
       next: (result) => {
         if (this.loadedFor !== requestedFor) return;
         const now = new Date().toISOString();
         const affected: string[] = [];
         this._items.update((items) =>
           items.map((a) => {
-            if (a.is_read || (feedId && a.feed_id !== feedId) || this.isPending(a.id)) return a;
+            if (a.is_read || (feedId && a.feed_id !== feedId) || !inFolder(a.feed_id) || this.isPending(a.id)) {
+              return a;
+            }
             affected.push(a.id);
             return { ...a, is_read: true, read_at: now };
           }),

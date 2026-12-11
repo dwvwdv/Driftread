@@ -15,6 +15,7 @@ import {
   PaginatedStream,
   PersonalHeatSnapshot,
   SubscribedFeed,
+  UNFILED_FOLDER,
   UnreadSummary,
   UserFolder,
   UserPreferences,
@@ -112,11 +113,15 @@ export class MeService {
     cursor?: string | null;
     limit?: number;
     feedId?: string | null;
+    /** One of the caller's folder ids, or UNFILED_FOLDER for 未分類. */
+    folder?: string | null;
     unreadOnly?: boolean;
   }): Observable<PaginatedStream> {
     let params = new HttpParams().set('limit', options.limit ?? 30);
     if (options.cursor) params = params.set('cursor', options.cursor);
     if (options.feedId) params = params.set('feed_id', options.feedId);
+    if (options.folder === UNFILED_FOLDER) params = params.set('unfiled', true);
+    else if (options.folder) params = params.set('folder_id', options.folder);
     if (options.unreadOnly) params = params.set('unread_only', true);
     return this.http.get<PaginatedStream>(`${this.base}/me/stream`, { params });
   }
