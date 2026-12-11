@@ -50,6 +50,7 @@ function dashboard(overrides: Record<string, unknown> = {}) {
           ingestActivity: () => throwError(() => new Error('not under test')),
           tableStorage: () => throwError(() => new Error('not under test')),
           globalSettings: () => throwError(() => new Error('not under test')),
+          maintenancePlan: () => throwError(() => new Error('not under test')),
           ...overrides,
         },
       },
@@ -93,6 +94,7 @@ describe('AdminDashboard operational snapshots', () => {
       'article_ttl',
     );
     expect(element.querySelector('app-article-ttl-control')).not.toBe(null);
+    expect(element.querySelector('app-db-maintenance')).not.toBe(null);
   });
 
   it('shows known empty history and distinguishes insufficient samples', () => {

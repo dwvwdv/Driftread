@@ -134,7 +134,7 @@ docker compose down
 | `SUPABASE_URL` | ✅ | Supabase 專案 URL（Dashboard → Settings → API）|
 | `SUPABASE_KEY` | ✅ | **service_role key**，非 anon key。後端需繞過 RLS 寫入 feeds / articles |
 | `SUPABASE_ANON_KEY` | ✅ | 瀏覽器用的 anon / publishable key。**不是給 backend 的** —— `frontend` 容器啟動時把它寫入 `env.js`，供 `AuthService` 讀取 |
-| `DATABASE_URL` | ✅ | 直連 PostgreSQL 連線字串，供 migration、後台 OTP／session 與永久刪除使用；需可讀取 Vault、可切換為 service_role（Dashboard → Settings → Database）|
+| `DATABASE_URL` | ✅ | 直連 PostgreSQL 連線字串，供 migration、後台 OTP／session、永久刪除與後台 VACUUM 維護使用（需 session 連線，port 5432）；需可讀取 Vault、可切換為 service_role（Dashboard → Settings → Database）|
 | `SUPABASE_JWT_SECRET` | ✅ | 驗證用戶 `Authorization: Bearer` token（Dashboard → Settings → API → JWT Settings）。仍為必填：專案尚未輪替到 JWT signing key 時送來的 HS256 token 靠它驗證 |
 | `SUPABASE_JWKS_URL` | | 覆寫預設的 JWKS 端點（`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`）。多數部署不需要設定；用 ES256／RS256 JWT signing key 的專案送來的 token 會自動走這條路徑驗證，見 `docs/SECURITY.md` |
 | `ADMIN_API_KEY` | ✅ | 外部腳本／擴充的管理 API 金鑰，由 `gen_env.py` 自動產生；瀏覽器後台不再使用 |
@@ -154,6 +154,8 @@ docker compose down
 | `FEED_DISCOVERY_ENABLED` | | 是否啟用主動發現，**預設 `false`**。詳見下方說明 |
 | `LOG_LEVEL` | | worker 的日誌等級，預設 `INFO` |
 | `ARTICLE_RETENTION_ENABLED` | | 舊正文自動縮減，**Compose 預設 `true`**；`.env` 設 `false` 停用。不經 Compose 執行時未設定視為關閉。見下方說明 |
+| `DATABASE_QUOTA_MB` | | 資料庫容量配額，預設 `500`（Supabase Free plan）；api 用於容量告警與預估，worker 在用量 ≥ 80% 時讓已啟用的 TTL／每來源上限追趕清理。見 [資料庫維護](docs/CRAWLER_OPERATIONS.md#autovacuum-調參與資料庫維護120) |
+| `DB_VACUUM_FULL_ENABLED` | | 只給 api，**預設 `false`**；開啟後台人工 VACUUM FULL（仍需逐次確認並通過回收量／配額閘門）。見 [RUNBOOK](docs/RUNBOOK.md#有條件-vacuum-full120-p2) |
 
 其餘 15 個 `FEED_DISCOVERY_*` 參數（收割批次、探測並發、禮貌延遲、robots、自動入庫門檻…）
 皆有預設值，說明見 [`.env.example`](.env.example)，完整語意見

@@ -13,6 +13,7 @@ import asyncio
 from pydantic import BaseModel, Field
 from supabase import Client
 
+from services.db_capacity import under_pressure_or_false
 from services.discovery_control import can_start as discovery_can_start
 from services.settings import load_article_cap_settings
 
@@ -21,6 +22,9 @@ MAX_CAP = 100000
 MAX_BATCH_SIZE = 1000
 BATCH_SIZE = 500
 TICK_SECONDS = 3600
+# Extra full batches per scheduled run while the database is at or above the
+# capacity warning level (#120 P1). See docs/CRAWLER_OPERATIONS.md「容量逼近時的追趕」.
+CATCHUP_BATCHES = 3
 
 
 class ArticleCapSummary(BaseModel):
@@ -31,6 +35,8 @@ class ArticleCapSummary(BaseModel):
     eligible: int = Field(ge=0)
     deleted: int = Field(ge=0)
     skipped_feeds: int = Field(ge=0)
+    # Scheduled runs only: extra batches taken under capacity pressure.
+    catchup_batches: int = Field(default=0, ge=0)
 
 
 async def enforce_article_cap(
@@ -77,8 +83,22 @@ async def article_cap_enabled(db: Client) -> bool:
 
 
 async def scheduled_enforcement(db: Client) -> ArticleCapSummary | None:
-    """At most one bounded delete; the setting is re-read on every run."""
+    """One bounded delete, plus catch-up batches under capacity pressure.
+
+    The setting is re-read on every run and before every extra batch.
+    """
     settings = await asyncio.to_thread(load_article_cap_settings, db)
     if not settings.enabled:
         return None
-    return await enforce_article_cap(db, cap=settings.max_per_feed, dry_run=False)
+    summary = last = await enforce_article_cap(db, cap=settings.max_per_feed, dry_run=False)
+    extra = 0
+    while extra < CATCHUP_BATCHES and last.eligible >= BATCH_SIZE and await under_pressure_or_false(db):
+        current = await asyncio.to_thread(load_article_cap_settings, db)
+        if not current.enabled or current.max_per_feed != settings.max_per_feed:
+            break
+        last = await enforce_article_cap(db, cap=settings.max_per_feed, dry_run=False)
+        extra += 1
+        summary = summary.model_copy(update={
+            field: getattr(summary, field) + getattr(last, field)
+            for field in ("eligible", "deleted", "skipped_feeds")})
+    return summary.model_copy(update={"catchup_batches": extra})

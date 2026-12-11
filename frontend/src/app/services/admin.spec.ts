@@ -128,6 +128,25 @@ describe('AdminService 409 handling', () => {
     apply.flush({ ...summary, dry_run: false, eligible: 3, deleted: 3 });
   });
 
+  it('reads the maintenance plan and starts allow-listed VACUUM runs', () => {
+    const service = TestBed.inject(AdminService);
+    service.maintenancePlan().subscribe();
+    const plan = httpMock.expectOne((req) => req.url.endsWith('/admin/maintenance/plan'));
+    expect(plan.request.method).toBe('GET');
+    expect(plan.request.params.get('measure')).toBe('false');
+    plan.flush({});
+    service.maintenancePlan(true).subscribe();
+    const measured = httpMock.expectOne((req) => req.url.endsWith('/admin/maintenance/plan'));
+    expect(measured.request.params.get('measure')).toBe('true');
+    measured.flush({});
+    service.startMaintenance('articles', 'vacuum_full').subscribe();
+    const start = httpMock.expectOne((req) => req.url.endsWith('/admin/maintenance/runs'));
+    expect(start.request.method).toBe('POST');
+    expect(start.request.body).toEqual({ table: 'articles', action: 'vacuum_full' });
+    expect(start.request.headers.get('x-manage-session')).toBe('otp-token');
+    start.flush({});
+  });
+
   it('uses bounded pagination and structured IDs for exploration management', () => {
     const service = TestBed.inject(AdminService);
     service.pendingTargets(50).subscribe();

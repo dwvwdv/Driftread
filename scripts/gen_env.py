@@ -67,6 +67,11 @@ OPTIONAL_MISC_DEFAULTS = {
     "ARTICLE_RETENTION_DAYS": "14",
     "ARTICLE_RETENTION_BATCH_SIZE": "1000",
     "ARTICLE_RETENTION_INTERVAL_MINUTES": "60",
+    # #120: capacity alert / TTL-cap catch-up threshold (api + worker) and the
+    # fail-closed switch for administrator-approved VACUUM FULL (api only).
+    # backend/services/db_capacity.py and db_maintenance.py hold the defaults.
+    "DATABASE_QUOTA_MB": "500",
+    "DB_VACUUM_FULL_ENABLED": "false",
 }
 
 
