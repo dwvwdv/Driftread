@@ -1,0 +1,90 @@
+import { Feed } from '../models';
+
+export type SubscriptionHealthKind = 'stopped' | 'failing' | 'quiet';
+
+export interface SubscriptionHealth {
+  kind: SubscriptionHealthKind;
+  /** Short badge text. */
+  label: string;
+  /** One sentence for the card, saying what it means for the reader. */
+  detail: string;
+}
+
+/** Outcomes the refresher records when the latest fetch did not succeed
+ * (backend/services/feed_refresh.py). */
+const FAILED_OUTCOMES = new Set([
+  'fetch_failed',
+  'fetch_timeout',
+  'http_error',
+  'parse_failed',
+  'ingest_failed',
+]);
+
+/** A source that fetched fine but has nothing to show. */
+const EMPTY_OUTCOMES = new Set(['empty_feed', 'no_usable_entries']);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** One failed fetch is usually a hiccup; only a failure that has lasted this
+ * long is worth the reader's attention. */
+export const FAILING_AFTER_DAYS = 2;
+/** A just-added source has no articles until its first fetch lands. */
+const QUIET_GRACE_DAYS = 1;
+
+function age(at: string | null | undefined, now: number): number | null {
+  if (!at) return null;
+  const t = Date.parse(at);
+  return Number.isNaN(t) ? null : now - t;
+}
+
+/**
+ * Whether a subscribed source needs the reader's attention, from the fields
+ * GET /me/feeds already returns. Deliberately conservative: it says nothing
+ * while fetching is merely paused (for example by the storage guard), since
+ * then the last recorded attempt is still a success.
+ *
+ * - stopped: the source is archived (10 failed fetches in a row, or by an
+ *   administrator), so it gets no new articles.
+ * - failing: the latest fetch failed and there has been no success for
+ *   FAILING_AFTER_DAYS days (or ever).
+ * - quiet: fetches succeed but no articles are stored for it.
+ */
+export function subscriptionHealth(feed: Feed, now: number = Date.now()): SubscriptionHealth | null {
+  if (feed.archived_at) {
+    return {
+      kind: 'stopped',
+      label: '已停止更新',
+      detail: '這個來源已停止抓取，不會再有新文章，可以考慮取消訂閱或改訂其他網址。',
+    };
+  }
+
+  const outcome = feed.last_fetch_result?.outcome ?? null;
+  if (outcome && FAILED_OUTCOMES.has(outcome)) {
+    const sinceOk = age(feed.last_ok_at, now);
+    if (sinceOk === null || sinceOk >= FAILING_AFTER_DAYS * DAY_MS) {
+      return {
+        kind: 'failing',
+        label: '抓取失敗',
+        detail:
+          sinceOk === null
+            ? '這個來源一直抓取失敗，可能網址已失效。'
+            : `已有 ${Math.floor(sinceOk / DAY_MS)} 天抓不到這個來源，可能網址已失效或網站暫時無法連線。`,
+      };
+    }
+    return null;
+  }
+
+  const sinceAdded = age(feed.created_at, now);
+  const settled = sinceAdded === null || sinceAdded >= QUIET_GRACE_DAYS * DAY_MS;
+  if (
+    settled &&
+    feed.last_ok_at &&
+    (feed.article_count === 0 || (outcome !== null && EMPTY_OUTCOMES.has(outcome)))
+  ) {
+    return {
+      kind: 'quiet',
+      label: '近期沒有新文章',
+      detail: '抓取正常，但最近沒有可顯示的文章，這個來源可能已不再更新。',
+    };
+  }
+  return null;
+}

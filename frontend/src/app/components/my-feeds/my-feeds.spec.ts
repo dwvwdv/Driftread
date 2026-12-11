@@ -684,4 +684,36 @@ describe('MyFeeds stale-response handling', () => {
       expect(selects[1].selectedOptions[0].textContent?.trim()).toBe('未分類');
     });
   });
+
+  describe('sources that need attention', () => {
+    const broken = (id: string): SubscribedFeed => ({ ...feed(id), archived_at: '2026-12-01T00:00:00Z' });
+
+    it('counts them, labels their cards and can show only them', () => {
+      const page = setup({
+        listSubscriptions: () =>
+          of([
+            { ...feed('a'), article_count: 5, last_ok_at: new Date().toISOString() },
+            broken('b'),
+          ]),
+      });
+      detect();
+
+      expect(page.health().size).toBe(1);
+      expect(root.querySelector('.health--stopped')?.textContent?.trim()).toBe('已停止更新');
+
+      page.toggleAttentionOnly();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['b']);
+      page.toggleAttentionOnly();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b']);
+    });
+
+    it('drops the filter once no source needs attention', () => {
+      const page = setup({ listSubscriptions: () => of([broken('b')]) });
+      page.toggleAttentionOnly();
+      expect(page.showAttentionOnly()).toBe(true);
+
+      page.unsubscribe(page.feeds()[0]);
+      expect(page.showAttentionOnly()).toBe(false);
+    });
+  });
 });

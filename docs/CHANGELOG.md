@@ -394,3 +394,21 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 新增 `tests/test_folders.py`（15 項：資料夾 CRUD、排序完整清單、搬移訂閱、OPML 匯出分組與匯入對應資料夾、保留既有設定、目錄標題來源）、`tests/test_user_folders_postgres.py`（6 項，真 PostgreSQL：重放、名稱唯一、複合外鍵、刪資料夾保留訂閱、刪使用者連帶刪除、`authenticated` 只看得到自己的資料夾且 `anon` 無權限）；`test_me_isolation.py` 補資料夾端點的跨使用者隔離。
 - 新增 9 個 `my-feeds.spec.ts` 案例：分組與未知資料夾、新增、搬移與回未分類、上下移與失敗回復、刪除確認與取消、重新命名、畫面上的分組標題與下拉選單。
 - 本機 backend `pytest` Python 3.13 + PostgreSQL 16 共 1888 項通過（排除 PR #122 已記錄、本機 5 秒逾時的 `test_personal_search_selective_query_uses_gin_before_projection`）；frontend `ng test` 57 files／624 tests 通過，`ng build` 通過（既有 initial bundle 預算警告由 514.72 kB 變 516.88 kB）；`scripts/check_docs.py` 通過。**未驗證**：正式 Supabase 套用 migration 與實機瀏覽器操作。
+
+## 階段六十四：我的訂閱標出需要留意的來源（PR #126，2026-12-11）
+
+來源網址失效或網站停更時，讀者只會覺得「這個來源好久沒文章」，要自己去猜原因。「我的訂閱」現在直接標出來。只改前端，判斷只用 `GET /me/feeds` 原本就回傳的 `archived_at`、`last_ok_at`、`last_fetch_result`、`article_count`、`created_at`。
+
+- `shared/subscription-health.ts` 分三種：已封存（連續 10 次抓取失敗被系統停用，或管理員封存）是「已停止更新」；最近一次抓取失敗、而且 2 天以上沒有成功（或從未成功）是「抓取失敗」，會寫出幾天；抓取正常但沒有任何文章，或最近一次是空 feed，是「近期沒有新文章」。
+- 刻意保守：單次失敗不標；剛加入不到一天、或還沒抓過的來源不算「沒有文章」；儲存護欄暫停抓取時最後一筆紀錄仍是成功，所以不會把所有來源都標成失敗。
+- 頁首顯示「有 N 個來源需要留意」，可切換只看這些來源（與資料夾分組並存）；全部處理完後篩選自動解除。卡片上加上標籤與一句說明。
+- TODO 把 PR #125 已完成、但另一處還沒打勾的「OPML export 保留 folder 與自訂名稱」補勾，並把「失效來源、長期未更新來源與重複來源的管理畫面」拆成已完成的前兩者與待做的重複來源。
+
+### 沒做的事
+
+- 重複來源偵測與合併的管理畫面。
+- 「沒有文章」以目前保存的文章判斷；文章保留期（預設 14 天）以前的更新紀錄不在資料庫裡，所以不顯示「幾個月沒更新」這種長期數字。
+
+### 驗證
+
+- 新增 `subscription-health.spec.ts` 8 項（健康、封存優先、單次失敗不標、持續失敗與天數、從未成功、暫停不誤報、沒有文章、新來源寬限）與 `my-feeds.spec.ts` 2 項（數量、標籤、只看這些來源、篩選自動解除）。

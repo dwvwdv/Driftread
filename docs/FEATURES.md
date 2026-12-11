@@ -13,7 +13,7 @@
 | 文章預覽與全文閱讀 | ✅ | feed 詳情帶完整文章列表（cursor 分頁「載入更多」，登入後每篇可直接切換已讀／收藏）；閱讀頁顯示快取的全文（`content` 走 `[innerHTML]` 由 DomSanitizer 過濾，`summary` 是純文字預覽）| `routers/articles.py`、`rss_parser.py`、`components/feed-detail`、`components/article-reader` |
 | 猜你喜歡 | ✅ | 以訂閱、偏好與已登入者的持久化回饋（喜歡／不喜歡／跳過、收藏來源）推出未訂閱的 feed，以「喜歡 / 跳過」按鈕表態（無滑動手勢），卡片附「推薦理由」，另有「再推薦一批」 | `routers/recommendations.py`、`components/recommendations` |
 | 用戶系統 | ✅ | Supabase Auth（email / password）；JWT 由後端驗證，依 token `alg` 分流 HS256 shared secret 或 JWKS（ES256／RS256，見 `docs/SECURITY.md` #31）。前端 Supabase 設定由 `frontend` 容器啟動時 render 進 `env.js`（runtime config），官方 GHCR image 帶對的環境變數即可用，見第 4 節 | `auth.py`、`services/auth.ts`、`services/runtime-config.ts` |
-| 訂閱 / 已讀 / 收藏 / 稍後讀 | ✅ | 均為 per-user，資料表開 RLS owner policy。訂閱狀態由前端 `SubscriptionService` 統一管理（單一快取，樂觀更新 + 失敗回滾），feed 詳情、目錄卡片與 Discover 已收錄結果都可直接訂閱；未登入操作會先導向登入頁，登入後回到原頁面並完成訂閱。「我的訂閱」每筆訂閱可設定自訂顯示名稱（`custom_title`），只影響該使用者自己看到的名稱，不改動 feed 目錄本身的標題；每筆訂閱也可靜音／暫停（`muted_at`），靜音後仍在「我的訂閱」列表中（可隨時取消靜音），但不再出現在「我的閱讀」的文章時間流與未讀數裡，不必真的取消訂閱。使用者可建立、重新命名、上下調整順序與刪除自己的資料夾（每人最多 100 個，名稱不分大小寫不可重複），每筆訂閱最多放在一個資料夾，「我的訂閱」依資料夾分組顯示、沒放的在「未分類」；刪除資料夾只把訂閱移回未分類。OPML 匯出保留資料夾與自訂名稱，匯入時把 outline 群組對應成使用者資料夾 | `routers/me.py`、`services/subscription.ts`、`components/my-feeds`、`components/feed-detail`、`components/feed-list`、`components/discover`、`components/bookmarks` |
+| 訂閱 / 已讀 / 收藏 / 稍後讀 | ✅ | 均為 per-user，資料表開 RLS owner policy。訂閱狀態由前端 `SubscriptionService` 統一管理（單一快取，樂觀更新 + 失敗回滾），feed 詳情、目錄卡片與 Discover 已收錄結果都可直接訂閱；未登入操作會先導向登入頁，登入後回到原頁面並完成訂閱。「我的訂閱」每筆訂閱可設定自訂顯示名稱（`custom_title`），只影響該使用者自己看到的名稱，不改動 feed 目錄本身的標題；每筆訂閱也可靜音／暫停（`muted_at`），靜音後仍在「我的訂閱」列表中（可隨時取消靜音），但不再出現在「我的閱讀」的文章時間流與未讀數裡，不必真的取消訂閱。使用者可建立、重新命名、上下調整順序與刪除自己的資料夾（每人最多 100 個，名稱不分大小寫不可重複），每筆訂閱最多放在一個資料夾，「我的訂閱」依資料夾分組顯示、沒放的在「未分類」；刪除資料夾只把訂閱移回未分類。OPML 匯出保留資料夾與自訂名稱，匯入時把 outline 群組對應成使用者資料夾。需要留意的來源會在卡片上標出：已封存的是「已停止更新」，最近一次抓取失敗且 2 天以上沒有成功的是「抓取失敗」，抓取正常但沒有文章的是「近期沒有新文章」；頁首顯示數量並可只看這些來源。抓取只是暫停（例如儲存護欄）時最後一筆仍是成功，不會誤報 | `routers/me.py`、`services/subscription.ts`、`components/my-feeds`、`components/feed-detail`、`components/feed-list`、`components/discover`、`components/bookmarks` |
 | **我的閱讀流** | ✅ | 跨所有已訂閱來源聚合的文章時間流，主要閱讀入口（`/me/stream`）。cursor 分頁（不一次載入全部）、總未讀數與各來源未讀數、「只看未讀」／「隱藏已讀」／來源篩選、單篇標記已讀／未讀（樂觀更新 + 失敗回滾）、目前頁面全部已讀與明確範圍（單一來源／整個閱讀流，帶確認對話框）全部已讀。鍵盤快捷鍵：`j`／`k` 上下篇、`o`／`Enter` 開文章、`v` 新分頁開原文、`m` 切換已讀、`r` 重新整理、`?` 說明（輸入框內與按修飾鍵時不攔截）。「我的訂閱」保留來源管理（訂閱清單、OPML）| `routers/me.py`、`migrations/015_reading_stream.sql`、`services/reading-stream.ts`、`components/reading-stream` |
 | Auto-discover | ✅ | 貼任意網址自動找出 RSS / Atom feed（使用者觸發） | `services/feed_discovery.py`、`routers/discover.py` |
 | **主動發現新的 RSS 源** | ✅ | 平台自己挖：文章外連 / blogroll / 目錄頁 → 待探測佇列 → 探測 → 候選審核佇列 → 入庫。**預設關閉**（`FEED_DISCOVERY_ENABLED`）| `services/link_harvest.py`、`directory_sources.py`、`discovery_probe.py`、`discovery_candidates.py`、`discovery.py`、`robots.py` |
@@ -430,7 +430,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）|
 | `/login` | `login` |
 | `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下）|
-| `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、OPML；不再是主要閱讀入口）|
+| `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、OPML；不再是主要閱讀入口）|
 | `/me/bookmarks` | `bookmarks` |
 | `/me/digest` | `daily-digest`（登入後的每日摘要） |
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）|
