@@ -66,6 +66,17 @@ export interface SubscribedFeed extends Feed {
    * 暫停」) — excluded from 我的閱讀's stream and unread counts, but still
    * listed and manageable here. Set via PATCH /me/feeds/{feed_id}. */
   muted_at: string | null;
+  /** The caller's own folder for this subscription; null means 未分類.
+   * Set via PATCH /me/feeds/{feed_id}. */
+  folder_id: string | null;
+}
+
+/** One of the caller's folders (GET /me/folders), in their chosen order. */
+export interface UserFolder {
+  id: string;
+  name: string;
+  position: number;
+  created_at?: string | null;
 }
 
 export interface PaginatedFeeds {

@@ -7,7 +7,8 @@ import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
 import { ToastService } from '../../ui/toast/toast';
-import { SubscribedFeed } from '../../models';
+import { SubscribedFeed, UserFolder } from '../../models';
+import { ConfirmService } from '../../ui/confirm/confirm';
 
 const feed = (id: string): SubscribedFeed => ({
   id,
@@ -25,6 +26,7 @@ const feed = (id: string): SubscribedFeed => ({
   updated_at: '2026-01-01T00:00:00Z',
   custom_title: null,
   muted_at: null,
+  folder_id: null,
 });
 
 describe('MyFeeds stale-response handling', () => {
@@ -44,6 +46,7 @@ describe('MyFeeds stale-response handling', () => {
   // in tests — TestBed.flushEffects() is for effects whose injector came
   // from TestBed.inject() directly, not from a ComponentFixture.
   let detect: () => void;
+  let root: HTMLElement;
 
   /**
    * `listSubscriptions` defaults to an immediate empty list and `unsubscribe`
@@ -57,6 +60,13 @@ describe('MyFeeds stale-response handling', () => {
       customTitle: string | null,
     ) => ReturnType<MeService['updateSubscription']>;
     setMuted?: (feedId: string, muted: boolean) => ReturnType<MeService['setMuted']>;
+    folderApi?: Partial<
+      Pick<
+        MeService,
+        'listFolders' | 'createFolder' | 'renameFolder' | 'reorderFolders' | 'deleteFolder' | 'setFolder'
+      >
+    >;
+    confirmAnswer?: boolean;
   }) {
     session = signal<{ user: { id: string } } | null>({ user: { id: 'user-1' } });
     const me: {
@@ -67,11 +77,13 @@ describe('MyFeeds stale-response handling', () => {
         customTitle: string | null,
       ) => ReturnType<MeService['updateSubscription']>;
       setMuted: (feedId: string, muted: boolean) => ReturnType<MeService['setMuted']>;
-    } = {
+    } & Partial<MeService> = {
       listSubscriptions: options?.listSubscriptions ?? (() => of([])),
       unsubscribe: options?.unsubscribe ?? (() => of(undefined)),
       updateSubscription: options?.updateSubscription ?? (() => of(undefined)),
       setMuted: options?.setMuted ?? (() => of(undefined)),
+      listFolders: () => of([]),
+      ...options?.folderApi,
     };
     let nextAsOf = 0;
     subs = {
@@ -105,6 +117,7 @@ describe('MyFeeds stale-response handling', () => {
         { provide: MeService, useValue: me },
         { provide: AuthService, useValue: { session } },
         { provide: SubscriptionService, useValue: subs },
+        { provide: ConfirmService, useValue: { ask: async () => options?.confirmAnswer ?? true } },
         {
           provide: ToastService,
           useValue: {
@@ -119,6 +132,7 @@ describe('MyFeeds stale-response handling', () => {
 
     const fixture = TestBed.createComponent(MyFeeds);
     detect = () => fixture.detectChanges();
+    root = fixture.nativeElement;
     detect(); // triggers the initial load() via the constructor's session effect
     return fixture.componentInstance;
   }
@@ -487,5 +501,187 @@ describe('MyFeeds stale-response handling', () => {
     expect(page.feeds()).toEqual([feed('a')]);
     expect(page.mutingIds().has('a')).toBe(false);
     expect(toastDanger.length).toBe(1);
+  });
+
+  describe('folders', () => {
+    const folder = (id: string, name: string, position: number): UserFolder => ({ id, name, position });
+
+    it('groups subscriptions by folder in folder order, with the rest as 未分類', () => {
+      const page = setup({
+        listSubscriptions: () =>
+          of([
+            { ...feed('a'), folder_id: 'f2' },
+            { ...feed('b'), folder_id: 'f1' },
+            feed('c'),
+            { ...feed('d'), folder_id: 'gone' },
+          ]),
+        folderApi: { listFolders: () => of([folder('f1', 'Tech', 0), folder('f2', 'News', 1)]) },
+      });
+
+      const groups = page.groups();
+      expect(groups.folders.map((g) => [g.folder.name, g.feeds.map((f) => f.id)])).toEqual([
+        ['Tech', ['b']],
+        ['News', ['a']],
+      ]);
+      // A folder id the list doesn't know (deleted elsewhere) is shown as 未分類.
+      expect(groups.unfiled.map((f) => f.id)).toEqual(['c', 'd']);
+    });
+
+    it('creates a folder and clears the name field', () => {
+      const created: string[] = [];
+      const page = setup({
+        folderApi: {
+          createFolder: (name: string) => {
+            created.push(name);
+            return of(folder('f1', name, 0));
+          },
+        },
+      });
+
+      page.newFolderName.set('  Tech  ');
+      page.createFolder();
+
+      expect(created).toEqual(['Tech']);
+      expect(page.folders().map((f) => f.name)).toEqual(['Tech']);
+      expect(page.newFolderName()).toBe('');
+    });
+
+    it('moves a feed into a folder and back to 未分類', () => {
+      const calls: Array<[string, string | null]> = [];
+      const page = setup({
+        listSubscriptions: () => of([feed('a')]),
+        folderApi: {
+          listFolders: () => of([folder('f1', 'Tech', 0)]),
+          setFolder: (feedId: string, folderId: string | null) => {
+            calls.push([feedId, folderId]);
+            return of(undefined);
+          },
+        },
+      });
+
+      page.moveToFolder(page.feeds()[0], 'f1');
+      expect(page.feeds()[0].folder_id).toBe('f1');
+      page.moveToFolder(page.feeds()[0], '');
+      expect(page.feeds()[0].folder_id).toBeNull();
+      // Picking the folder it's already in sends nothing.
+      page.moveToFolder(page.feeds()[0], '');
+      expect(calls).toEqual([
+        ['a', 'f1'],
+        ['a', null],
+      ]);
+    });
+
+    it('swaps neighbours when moving a folder and keeps the server order', () => {
+      const sent: string[][] = [];
+      const page = setup({
+        folderApi: {
+          listFolders: () => of([folder('f1', 'A', 0), folder('f2', 'B', 1), folder('f3', 'C', 2)]),
+          reorderFolders: (ids: string[]) => {
+            sent.push(ids);
+            return of(ids.map((id, position) => ({ ...folder(id, id, position) })));
+          },
+        },
+      });
+
+      page.moveFolder(page.folders()[2], -1);
+      expect(sent).toEqual([['f1', 'f3', 'f2']]);
+      expect(page.folders().map((f) => f.id)).toEqual(['f1', 'f3', 'f2']);
+
+      // The first folder can't move further up.
+      page.moveFolder(page.folders()[0], -1);
+      expect(sent.length).toBe(1);
+    });
+
+    it('restores the old order and reloads when a reorder fails', () => {
+      let lists = 0;
+      const page = setup({
+        folderApi: {
+          listFolders: () => {
+            lists += 1;
+            return of([folder('f1', 'A', 0), folder('f2', 'B', 1)]);
+          },
+          reorderFolders: () => throwError(() => new Error('changed')),
+        },
+      });
+
+      page.moveFolder(page.folders()[0], 1);
+
+      expect(page.folders().map((f) => f.id)).toEqual(['f1', 'f2']);
+      expect(lists).toBe(2);
+      expect(toastDanger.length).toBe(1);
+      expect(page.folderBusy()).toBe(false);
+    });
+
+    it('deletes a folder after confirmation and moves its feeds to 未分類', async () => {
+      const deleted: string[] = [];
+      const page = setup({
+        listSubscriptions: () => of([{ ...feed('a'), folder_id: 'f1' }]),
+        folderApi: {
+          listFolders: () => of([folder('f1', 'Tech', 0)]),
+          deleteFolder: (id: string) => {
+            deleted.push(id);
+            return of(undefined);
+          },
+        },
+      });
+
+      await page.deleteFolder(page.groups().folders[0]);
+
+      expect(deleted).toEqual(['f1']);
+      expect(page.folders()).toEqual([]);
+      expect(page.feeds()[0].folder_id).toBeNull();
+    });
+
+    it('keeps the folder when the confirmation is declined', async () => {
+      const deleted: string[] = [];
+      const page = setup({
+        confirmAnswer: false,
+        folderApi: {
+          listFolders: () => of([folder('f1', 'Tech', 0)]),
+          deleteFolder: (id: string) => {
+            deleted.push(id);
+            return of(undefined);
+          },
+        },
+      });
+
+      await page.deleteFolder(page.groups().folders[0]);
+
+      expect(deleted).toEqual([]);
+      expect(page.folders().length).toBe(1);
+    });
+
+    it('renames a folder and closes the editor', () => {
+      const page = setup({
+        folderApi: {
+          listFolders: () => of([folder('f1', 'Tech', 0)]),
+          renameFolder: (id: string, name: string) => of(folder(id, name, 0)),
+        },
+      });
+
+      page.startFolderRename(page.folders()[0]);
+      page.folderNameValue.set('Science');
+      page.saveFolderRename(page.folders()[0]);
+
+      expect(page.folders()[0].name).toBe('Science');
+      expect(page.editingFolderId()).toBeNull();
+    });
+
+    it('renders folder sections with a folder picker on each card', () => {
+      setup({
+        listSubscriptions: () => of([{ ...feed('a'), folder_id: 'f1' }, feed('b')]),
+        folderApi: { listFolders: () => of([folder('f1', 'Tech', 0)]) },
+      });
+      detect();
+
+      const headings = [...root.querySelectorAll('.folder-name')].map((h) =>
+        h.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(headings).toEqual(['Tech 1', '未分類 1']);
+      const selects = root.querySelectorAll<HTMLSelectElement>('.folder-pick select');
+      expect(selects.length).toBe(2);
+      expect(selects[0].selectedOptions[0].textContent?.trim()).toBe('Tech');
+      expect(selects[1].selectedOptions[0].textContent?.trim()).toBe('未分類');
+    });
   });
 });

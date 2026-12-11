@@ -63,6 +63,8 @@ def _assert_isolated(call_args_list, *, index: int = 1) -> None:
     index 0 is the column name literal, not the id."""
     assert len(call_args_list) == 2
     user_ids = [c[0][index] for c in call_args_list]
+    if index == 0:  # an insert payload: the id is its user_id field
+        user_ids = [row["user_id"] for row in user_ids]
     assert user_ids == [USER_A, USER_B]
 
 
@@ -345,7 +347,47 @@ def test_export_opml_scoped_per_user(client):
     r2 = c.get("/api/me/export/opml", headers=_auth(USER_B))
     assert r1.status_code == r2.status_code == 200
 
+    # Two user-scoped reads per export: subscriptions, then folders.
+    calls = mock_db.table.return_value.select.return_value.eq.call_args_list
+    assert [c[0] for c in calls] == [("user_id", USER_A)] * 2 + [("user_id", USER_B)] * 2
+
+
+# --- Folders -------------------------------------------------------------
+
+FOLDER_ID = "55555555-5555-5555-5555-555555555555"
+
+
+def test_list_folders_scoped_per_user(client):
+    c, mock_db = client
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.order.return_value.execute.return_value = MagicMock(data=[])
+
+    r1 = c.get("/api/me/folders", headers=_auth(USER_A))
+    r2 = c.get("/api/me/folders", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+
     _assert_isolated(mock_db.table.return_value.select.return_value.eq.call_args_list)
+
+
+def test_create_folder_writes_calling_users_id(client):
+    c, mock_db = client
+    mock_db.table.return_value.select.return_value.eq.return_value.order.return_value.order.return_value.execute.return_value = MagicMock(data=[])
+    mock_db.table.return_value.insert.return_value.execute.return_value = MagicMock(
+        data=[{"id": FOLDER_ID, "name": "Tech", "position": 0}])
+
+    r1 = c.post("/api/me/folders", json={"name": "Tech"}, headers=_auth(USER_A))
+    r2 = c.post("/api/me/folders", json={"name": "Tech"}, headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 201
+
+    _assert_isolated(mock_db.table.return_value.insert.call_args_list, index=0)
+
+
+def test_delete_folder_scoped_per_user(client):
+    c, mock_db = client
+    r1 = c.delete(f"/api/me/folders/{FOLDER_ID}", headers=_auth(USER_A))
+    r2 = c.delete(f"/api/me/folders/{FOLDER_ID}", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 204
+
+    _assert_isolated(mock_db.table.return_value.delete.return_value.eq.call_args_list)
 
 
 def test_import_opml_subscribes_with_calling_users_id(client):

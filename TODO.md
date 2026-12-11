@@ -286,7 +286,10 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 - [ ] 依受控 vocabulary 產生 category 與 tag 建議。
 - [ ] 保存分類信心與分類來源，允許後續重新分類。
 - [ ] 低信心結果進入待確認狀態，不直接污染推薦訊號。
-- [ ] OPML 匯入保留原始 folder 結構，並映射成使用者資料夾，而不是全域 Feed tag。
+- [x] OPML 匯入保留原始 folder 結構，並映射成使用者資料夾，而不是全域 Feed tag。
+      （`20261211010000_user_folders.sql`、`routers/opml.py`：含 `xmlUrl` 的 outline 是來源，
+      不含的是資料夾；巢狀資料夾以「 / 」合併成單層名稱，名稱不分大小寫對應既有資料夾，
+      已有資料夾或自訂名稱的訂閱保留使用者原本的設定）
 
 ## P2：搜尋與進階來源管理
 
@@ -314,8 +317,15 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 
 ### 資料夾與來源控制
 
-- [ ] 使用者可建立、重新命名、排序與刪除資料夾。
-- [ ] Feed 可加入多個資料夾，或明確限制為單一資料夾並在資料模型中固定。
+- [x] 使用者可建立、重新命名、排序與刪除資料夾。
+      （`/me/folders` 的 GET／POST／PATCH／DELETE 與 `PUT /me/folders/order`；每人最多 100 個，
+      名稱不分大小寫不可重複；刪除資料夾只把訂閱移回「未分類」。前端在「我的訂閱」分組顯示）
+- [x] Feed 可加入多個資料夾，或明確限制為單一資料夾並在資料模型中固定。
+      （固定為單一資料夾：`user_feeds.folder_id`，以 `(user_id, folder_id)` 複合外鍵指向
+      `user_folders(user_id, id)`，訂閱不可能指到別人的資料夾；刪除時 `ON DELETE SET NULL
+      (folder_id)`。「我的閱讀」依資料夾篩選尚未做）
+- [x] OPML 匯出保留資料夾與自訂名稱。
+      （資料夾依使用者排序成為父 outline，未分類留在最上層；有 `custom_title` 時以它命名）
 - [x] 支援來源靜音／暫停，不必取消訂閱。
       （migration 022：`user_feeds.muted_at`，同 `custom_title` 一樣是 per-(user, feed)
       屬性。`PATCH /me/feeds/{feed_id}` 的 `muted` 欄位與 `custom_title` 互相獨立，只有
@@ -458,7 +468,7 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 6. [x] 回饋持久化、可解釋推薦權重與推薦理由。
 7. [~] Feed 完整文章分頁、全文搜尋與資料夾管理。
       （Feed 完整文章分頁與全文搜尋已完成，見上方「Feed 完整文章列表」／「全文搜尋」；
-      資料夾管理尚未開始）
+      資料夾管理已完成，見上方「資料夾與來源控制」；「我的閱讀」依資料夾篩選尚未做）
 8. [ ] 查詢效能、migration lock、JWT/JWKS、extension auth 與 CI hardening。
 
 ## 完成定義

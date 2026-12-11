@@ -16,6 +16,7 @@ import {
   PersonalHeatSnapshot,
   SubscribedFeed,
   UnreadSummary,
+  UserFolder,
   UserPreferences,
 } from '../models';
 
@@ -51,6 +52,34 @@ export class MeService {
    * be in memory here at the same time. */
   setMuted(feedId: string, muted: boolean): Observable<void> {
     return this.http.patch<void>(`${this.base}/me/feeds/${feedId}`, { muted });
+  }
+
+  /** Moves the subscription into one of the caller's folders, or back to
+   * 未分類 with null. Sent on its own for the same reason as setMuted. */
+  setFolder(feedId: string, folderId: string | null): Observable<void> {
+    return this.http.patch<void>(`${this.base}/me/feeds/${feedId}`, { folder_id: folderId });
+  }
+
+  listFolders(): Observable<UserFolder[]> {
+    return this.http.get<UserFolder[]>(`${this.base}/me/folders`);
+  }
+
+  createFolder(name: string): Observable<UserFolder> {
+    return this.http.post<UserFolder>(`${this.base}/me/folders`, { name });
+  }
+
+  renameFolder(folderId: string, name: string): Observable<UserFolder> {
+    return this.http.patch<UserFolder>(`${this.base}/me/folders/${folderId}`, { name });
+  }
+
+  /** The caller's whole folder list in its new order. */
+  reorderFolders(folderIds: string[]): Observable<UserFolder[]> {
+    return this.http.put<UserFolder[]>(`${this.base}/me/folders/order`, { folder_ids: folderIds });
+  }
+
+  /** Deletes the folder only; its subscriptions go back to 未分類. */
+  deleteFolder(folderId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/me/folders/${folderId}`);
   }
 
   markRead(articleId: string): Observable<void> {
