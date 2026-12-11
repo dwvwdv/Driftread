@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Session } from '@supabase/supabase-js';
+import { Session } from '@supabase/auth-js';
 import { AuthService } from './auth';
 import { ManageSessionService } from './manage-session';
 

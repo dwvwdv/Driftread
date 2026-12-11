@@ -434,8 +434,12 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 - [x] frontend GitHub Actions 除了 production build，也必須執行現有單元測試。
       （`.github/workflows/frontend.yml` 的 Build job 在 `npm run build` 前加了 `npm test`
       步驟，跑 `@angular/build:unit-test`／Vitest，用 jsdom，不需要瀏覽器）
-- [ ] 將 initial bundle 超過 warning budget 的既有 4.97 kB 消除，或依實際預算重新設定並記錄理由。
-- [ ] 將 Supabase client 與非首屏功能延後載入，評估是否能直接降低 initial bundle。
+- [x] 將 initial bundle 超過 warning budget 的既有 4.97 kB 消除，或依實際預算重新設定並記錄理由。
+      （PR #128：前端改依賴 `@supabase/auth-js`，initial 由 516.88 kB 降到 410.33 kB，預算維持 500 kB）
+- [x] 將 Supabase client 與非首屏功能延後載入，評估是否能直接降低 initial bundle。
+      （PR #128 評估：前端只用 Supabase 的登入，`AuthService` 在開機時就要還原 session，
+      延後載入只會讓第一個需要 token 的請求變慢；改成只打包 `@supabase/auth-js`，
+      去掉沒用到的 realtime、storage、PostgREST、functions，效果更直接）
 - [x] 為訂閱 CTA、我的閱讀流、偏好設定與推薦回饋補前端整合測試。
       （訂閱 CTA：`subscription.spec.ts`、`feed-detail.spec.ts`、`feed-list.spec.ts`、
       `discover.spec.ts`、`recommendations.spec.ts`、`login.spec.ts`。我的閱讀流（批次 4）：

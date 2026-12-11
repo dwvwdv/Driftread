@@ -1,23 +1,42 @@
 import { Injectable, signal } from '@angular/core';
-import { createClient, Session, SupabaseClient } from '@supabase/supabase-js';
+import { GoTrueClient, GoTrueClientOptions, Session } from '@supabase/auth-js';
 import { runtimeSupabaseConfig } from './runtime-config';
+
+/**
+ * Options equal to what `createClient()` from `@supabase/supabase-js` passed to
+ * its auth client: same endpoint, headers and storage key, so sessions that the
+ * full client persisted keep working. The frontend only ever used `auth`, and
+ * the full client also bundled realtime, storage, PostgREST and functions.
+ */
+export function authClientOptions(supabaseUrl: string, supabaseKey: string): GoTrueClientOptions {
+  const trimmed = supabaseUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) throw new Error('Invalid supabaseUrl: Must be a valid HTTP or HTTPS URL.');
+  const base = new URL(trimmed.endsWith('/') ? trimmed : `${trimmed}/`);
+  return {
+    url: new URL('auth/v1', base).href,
+    headers: { Authorization: `Bearer ${supabaseKey}`, apikey: supabaseKey },
+    storageKey: `sb-${base.hostname.split('.')[0]}-auth-token`,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+    flowType: 'implicit',
+  };
+}
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private client: SupabaseClient | null = null;
+  private client: GoTrueClient | null = null;
   session = signal<Session | null>(null);
   ready: Promise<void> = Promise.resolve();
 
   constructor() {
     const { supabaseUrl, supabaseAnonKey } = runtimeSupabaseConfig();
     if (supabaseUrl && supabaseAnonKey) {
-      this.client = createClient(supabaseUrl, supabaseAnonKey, {
-        auth: { persistSession: true, autoRefreshToken: true },
-      });
-      this.ready = this.client.auth.getSession().then(({ data }) => {
+      this.client = new GoTrueClient(authClientOptions(supabaseUrl, supabaseAnonKey));
+      this.ready = this.client.getSession().then(({ data }) => {
         this.session.set(data.session);
       });
-      this.client.auth.onAuthStateChange((_e, session) => this.session.set(session));
+      this.client.onAuthStateChange((_e, session) => this.session.set(session));
     }
   }
 
@@ -33,7 +52,7 @@ export class AuthService {
   async currentSession(): Promise<Session | null> {
     if (!this.client) return this.session();
     try {
-      const { data } = await this.client.auth.getSession();
+      const { data } = await this.client.getSession();
       return data.session;
     } catch {
       return this.session();
@@ -51,7 +70,7 @@ export class AuthService {
   async signIn(email: string, password: string): Promise<{ error: string | null }> {
     if (!this.client) return { error: 'Auth not configured' };
     try {
-      const { data, error } = await this.client.auth.signInWithPassword({ email, password });
+      const { data, error } = await this.client.signInWithPassword({ email, password });
       if (!error) this.session.set(data.session);
       return { error: error?.message ?? null };
     } catch {
@@ -60,6 +79,6 @@ export class AuthService {
   }
 
   async signOut(): Promise<void> {
-    await this.client?.auth.signOut();
+    await this.client?.signOut();
   }
 }
