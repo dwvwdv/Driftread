@@ -470,7 +470,7 @@ PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才�
 - 依 `requirements-dev.txt` 的版本組合跑 backend 全部測試：1893 項通過；`scripts/check_docs.py` 通過。
 - **未驗證**：非 root 映像在正式機實際啟動、套 migration 與 worker 長時間執行（沙箱沒有 Docker）；CI 的 Docker Build 只驗證映像建得起來。
 
-## 階段六十八：前端 nginx 開 gzip、hash bundle 長期快取（PR 待定，2026-12-11）
+## 階段六十八：前端 nginx 開 gzip、hash bundle 長期快取（PR #130，2026-12-11）
 
 `nginx:alpine` 預設不開 gzip，前端容器把 JS、CSS 與 `/api/` 回來的 JSON 都原樣送出；含 hash 的 bundle 也只有 nginx 預設的 ETag／Last-Modified，瀏覽器回訪時仍會逐一重新驗證。
 
