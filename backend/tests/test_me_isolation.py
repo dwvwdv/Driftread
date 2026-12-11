@@ -247,6 +247,18 @@ def test_stream_folder_filter_scoped_per_user(client):
         (USER_A, folder), (USER_B, folder)]
 
 
+def test_duplicate_feeds_scoped_per_user(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+
+    r1 = c.get("/api/me/duplicate-feeds", headers=_auth(USER_A))
+    r2 = c.get("/api/me/duplicate-feeds", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+
+    rpc_calls = [c_ for c_ in mock_db.rpc.call_args_list if c_[0][0] == "list_duplicate_subscriptions"]
+    assert [c_[0][1]["p_user_id"] for c_ in rpc_calls] == [USER_A, USER_B]
+
+
 # --- Bookmarks ---------------------------------------------------------------
 
 

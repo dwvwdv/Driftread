@@ -511,3 +511,23 @@ PR #125 加了使用者資料夾，但「我的閱讀」只能依單一來源篩
 - `tests/sql/test_stream_folder_filter.sql`（真 PostgreSQL）：資料夾與未分類篩選、別人的資料夾得到空結果、來源與資料夾條件同時成立、範圍已讀只動到該資料夾、不帶資料夾時與原函式結果一致；migration 連跑兩次、每支函式只有一個 overload、anon／authenticated 不能執行。
 - backend 全部測試：1905 項通過（含本機 PostgreSQL 16 的整合測試）；前端 `ng test` 59 檔 646 項通過、`ng build` 通過，首屏大小不變；`scripts/check_docs.py` 通過。
 - **未驗證**：瀏覽器內實際操作與正式 Supabase（PostgreSQL 15）上的 migration（沙箱沒有瀏覽器，也沒有對正式庫寫入）。
+
+## 階段七十：「我的訂閱」標出內容重複的訂閱（PR 待定，2026-12-11）
+
+收錄前的鏡像檢查只擋「新來源幾乎就是既有來源」，分類 feed 與主 feed 這種一方包含另一方的情況刻意放行（兩者都是合法來源）。同一個人兩個都訂閱時，閱讀流裡就會看到同一篇兩次，TODO 的「重複來源的管理畫面」一直沒做。
+
+- 新 migration `20261211090000_duplicate_subscriptions.sql` 新增 service-only 的 `list_duplicate_subscriptions(p_user_id)`：只看呼叫者自己訂閱的 normal 來源，各取最新 100 篇的 canonical URL（排序與閱讀流相同，走 `articles_timeline_idx`），兩兩算共用篇數，至少 5 篇且占較小一方 80% 才列出，每組只出現一次，最多 200 組。不回傳任何文章內容。
+- `GET /me/duplicate-feeds` 呼叫這支 RPC（帶 `p_user_id`，隔離測試守住），依共用篇數是否也占較大一方 80% 分成 `mirror`（幾乎相同）與 `subset`（一方的文章大多也在另一方）。
+- 前端「我的訂閱」頁首顯示「有 N 組訂閱內容重複」，可切換只看這些來源（與「需要留意的來源」互斥）；卡片標「內容重複」並寫出和哪個來源重複、共用幾篇，名稱用使用者的自訂名稱。取消訂閱其中一方時，另一方的標示與篩選會直接消失，不必重新讀取。這個檢查只是提示，失敗時不跳錯誤。
+
+### 沒做的事
+
+- 不做自動合併或「一鍵保留一個」：哪個該留（主 feed 還是分類 feed）取決於使用者，取消訂閱已經是一個按鈕。
+- 不改收錄端的鏡像判斷，也不在目錄層級合併來源；這次只處理同一個人的訂閱。
+- 閱讀流本身不去重：兩個來源各自的文章仍是兩筆，避免已讀狀態與來源篩選出現「這篇算哪個來源」的歧義。
+
+### 驗證
+
+- `tests/sql/test_duplicate_subscriptions.sql`（真 PostgreSQL）：鏡像、子集、共用太少、無關來源與非 normal 來源的判斷，URL fragment 不會拆開同一篇，配對只出現一次，別人的訂閱不會混進來；migration 連跑兩次，anon／authenticated 不能執行。
+- backend `test_me`／`test_me_isolation` 新增分類與隔離測試；前端 `my-feeds.spec.ts` 新增 6 項（計數與篩選、子集方向與自訂名稱、取消訂閱後消失、與需要留意篩選互斥、失敗不跳錯、切換帳號丟掉舊回應）。
+- **未驗證**：瀏覽器內實際操作，以及正式 Supabase（PostgreSQL 15）上的 migration 與大量訂閱時的查詢時間（沙箱沒有瀏覽器，也沒有對正式庫寫入）。

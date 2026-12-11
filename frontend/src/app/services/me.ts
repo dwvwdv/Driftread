@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   ArticleSummary,
   BookmarkType,
+  DuplicateSubscription,
   Feed,
   FeedFeedback,
   FeedFeedbackType,
@@ -59,6 +60,11 @@ export class MeService {
    * 未分類 with null. Sent on its own for the same reason as setMuted. */
   setFolder(feedId: string, folderId: string | null): Observable<void> {
     return this.http.patch<void>(`${this.base}/me/feeds/${feedId}`, { folder_id: folderId });
+  }
+
+  /** Pairs of the caller's subscriptions that carry the same posts. */
+  listDuplicateFeeds(): Observable<DuplicateSubscription[]> {
+    return this.http.get<DuplicateSubscription[]>(`${this.base}/me/duplicate-feeds`);
   }
 
   listFolders(): Observable<UserFolder[]> {

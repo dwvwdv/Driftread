@@ -113,6 +113,22 @@
     </ob-callout>
   }
 
+  @if (!loading() && duplicateCount()) {
+    <ob-callout tone="info" heading="有 {{ duplicateCount() }} 組訂閱內容重複" class="result">
+      <p>這些來源最近的文章大多相同，閱讀流裡會看到同一篇兩次，卡片上寫了和哪個來源重複，可以只留一個。</p>
+      <div class="fail-actions">
+        <button
+          type="button"
+          class="ob-btn ob-btn--subtle ob-btn--sm"
+          [attr.aria-pressed]="showDuplicatesOnly()"
+          (click)="toggleDuplicatesOnly()"
+        >
+          {{ showDuplicatesOnly() ? '顯示全部來源' : '只看這些來源' }}
+        </button>
+      </div>
+    </ob-callout>
+  }
+
   @if (loading()) {
     <ob-loading label="讀取訂閱中" />
   } @else if (feeds().length === 0 && folders().length === 0) {
@@ -277,6 +293,12 @@
       @if (health().get(feed.id); as h) {
         <span [class]="'ob-label health health--' + h.kind">{{ h.label }}</span>
         <p class="health-detail">{{ h.detail }}</p>
+      }
+      @if (duplicates().get(feed.id); as notes) {
+        <span class="ob-label duplicate">內容重複</span>
+        @for (note of notes; track note.otherId) {
+          <p class="health-detail duplicate-detail">{{ note.text }}</p>
+        }
       }
 
       @if (feed.description) {

@@ -787,3 +787,26 @@ def test_stream_unread_counts_carries_folder(client):
     assert feeds[1]["folder_id"] is None
     mock_db.table.assert_called_with("user_feeds")
     mock_db.table.return_value.select.return_value.eq.assert_called_with("user_id", "user-abc")
+
+
+def test_duplicate_feeds_classifies_mirror_and_subset(client):
+    c, mock_db = client
+    a, b, cat = ("22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333",
+                 "44444444-4444-4444-4444-444444444444")
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[
+        {"feed_id": a, "other_feed_id": b, "shared": 90, "sample": 100, "other_sample": 95},
+        {"feed_id": a, "other_feed_id": cat, "shared": 20, "sample": 100, "other_sample": 22},
+    ])
+
+    resp = c.get("/api/me/duplicate-feeds", headers={"Authorization": f"Bearer {_token()}"})
+
+    assert resp.status_code == 200
+    assert [p["kind"] for p in resp.json()] == ["mirror", "subset"]
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "list_duplicate_subscriptions"
+    assert set(params) == {"p_user_id"}
+
+
+def test_duplicate_feeds_requires_auth(client):
+    c, _ = client
+    assert c.get("/api/me/duplicate-feeds").status_code == 401

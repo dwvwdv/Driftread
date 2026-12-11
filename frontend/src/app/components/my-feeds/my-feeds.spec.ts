@@ -7,7 +7,7 @@ import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
 import { ToastService } from '../../ui/toast/toast';
-import { SubscribedFeed, UserFolder } from '../../models';
+import { DuplicateSubscription, SubscribedFeed, UserFolder } from '../../models';
 import { ConfirmService } from '../../ui/confirm/confirm';
 
 const feed = (id: string): SubscribedFeed => ({
@@ -67,6 +67,7 @@ describe('MyFeeds stale-response handling', () => {
       >
     >;
     confirmAnswer?: boolean;
+    listDuplicateFeeds?: () => ReturnType<MeService['listDuplicateFeeds']>;
   }) {
     session = signal<{ user: { id: string } } | null>({ user: { id: 'user-1' } });
     const me: {
@@ -83,6 +84,7 @@ describe('MyFeeds stale-response handling', () => {
       updateSubscription: options?.updateSubscription ?? (() => of(undefined)),
       setMuted: options?.setMuted ?? (() => of(undefined)),
       listFolders: () => of([]),
+      listDuplicateFeeds: options?.listDuplicateFeeds ?? (() => of([])),
       ...options?.folderApi,
     };
     let nextAsOf = 0;
@@ -714,6 +716,101 @@ describe('MyFeeds stale-response handling', () => {
 
       page.unsubscribe(page.feeds()[0]);
       expect(page.showAttentionOnly()).toBe(false);
+    });
+  });
+
+  describe('duplicate subscriptions', () => {
+    const pair = (a: string, b: string, over: Partial<DuplicateSubscription> = {}): DuplicateSubscription => ({
+      feed_id: a,
+      other_feed_id: b,
+      shared: 90,
+      sample: 100,
+      other_sample: 95,
+      kind: 'mirror',
+      ...over,
+    });
+
+    it('counts pairs, notes both cards and can show only them', () => {
+      const page = setup({
+        listSubscriptions: () => of([feed('a'), feed('b'), feed('c')]),
+        listDuplicateFeeds: () => of([pair('a', 'b')]),
+      });
+      detect();
+
+      expect(page.duplicateCount()).toBe(1);
+      expect(root.textContent).toContain('有 1 組訂閱內容重複');
+      expect(page.duplicates().get('a')?.[0].text).toBe('和「Feed b」最近的文章幾乎相同（90/100 篇）');
+      expect(page.duplicates().get('b')?.[0].text).toBe('和「Feed a」最近的文章幾乎相同（90/95 篇）');
+      expect(root.querySelectorAll('.duplicate').length).toBe(2);
+
+      page.toggleDuplicatesOnly();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b']);
+      page.toggleDuplicatesOnly();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b', 'c']);
+    });
+
+    it('says which side of a subset holds the other, using custom names', () => {
+      const page = setup({
+        listSubscriptions: () => of([{ ...feed('main'), custom_title: '主站' }, feed('cat')]),
+        listDuplicateFeeds: () => of([pair('cat', 'main', { kind: 'subset', shared: 20, sample: 22, other_sample: 100 })]),
+      });
+
+      expect(page.duplicates().get('cat')?.[0].text).toBe('最近的文章大多也出現在「主站」（20/22 篇）');
+      expect(page.duplicates().get('main')?.[0].text).toBe('「Feed cat」最近的文章大多也在這裡（20/100 篇）');
+    });
+
+    it('drops a pair and the filter once one side is unsubscribed', () => {
+      const page = setup({
+        listSubscriptions: () => of([feed('a'), feed('b')]),
+        listDuplicateFeeds: () => of([pair('a', 'b')]),
+      });
+      page.toggleDuplicatesOnly();
+      expect(page.showDuplicatesOnly()).toBe(true);
+
+      page.unsubscribe(page.feeds()[0]);
+      expect(page.duplicateCount()).toBe(0);
+      expect(page.duplicates().size).toBe(0);
+      expect(page.showDuplicatesOnly()).toBe(false);
+    });
+
+    it('turns the attention filter off when switching to duplicates, and back', () => {
+      const page = setup({
+        listSubscriptions: () => of([feed('a'), feed('b')]),
+        listDuplicateFeeds: () => of([pair('a', 'b')]),
+      });
+      page.toggleAttentionOnly();
+      page.toggleDuplicatesOnly();
+      expect(page.attentionOnly()).toBe(false);
+      page.toggleAttentionOnly();
+      expect(page.duplicatesOnly()).toBe(false);
+    });
+
+    it('stays quiet when the check fails', () => {
+      const page = setup({
+        listSubscriptions: () => of([feed('a')]),
+        listDuplicateFeeds: () => throwError(() => new Error('boom')),
+      });
+      expect(page.duplicateCount()).toBe(0);
+      expect(toastDanger).toEqual([]);
+    });
+
+    it('drops a duplicate response that arrives after switching accounts', () => {
+      const requests: Subject<DuplicateSubscription[]>[] = [];
+      const page = setup({
+        listSubscriptions: () => of([feed('a'), feed('b')]),
+        listDuplicateFeeds: () => {
+          const subject = new Subject<DuplicateSubscription[]>();
+          requests.push(subject);
+          return subject;
+        },
+      });
+      session.set({ user: { id: 'user-2' } });
+      detect();
+      expect(requests.length).toBe(2);
+      requests[0].next([pair('a', 'b')]); // user-1's answer, now stale
+      expect(page.duplicatePairs()).toEqual([]);
+      requests[1].next([pair('a', 'b', { shared: 50 })]);
+      expect(page.duplicatePairs()[0].shared).toBe(50);
     });
   });
 });

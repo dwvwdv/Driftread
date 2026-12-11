@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
-import { OpmlImportResult, SubscribedFeed, UserFolder } from '../../models';
+import { DuplicateSubscription, OpmlImportResult, SubscribedFeed, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
@@ -13,6 +13,13 @@ import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { SubscriptionHealth, subscriptionHealth } from '../../shared/subscription-health';
+
+/** One line on a card: another subscription that carries the same posts. */
+export interface DuplicateNote {
+  otherId: string;
+  otherTitle: string;
+  text: string;
+}
 
 export interface FolderGroup {
   folder: UserFolder;
@@ -67,6 +74,69 @@ export class MyFeeds {
 
   toggleAttentionOnly(): void {
     this.attentionOnly.update((on) => !on);
+    this.duplicatesOnly.set(false);
+  }
+
+  /** Raw pairs from GET /me/duplicate-feeds, for the signed-in user. */
+  duplicatePairs = signal<DuplicateSubscription[]>([]);
+
+  /**
+   * Per-card notes for subscriptions that overlap another subscription,
+   * keyed by feed id. Pairs whose other side is no longer in the list
+   * (unsubscribed since the check) are dropped, so unsubscribing one side
+   * clears the note on the other without a reload.
+   */
+  duplicates = computed(() => {
+    const byId = new Map(this.feeds().map((f) => [f.id, f]));
+    const notes = new Map<string, DuplicateNote[]>();
+    const add = (id: string, note: DuplicateNote) => {
+      notes.set(id, [...(notes.get(id) ?? []), note]);
+    };
+    for (const pair of this.duplicatePairs()) {
+      const a = byId.get(pair.feed_id);
+      const b = byId.get(pair.other_feed_id);
+      if (!a || !b) continue;
+      const nameA = a.custom_title || a.title;
+      const nameB = b.custom_title || b.title;
+      if (pair.kind === 'mirror') {
+        add(a.id, { otherId: b.id, otherTitle: nameB, text: `和「${nameB}」最近的文章幾乎相同（${pair.shared}/${pair.sample} 篇）` });
+        add(b.id, { otherId: a.id, otherTitle: nameA, text: `和「${nameA}」最近的文章幾乎相同（${pair.shared}/${pair.other_sample} 篇）` });
+        continue;
+      }
+      // The smaller side is the one mostly contained in the other.
+      const [inner, outer, innerSample, outerSample] =
+        pair.sample <= pair.other_sample
+          ? [a, b, pair.sample, pair.other_sample]
+          : [b, a, pair.other_sample, pair.sample];
+      const innerName = inner.custom_title || inner.title;
+      const outerName = outer.custom_title || outer.title;
+      add(inner.id, {
+        otherId: outer.id,
+        otherTitle: outerName,
+        text: `最近的文章大多也出現在「${outerName}」（${pair.shared}/${innerSample} 篇）`,
+      });
+      add(outer.id, {
+        otherId: inner.id,
+        otherTitle: innerName,
+        text: `「${innerName}」最近的文章大多也在這裡（${pair.shared}/${outerSample} 篇）`,
+      });
+    }
+    return notes;
+  });
+
+  /** How many pairs still have both sides subscribed. */
+  duplicateCount = computed(() => {
+    const ids = new Set(this.feeds().map((f) => f.id));
+    return this.duplicatePairs().filter((p) => ids.has(p.feed_id) && ids.has(p.other_feed_id)).length;
+  });
+
+  /** Shows only the sources in `duplicates`. Turns itself off once none are left. */
+  duplicatesOnly = signal(false);
+  showDuplicatesOnly = computed(() => this.duplicatesOnly() && this.duplicates().size > 0);
+
+  toggleDuplicatesOnly(): void {
+    this.duplicatesOnly.update((on) => !on);
+    this.attentionOnly.set(false);
   }
 
   /**
@@ -77,9 +147,12 @@ export class MyFeeds {
   groups = computed(() => {
     const folders = this.folders();
     const health = this.health();
+    const duplicates = this.duplicates();
     const feeds = this.showAttentionOnly()
       ? this.feeds().filter((f) => health.has(f.id))
-      : this.feeds();
+      : this.showDuplicatesOnly()
+        ? this.feeds().filter((f) => duplicates.has(f.id))
+        : this.feeds();
     const known = new Set(folders.map((f) => f.id));
     return {
       folders: folders.map((folder): FolderGroup => ({
@@ -152,9 +225,12 @@ export class MyFeeds {
       this.renameValue.set('');
       this.editingFolderId.set(null);
       this.folders.set([]);
+      this.duplicatePairs.set([]);
+      this.duplicatesOnly.set(false);
       this.loadedFor = userId;
       this.load();
       this.loadFolders();
+      this.loadDuplicates();
     });
 
     // Reconciles this page's own rendered list with a subscribe/unsubscribe
@@ -351,6 +427,21 @@ export class MyFeeds {
     });
   }
 
+  /**
+   * The duplicate check is a hint, so a failure leaves the page as it was
+   * instead of raising a toast over the subscription list.
+   */
+  loadDuplicates(): void {
+    const requestedFor = this.currentUser();
+    this.me.listDuplicateFeeds().subscribe({
+      next: (pairs) => {
+        if (this.currentUser() !== requestedFor) return;
+        this.duplicatePairs.set(pairs);
+      },
+      error: () => {},
+    });
+  }
+
   createFolder(): void {
     const name = this.newFolderName().trim();
     if (!name || this.creatingFolder()) return;
@@ -511,8 +602,10 @@ export class MyFeeds {
         this.importing.set(false);
         this.importResult.set(result);
         this.load();
-        // An import can create folders from the file's outline groups.
+        // An import can create folders from the file's outline groups, and
+        // can add a subscription that repeats one already here.
         this.loadFolders();
+        this.loadDuplicates();
       },
       error: (e: unknown) => {
         this.importing.set(false);
