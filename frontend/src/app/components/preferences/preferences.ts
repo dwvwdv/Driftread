@@ -7,6 +7,7 @@ import { apiMessage } from '../../shared/http-errors';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
+import { MuteKeywords } from '../mute-keywords/mute-keywords';
 
 /**
  * Recommendation preferences: which categories and languages to weight
@@ -22,7 +23,7 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-preferences',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ObLoading, ObEmpty, ObError, ObPageHeader],
+  imports: [RouterLink, ObLoading, ObEmpty, ObError, ObPageHeader, MuteKeywords],
   templateUrl: './preferences.html',
   styleUrl: './preferences.scss',
 })

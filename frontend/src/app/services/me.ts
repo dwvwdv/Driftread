@@ -11,6 +11,7 @@ import {
   FeedFeedbackType,
   MarkAllReadRequest,
   MarkAllReadResult,
+  MuteKeyword,
   OpmlImportResult,
   PaginatedReads,
   PaginatedStream,
@@ -65,6 +66,18 @@ export class MeService {
   /** Pairs of the caller's subscriptions that carry the same posts. */
   listDuplicateFeeds(): Observable<DuplicateSubscription[]> {
     return this.http.get<DuplicateSubscription[]>(`${this.base}/me/duplicate-feeds`);
+  }
+
+  listMuteKeywords(): Observable<MuteKeyword[]> {
+    return this.http.get<MuteKeyword[]>(`${this.base}/me/mute-keywords`);
+  }
+
+  addMuteKeyword(keyword: string): Observable<MuteKeyword> {
+    return this.http.post<MuteKeyword>(`${this.base}/me/mute-keywords`, { keyword });
+  }
+
+  removeMuteKeyword(keywordId: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/me/mute-keywords/${keywordId}`);
   }
 
   listFolders(): Observable<UserFolder[]> {

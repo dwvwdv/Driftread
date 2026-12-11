@@ -1,0 +1,50 @@
+.mute {
+  margin-top: var(--sp-5);
+}
+
+.hint,
+.empty-hint {
+  color: var(--text-dim);
+  margin-top: var(--sp-2);
+}
+
+.add {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  max-width: 32rem;
+}
+
+.add .ob-input {
+  flex: 1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.remove {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  padding: 0 var(--sp-1);
+}
+
+.remove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

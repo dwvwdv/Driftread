@@ -120,6 +120,16 @@ class UserFolderUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class MuteKeyword(BaseModel):
+    id: UUID
+    keyword: str
+    created_at: datetime | None = None
+
+
+class MuteKeywordCreate(BaseModel):
+    keyword: str = Field(min_length=1, max_length=100)
+
+
 class UserFolderOrder(BaseModel):
     # The caller's complete folder list in the new order; a partial or
     # foreign list is rejected rather than half-applied.
