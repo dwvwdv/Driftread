@@ -12,6 +12,7 @@ import { ObLoading, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
+import { SubscriptionHealth, subscriptionHealth } from '../../shared/subscription-health';
 
 export interface FolderGroup {
   folder: UserFolder;
@@ -48,6 +49,26 @@ export class MyFeeds {
   /** Feed ids with a folder move in flight, guarded per card like mutingIds. */
   movingIds = signal<ReadonlySet<string>>(new Set());
 
+  /** Sources that need the reader's attention (stopped, failing for days, or
+   * with no articles), keyed by feed id. See shared/subscription-health. */
+  health = computed(() => {
+    const now = Date.now();
+    const map = new Map<string, SubscriptionHealth>();
+    for (const feed of this.feeds()) {
+      const h = subscriptionHealth(feed, now);
+      if (h) map.set(feed.id, h);
+    }
+    return map;
+  });
+
+  /** Shows only the sources in `health`. Turns itself off once none are left. */
+  attentionOnly = signal(false);
+  showAttentionOnly = computed(() => this.attentionOnly() && this.health().size > 0);
+
+  toggleAttentionOnly(): void {
+    this.attentionOnly.update((on) => !on);
+  }
+
   /**
    * Subscriptions grouped by folder in folder order, plus 未分類 for the rest.
    * A folder_id that isn't in the folder list (deleted in another tab) is
@@ -55,7 +76,10 @@ export class MyFeeds {
    */
   groups = computed(() => {
     const folders = this.folders();
-    const feeds = this.feeds();
+    const health = this.health();
+    const feeds = this.showAttentionOnly()
+      ? this.feeds().filter((f) => health.has(f.id))
+      : this.feeds();
     const known = new Set(folders.map((f) => f.id));
     return {
       folders: folders.map((folder): FolderGroup => ({

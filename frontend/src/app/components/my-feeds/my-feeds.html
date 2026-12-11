@@ -97,6 +97,22 @@
     </button>
   </form>
 
+  @if (!loading() && health().size) {
+    <ob-callout tone="warning" heading="有 {{ health().size }} 個來源需要留意" class="result">
+      <p>這些來源已停止更新、持續抓取失敗，或最近沒有文章，卡片上有說明。</p>
+      <div class="fail-actions">
+        <button
+          type="button"
+          class="ob-btn ob-btn--subtle ob-btn--sm"
+          [attr.aria-pressed]="showAttentionOnly()"
+          (click)="toggleAttentionOnly()"
+        >
+          {{ showAttentionOnly() ? '顯示全部來源' : '只看這些來源' }}
+        </button>
+      </div>
+    </ob-callout>
+  }
+
   @if (loading()) {
     <ob-loading label="讀取訂閱中" />
   } @else if (feeds().length === 0 && folders().length === 0) {
@@ -185,7 +201,7 @@
               <ng-container *ngTemplateOutlet="card; context: { $implicit: feed }" />
             }
           </ul>
-        } @else {
+        } @else if (!showAttentionOnly()) {
           <p class="folder-empty">這個資料夾還沒有訂閱，可以在來源卡片上選擇資料夾移進來。</p>
         }
       </section>
@@ -257,6 +273,10 @@
       }
       @if (feed.muted_at) {
         <span class="ob-label muted">已靜音</span>
+      }
+      @if (health().get(feed.id); as h) {
+        <span [class]="'ob-label health health--' + h.kind">{{ h.label }}</span>
+        <p class="health-detail">{{ h.detail }}</p>
       }
 
       @if (feed.description) {

@@ -165,3 +165,17 @@
 .folder-pick .ob-select {
   max-width: 10rem;
 }
+
+.health--stopped {
+  color: var(--danger-ink);
+}
+
+.health--failing,
+.health--quiet {
+  color: var(--warning-ink);
+}
+
+.health-detail {
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
