@@ -10,6 +10,7 @@ from models import (
     ArticleSummary,
     Bookmark,
     BookmarkCreate,
+    DuplicateSubscription,
     FeedFeedback,
     FeedFeedbackCreate,
     FeedUnreadCount,
@@ -56,6 +57,23 @@ def list_subscriptions(
         for row in rows.data
         if row.get("feeds")
     ]
+
+
+@router.get("/duplicate-feeds", response_model=list[DuplicateSubscription])
+def list_duplicate_subscriptions(
+    user: AuthUser = Depends(get_current_user),
+    db: Client = Depends(get_client),
+) -> list[DuplicateSubscription]:
+    """Pairs of the caller's own subscriptions that carry the same posts, so
+    「我的訂閱」can point out which one to keep. Only compares the caller's
+    subscriptions; see the migration for the overlap rule."""
+    result = db.rpc("list_duplicate_subscriptions", {"p_user_id": user.id}).execute()
+    pairs = []
+    for row in result.data or []:
+        larger = max(row["sample"], row["other_sample"])
+        kind = "mirror" if row["shared"] * 5 >= larger * 4 else "subset"
+        pairs.append(DuplicateSubscription(**row, kind=kind))
+    return pairs
 
 
 @router.post("/feeds/{feed_id}", status_code=204)

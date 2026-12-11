@@ -79,6 +79,20 @@ class SubscribedFeed(Feed):
     folder_id: UUID | None = None
 
 
+class DuplicateSubscription(BaseModel):
+    """Two of the caller's own subscriptions whose recent posts overlap
+    (migration 20261211090000). ``sample`` / ``other_sample`` are how many
+    distinct recent URLs each side was compared on; ``kind`` is ``mirror``
+    when the overlap covers most of both, ``subset`` when it only covers the
+    smaller side (a category feed inside its main feed)."""
+    feed_id: UUID
+    other_feed_id: UUID
+    shared: int
+    sample: int
+    other_sample: int
+    kind: Literal["mirror", "subset"]
+
+
 class SubscriptionUpdate(BaseModel):
     # Both fields are independently optional and only applied when actually
     # present in the request body (see update_subscription's use of

@@ -79,6 +79,22 @@ export interface UserFolder {
   created_at?: string | null;
 }
 
+/**
+ * Two of the caller's own subscriptions whose recent posts overlap
+ * (GET /me/duplicate-feeds). `sample` / `other_sample` are how many recent
+ * posts each side was compared on. `mirror`: most of both overlap; `subset`:
+ * only the smaller side is mostly inside the other (a category feed inside
+ * its main feed).
+ */
+export interface DuplicateSubscription {
+  feed_id: string;
+  other_feed_id: string;
+  shared: number;
+  sample: number;
+  other_sample: number;
+  kind: 'mirror' | 'subset';
+}
+
 export interface PaginatedFeeds {
   items: Feed[];
   total: number;
