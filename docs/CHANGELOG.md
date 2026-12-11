@@ -531,3 +531,20 @@ PR #125 加了使用者資料夾，但「我的閱讀」只能依單一來源篩
 - `tests/sql/test_duplicate_subscriptions.sql`（真 PostgreSQL）：鏡像、子集、共用太少、無關來源與非 normal 來源的判斷，URL fragment 不會拆開同一篇，配對只出現一次，別人的訂閱不會混進來；migration 連跑兩次，anon／authenticated 不能執行。
 - backend `test_me`／`test_me_isolation` 新增分類與隔離測試；前端 `my-feeds.spec.ts` 新增 6 項（計數與篩選、子集方向與自訂名稱、取消訂閱後消失、與需要留意篩選互斥、失敗不跳錯、切換帳號丟掉舊回應）。
 - **未驗證**：瀏覽器內實際操作，以及正式 Supabase（PostgreSQL 15）上的 migration 與大量訂閱時的查詢時間（沙箱沒有瀏覽器，也沒有對正式庫寫入）。
+
+## 階段七十一：後端測試擋住對外連線（PR #133，2026-12-11）
+
+TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒有守門：測試是否偷偷連網只能靠人看。這次在拔掉 DNS 與對外連線的情況下跑完整個 backend 測試，確認目前全部已 mock，再把這個條件變成測試本身的一部分。
+
+- `backend/tests/conftest.py` 在載入時替換 `socket.getaddrinfo`、`socket.socket.connect`／`connect_ex`：對外的名稱解析丟出 `NetworkBlockedInTests`（`socket.gaierror` 的子類，抓取程式會當成解析不到的名稱處理，和離線機器上的行為一致），對外連線直接拒絕。loopback 放行，真 PostgreSQL 測試照常連 `localhost`；IP 字面值的解析不需查詢所以放行，SSRF 測試仍可判斷 metadata 位址，但連線同樣被擋。
+- 個別測試自己 patch `socket.getaddrinfo` 時會蓋掉這個守門，既有的 DNS 測試不受影響。
+- 新增 `tests/test_network_guard.py`；TODO 一併補勾 PR #127 已完成但漏勾的「backend 依賴可重現安裝」。
+
+### 沒做的事
+
+- 沒有引入 `pytest-socket` 之類的新依賴；幾十行的 conftest 就夠，也不必動 `constraints.txt`。
+- 前端與擴充的測試本來就跑在 jsdom／Node 的 mock 環境，這次不動。
+
+### 驗證
+
+- 守門加上後 backend 全部 1909 項通過（含本機 PostgreSQL 16）。第一版把解析失敗做成一般 `OSError` 時有 7 項 SSRF 測試失敗，改成 `gaierror` 子類並放行 IP 字面值後全數通過；`scripts/check_docs.py` 通過。
