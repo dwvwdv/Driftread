@@ -19,6 +19,7 @@ import { isHistoryNavigation } from '../../shared/page-memory';
 import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKey, ListKeys } from '../../shared/list-keys';
+import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
 import { MeService } from '../../services/me';
 import { ReadEvents } from '../../services/read-events';
 import { ObIcon } from '../../ui/icon/icon';
@@ -61,6 +62,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
   selector: 'app-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ShortcutHelp,
     ReadProgressChip,
     ListKeys,
     ObIcon,
@@ -118,6 +120,17 @@ export class Search {
   signedIn = computed(() => !!this.auth.session()?.user?.id);
 
   articleItems = signal<ArticleSearchResult[]>([]);
+  /** 快捷鍵 panel (shared/shortcut-help.ts): what this page handles. */
+  showShortcuts = signal(false);
+  readonly shortcuts: readonly Shortcut[] = [
+    { keys: 'j／k', label: '下一個／上一個結果' },
+    { keys: 'Enter', label: '開啟焦點所在的結果' },
+    { keys: 'm', label: '切換已讀／未讀（文章、登入後）' },
+    { keys: 'f', label: '收藏／取消收藏（文章、登入後）' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '關閉快捷鍵說明' },
+  ];
+
   articleRows = computed(() =>
     this.articleItems().map((article) => ({
       article,

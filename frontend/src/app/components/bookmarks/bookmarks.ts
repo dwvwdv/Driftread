@@ -19,6 +19,7 @@ import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKey, ListKeys } from '../../shared/list-keys';
+import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
 import { ReadEvents } from '../../services/read-events';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
@@ -40,7 +41,7 @@ const MAX_REFRESH = 100;
 @Component({
   selector: 'app-bookmarks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, ListKeys, ObIcon, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
+  imports: [ShortcutHelp, ReadProgressChip, ListKeys, ObIcon, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
   templateUrl: './bookmarks.html',
   styleUrl: './bookmarks.scss',
 })
@@ -60,6 +61,16 @@ export class Bookmarks {
   /** From ?tab=later, so returning from an article lands on the tab it was opened from. */
   tabIndex = signal(this.route.snapshot.queryParamMap.get('tab') === 'later' ? 1 : 0);
   items = signal<BookmarkedArticle[]>([]);
+  /** 快捷鍵 panel (shared/shortcut-help.ts): what this page handles. */
+  showShortcuts = signal(false);
+  readonly shortcuts: readonly Shortcut[] = [
+    { keys: 'j／k', label: '下一篇／上一篇文章' },
+    { keys: 'Enter', label: '開啟焦點所在的文章' },
+    { keys: 'm', label: '切換已讀／未讀' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '關閉快捷鍵說明' },
+  ];
+
   loading = signal(false);
   /** Why the first page of the current tab didn't load; '' when it did. */
   error = signal('');

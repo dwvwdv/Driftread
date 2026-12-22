@@ -16,6 +16,7 @@ import { isHistoryNavigation } from '../../shared/page-memory';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKey, ListKeys } from '../../shared/list-keys';
+import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
@@ -28,7 +29,7 @@ const ARTICLES_PAGE_SIZE = 20;
 @Component({
   selector: 'app-feed-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
+  imports: [ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
   templateUrl: './feed-detail.html',
   styleUrl: './feed-detail.scss',
 })
@@ -73,6 +74,17 @@ export class FeedDetail implements OnInit {
   /** 隱藏已讀: the loaded rows narrowed to unread ones, on this page only
    * (the list kept for the way back and 上一篇／下一篇 still hold them all). */
   hideRead = signal(false);
+  /** 快捷鍵 panel (shared/shortcut-help.ts): what this page handles. */
+  showShortcuts = signal(false);
+  readonly shortcuts: readonly Shortcut[] = [
+    { keys: 'j／k', label: '下一篇／上一篇文章' },
+    { keys: 'Enter', label: '開啟焦點所在的文章' },
+    { keys: 'm', label: '切換已讀／未讀（登入後）' },
+    { keys: 'f', label: '收藏／取消收藏（登入後）' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '關閉快捷鍵說明' },
+  ];
+
   visibleArticles = computed(() => (this.hideRead() ? this.articles().filter((a) => !a.is_read) : this.articles()));
   articlesLoading = signal(true);
   articlesLoadingMore = signal(false);
