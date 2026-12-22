@@ -5,6 +5,7 @@ import { By, Title } from '@angular/platform-browser';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { Search } from './search';
+import { SubscriptionService } from '../../services/subscription';
 import { RecentSearches } from '../../services/recent-searches';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
@@ -63,6 +64,8 @@ describe('Search', () => {
   /** The subscribedOnly flag of each searchArticles call, kept apart from
    * articleCalls so the existing toEqual expectations stay as they are. */
   let articleScopes: boolean[];
+  let subscribed: Set<string>;
+  let subscribeCalls: string[];
   let articleResponses: Subject<PaginatedArticleSearchResults>[];
   let feedResponses: Subject<PaginatedFeedSearchResults>[];
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
@@ -77,6 +80,8 @@ describe('Search', () => {
     feedCalls = [];
     articleResponses = [];
     articleScopes = [];
+    subscribed = new Set();
+    subscribeCalls = [];
     feedResponses = [];
     session = signal<{ user: { id: string } } | null>(null);
 
@@ -110,6 +115,17 @@ describe('Search', () => {
         { provide: AuthService, useValue: { session } },
         { provide: SearchService, useValue: search },
         { provide: FeedService, useValue: { getLanguages: () => of(['en', 'zh']) } },
+        {
+          provide: SubscriptionService,
+          useValue: {
+            isSubscribed: (id: string) => subscribed.has(id),
+            isPending: () => false,
+            subscribe: (id: string) => {
+              subscribeCalls.push(id);
+              subscribed.add(id);
+            },
+          },
+        },
         {
           provide: ToastService,
           useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} },
@@ -204,6 +220,30 @@ describe('Search', () => {
 
     expect(p.articleItems().map((a) => a.id)).toEqual(['article-1', 'article-2']);
     expect(p.articleLoading()).toBe(false);
+  });
+
+  it('subscribes from a source result, and sends a signed-out reader to log in first', () => {
+    const p = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    p.query = 'rust';
+    p.submit();
+    p.onTab(1);
+    feedResponses[0].next(resultPage([feedResult(1)]));
+    detect();
+    const button = () => root.querySelector('ob-list-row [rowMeta] button') as HTMLButtonElement | null;
+    button()!.click();
+    expect(subscribeCalls).toEqual([]);
+    expect(navigate).toHaveBeenCalledWith(['/login'], {
+      queryParams: { redirect: expect.any(String), subscribeFeed: 'feed-1' },
+    });
+
+    session.set({ user: { id: 'user-1' } });
+    detect();
+    button()!.click();
+    detect();
+    expect(subscribeCalls).toEqual(['feed-1']);
+    expect(button()).toBeNull();
+    expect(root.querySelector('ob-list-row [rowMeta]')?.textContent).toContain('已訂閱');
   });
 
   it('does not re-fetch the feeds tab a second time for the same query and filter', () => {
