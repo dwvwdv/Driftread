@@ -3,7 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Navigation, RouterLink, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
+import { MeService } from '../../services/me';
+import { ToastService } from '../../ui/toast/toast';
 import { of, Subject, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
 import { DailyDigest } from './daily-digest';
@@ -221,5 +224,64 @@ describe('DailyDigest back from an article', () => {
     const { fixture } = render(new DigestMemory(), false);
     const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);
     expect(link.state).toEqual({ walk: 'digest', key: digestKey('2026-10-09', 'UTC') });
+  });
+});
+
+describe('DailyDigest mark the day read', () => {
+  const item = (id: string, isRead: boolean) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed', is_read: isRead });
+
+  function setup(write: () => ReturnType<MeService['markAllRead']>) {
+    const calls: unknown[] = [];
+    const toasts: string[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DailyDigest],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: signal({ user: { id: 'a' } }) } },
+        {
+          provide: DigestService,
+          useValue: {
+            get: () =>
+              of({ date: '2026-10-09', timezone: 'UTC', items: [item('a', true), item('b', false), item('c', false)], truncated: false }),
+            rss: vi.fn(),
+          },
+        },
+        {
+          provide: MeService,
+          useValue: {
+            markAllRead: (body: unknown) => {
+              calls.push(body);
+              return write();
+            },
+          },
+        },
+        { provide: ToastService, useValue: { info: (t: string) => toasts.push(t), danger: (t: string) => toasts.push(t) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DailyDigest);
+    fixture.detectChanges();
+    return { fixture, calls, toasts, root: fixture.nativeElement as HTMLElement };
+  }
+
+  const button = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes('這天全部已讀'));
+
+  it('marks the unread articles of the day read in one request', () => {
+    const { fixture, calls, toasts, root } = setup(() => of({ marked: 2 }));
+    expect(button(root)?.textContent).toContain('2 篇');
+    button(root)!.click();
+    fixture.detectChanges();
+    expect(calls).toEqual([{ article_ids: ['b', 'c'] }]);
+    expect(fixture.componentInstance.result()!.items.every((a) => a.is_read)).toBe(true);
+    expect(button(root)).toBeUndefined();
+    expect(toasts).toEqual(['已標記 2 篇為已讀']);
+  });
+
+  it('puts them back when the write fails', () => {
+    const { fixture, toasts } = setup(() => throwError(() => new HttpErrorResponse({ status: 500 })));
+    fixture.componentInstance.markDayRead();
+    expect(fixture.componentInstance.result()!.items.map((a) => a.is_read)).toEqual([true, false, false]);
+    expect(toasts).toEqual(['標記已讀失敗']);
   });
 });

@@ -57,7 +57,19 @@
       <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
     </ob-error>
   } @else if (result(); as digest) {
-    <p class="summary">{{ digest.date }}・{{ digest.timezone }}・{{ digest.items.length }} 篇</p>
+    <div class="summary-row">
+      <p class="summary">{{ digest.date }}・{{ digest.timezone }}・{{ digest.items.length }} 篇</p>
+      @if (unreadIds().length > 0) {
+        <button
+          type="button"
+          class="ob-btn ob-btn--ghost ob-btn--sm"
+          [disabled]="markingAll()"
+          (click)="markDayRead()"
+        >
+          這天全部已讀（{{ unreadIds().length }} 篇）
+        </button>
+      }
+    </div>
     @if (digest.truncated) {
       <p class="summary">本日超過 100 篇，顯示最近 100 篇；其餘文章可至我的閱讀瀏覽。</p>
     }

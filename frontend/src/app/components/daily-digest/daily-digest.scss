@@ -55,3 +55,11 @@
 .list a.is-read {
   color: var(--text-dim);
 }
+
+.summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
