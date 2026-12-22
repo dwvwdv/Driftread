@@ -185,6 +185,26 @@ def _looks_like_markup(s: str | None) -> bool:
     return bool(s) and _MARKUP_RE.search(s) is not None
 
 
+_FALLBACK_TITLE_CHARS = 80
+
+
+def _fallback_title(summary: str | None) -> str:
+    """A title for an item that sent none: the start of its text.
+
+    Microblog-style feeds (Mastodon, Bluesky bridges, many status pages) leave
+    `<title>` out on purpose, and every such post used to be listed as
+    "Untitled". The opening words say far more; long text is cut at
+    _FALLBACK_TITLE_CHARS characters with an ellipsis. Nothing to go on: the
+    old "Untitled".
+    """
+    text = " ".join((summary or "").split())
+    if not text:
+        return "Untitled"
+    if len(text) <= _FALLBACK_TITLE_CHARS:
+        return text
+    return text[:_FALLBACK_TITLE_CHARS].rstrip() + "…"
+
+
 def _plain_text(markup: str | None) -> str | None:
     """Flatten HTML source into readable text for the `summary` preview field.
 
@@ -244,7 +264,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
     )
 
     for item in channel.findall("item"):
-        title = _text(item.find("title")) or "Untitled"
+        title = _text(item.find("title"))
         link = _text(item.find("link")) or _text(item.find("guid")) or ""
         desc_html = _inner_html(item.find("description"))
         content = _inner_html(item.find(_tag(CONTENT_NS, "encoded")))
@@ -256,6 +276,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         if not content and _looks_like_markup(desc_html):
             content = desc_html
         summary = _plain_text(desc_html) or _plain_text(content)
+        title = title or _fallback_title(summary)
         author = _text(item.find("author")) or _text(item.find(_tag(DC_NS, "creator")))
         pub_date = _parse_date(_text(item.find("pubDate")))
 
@@ -290,7 +311,7 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
     )
 
     for entry in root.findall(_tag(ns, "entry")):
-        etitle = _text(entry.find(_tag(ns, "title"))) or "Untitled"
+        etitle = _text(entry.find(_tag(ns, "title")))
         elink = None
         for link_el in entry.findall(_tag(ns, "link")):
             rel = link_el.get("rel", "alternate")
@@ -307,6 +328,7 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
         if not content and _looks_like_markup(summary_html):
             content = summary_html
         summary = _plain_text(summary_html) or _plain_text(content)
+        etitle = etitle or _fallback_title(summary)
 
         author_el = entry.find(_tag(ns, "author"))
         author = None

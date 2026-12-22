@@ -614,3 +614,30 @@ async def test_fetch_and_parse_uses_configured_user_agent(monkeypatch):
         await rss_parser.fetch_and_parse("https://example.com/feed.xml")
 
     assert seen == ["CustomAgent/9.9"]
+
+
+def test_untitled_items_take_the_start_of_their_text_as_a_title():
+    """Microblog feeds leave <title> out on purpose; every post used to be
+    listed as "Untitled"."""
+    long_post = "這是一則很長的貼文" * 20
+    xml = f"""<rss version="2.0"><channel><title>T</title><link>https://x.com</link>
+      <item><link>https://x.com/1</link><description>&lt;p&gt;今天  天氣\n很好&lt;/p&gt;</description></item>
+      <item><title>   </title><link>https://x.com/2</link><description>{long_post}</description></item>
+      <item><link>https://x.com/3</link></item>
+    </channel></rss>"""
+    titles = [a.title for a in parse_feed(xml).articles]
+
+    assert titles[0] == "今天 天氣 很好"
+    assert titles[1] == long_post[:80] + "…"
+    assert titles[2] == "Untitled"
+
+
+def test_untitled_atom_entry_takes_the_start_of_its_text():
+    xml = """<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+      <entry><id>https://a.example/1</id><link href="https://a.example/1"/>
+        <content type="html">&lt;p&gt;Shipped the new release today&lt;/p&gt;</content></entry>
+      <entry><title>Named</title><id>https://a.example/2</id><link href="https://a.example/2"/></entry>
+    </feed>"""
+    titles = [a.title for a in parse_feed(xml).articles]
+
+    assert titles == ["Shipped the new release today", "Named"]
