@@ -14,6 +14,7 @@ import {
   emptyRecord,
   isFresh,
   overlay,
+  OfflineQueueError,
   queueOperation,
 } from './offline-state';
 import {
@@ -259,7 +260,7 @@ export class OfflineReadingService {
     try {
       optimistic = queueOperation(previous, articleId, kind, enabled);
     } catch (error) {
-      this._error.set(error instanceof Error ? error.message : '無法排入離線操作');
+      this._error.set(error instanceof OfflineQueueError ? error.message : '無法排入離線操作');
       return { queued: false };
     }
     const generation = this.generation;
@@ -275,7 +276,9 @@ export class OfflineReadingService {
         if (this._record() === optimistic) this._record.set(previous);
         else this._record.set(await this.store.read(userId).catch(() => previous));
         if (!(error instanceof OwnerChangedError)) {
-          this._error.set(error instanceof Error ? error.message : '離線操作儲存失敗');
+          // IndexedDB's own errors ("QuotaExceededError", "transaction
+          // aborted") are English internals; only our own refusals are shown.
+          this._error.set(error instanceof OfflineQueueError ? error.message : '離線操作儲存失敗');
         }
       }
       return { queued: false };

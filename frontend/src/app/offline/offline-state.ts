@@ -96,6 +96,9 @@ export function applySnapshot(
   return { ...record, items, pending, cursor: response.cursor, updatedAt: now };
 }
 
+/** A queueing refusal written for the reader, as opposed to a storage failure. */
+export class OfflineQueueError extends Error {}
+
 /** Coalesces a desired state into the queue, like DriftreadOffline.queue. */
 export function queueOperation(
   record: OfflineAccountRecord,
@@ -104,11 +107,11 @@ export function queueOperation(
   enabled: boolean,
 ): OfflineAccountRecord {
   if (!OFFLINE_KINDS.includes(kind) || !record.items.some((a) => a.id === articleId)) {
-    throw new Error('這篇文章不在離線快取中');
+    throw new OfflineQueueError('這篇文章不在離線快取中');
   }
   const articles = new Set(record.pending.map((p) => p.articleId));
   if (!articles.has(articleId) && articles.size >= PENDING_ARTICLE_LIMIT) {
-    throw new Error(`待同步文章已達 ${PENDING_ARTICLE_LIMIT} 篇，請先連線同步`);
+    throw new OfflineQueueError(`待同步文章已達 ${PENDING_ARTICLE_LIMIT} 篇，請先連線同步`);
   }
   const pending = record.pending.filter((p) => !(p.articleId === articleId && p.kind === kind));
   pending.push({ articleId, kind, enabled });
