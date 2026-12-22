@@ -334,3 +334,28 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - 前端 `ng test` 全部通過（753 項，新增兩項：名稱以文字顯示並連到來源頁、沒有名稱時不顯示）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
+## 階段一〇七：來源評審服務的單元測試：對外內容與每次抓取前的再檢查（PR_TBD，2026-12-22）
+
+### 為什麼
+
+來源評審的 SQL 交易有許多真 PostgreSQL 測試，但 `services/source_review.py` 本身的 Python 部分只有 77% 被走過，沒被測到的正好是會造成資料外洩或越權的地方：清單與摘要是否一律拿掉 `lease_token`／`snapshot`、唯讀的封包讀取是否不帶租約、伺服器端 metadata 的格式檢查，以及每次評審抓取（含 redirect）前重新確認「設定沒改、候選仍待審、沒有人工決定、主機沒被封鎖、租約仍有效」的 `_crawl_database_allowed()`——這道檢查一條分支都沒有測試。
+
+### 做了什麼
+
+- 新增 `backend/tests/test_source_review_service.py`（36 項），用只實作服務實際呼叫的 builder 方法的假 client：
+  - SQL 錯誤碼到 HTTP 狀態與訊息的對應、單列 list 的拆包。
+  - `list_reviews` 拿掉租約、快照、政策與到期時間，同一個候選只讀一次，limit 夾在 1～100；`latest_reviews` 略過沒有歷史的候選。
+  - `request_review`：retry 沒帶 review ID 回 422、留言 feed 在呼叫 RPC 前就回 409、RPC 沒回列回 409。
+  - `claim_review` 帶回租約，但 `get_review_packet` 不帶；未知引擎 403；快照過期時不回內容；找不到 404、其他引擎的評審 403。
+  - `submit_review`：格式錯誤的 receipt／hash／adapter 版本回 422 且不呼叫 RPC，未知 metadata 鍵被丟掉，文字經過清理，`lease_token`／`snapshot_hash` 不寫進結果。
+  - `resolve_review`／`judge_review` 的非法組合在呼叫 RPC 前回 422。
+  - `_crawl_database_allowed()` 的 12 種拒絕情況（停用、政策版本改變、候選消失或不再待審、人工決定、候選版本改變、候選被封鎖、主機被封鎖、任務消失、任務狀態不對、租約被換掉、租約過期）與 1 種放行。
+
+### 沒做的事
+
+- 沒有改服務本身的程式碼；評審抓取（`_fetch_snapshot`）的網路部分仍由既有測試覆蓋。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`services/source_review.py` 覆蓋率（只跑評審相關測試）77% → 91%（本機 `coverage`）；`scripts/check_docs.py` 通過。
+
