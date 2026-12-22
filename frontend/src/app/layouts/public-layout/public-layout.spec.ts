@@ -103,6 +103,31 @@ describe('PublicLayout focus on navigation', () => {
   });
 });
 
+describe('PublicLayout current page in the nav', () => {
+  it('marks the active nav link with aria-current="page"', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [PublicLayout],
+      providers: [
+        provideRouter([{ path: 'search', component: BlankPage }]),
+        { provide: AuthService, useValue: { session: signal(null), userEmail: null, signOut: vi.fn() } },
+        {
+          provide: OfflineReadingService,
+          useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
+        },
+        { provide: ReadingStreamService, useValue: { totalUnread: signal(0) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PublicLayout);
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/search');
+    fixture.detectChanges();
+    const current = [...fixture.nativeElement.querySelectorAll('a[aria-current="page"]')] as HTMLAnchorElement[];
+    expect(current.length).toBeGreaterThan(0);
+    expect(current.every((a) => a.getAttribute('href') === '/search')).toBe(true);
+  });
+});
+
 describe('PublicLayout / shortcut', () => {
   function setup() {
     TestBed.resetTestingModule();
