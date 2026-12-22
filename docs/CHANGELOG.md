@@ -293,7 +293,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - 前端 `ng test` 全部通過（751 項，新增 f 與 v 兩項，含 `javascript:` 網址不開）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
-## 階段一〇五：API 程序 watchdog 的失敗隔離與清理頻率測試（PR_TBD，2026-12-22）
+## 階段一〇五：API 程序 watchdog 的失敗隔離與清理頻率測試（PR #167，2026-12-22）
 
 ### 為什麼
 
