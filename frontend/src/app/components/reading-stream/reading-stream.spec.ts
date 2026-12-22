@@ -297,6 +297,16 @@ describe('ReadingStream', () => {
       expect(page.selectedId()).toBe('a');
     });
 
+    it('keeps the selection when the page is left and opened again', () => {
+      const { page } = setup();
+      page.onKeydown(key('j'));
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('b');
+      const again = TestBed.createComponent(ReadingStream);
+      again.detectChanges();
+      expect(again.componentInstance.selectedId()).toBe('b');
+    });
+
     it('k with nothing selected starts from the last article', () => {
       const { page } = setup();
       page.onKeydown(key('k'));

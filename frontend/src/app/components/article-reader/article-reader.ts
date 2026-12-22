@@ -151,6 +151,14 @@ export class ArticleReader implements OnInit {
   private extendedAtLength = -1;
 
   constructor() {
+    // Moves the stream's j/k selection along with the reader, so going back
+    // lands on the article last read.
+    effect(() => {
+      if (this.streamIndex() < 0) return;
+      const id = this.article()?.id;
+      if (id) untracked(() => this.stream.selectedId.set(id));
+    });
+
     // On the last article the stream has loaded, the next one may be on a page
     // the stream hasn't fetched yet: fetch it, so 下一篇 and j keep going
     // instead of stopping as if the stream had ended.
