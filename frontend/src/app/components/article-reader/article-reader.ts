@@ -18,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
@@ -57,6 +58,7 @@ export class ArticleReader implements OnInit {
   private stream = inject(ReadingStreamService);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
+  protected textSize = inject(ReaderTextSizeService);
 
   /** Bumped per load so a slow response for an article the reader has
    * already moved past can't replace the one on screen. */
@@ -224,12 +226,19 @@ export class ArticleReader implements OnInit {
   }
 
   /**
-   * j/k walk the stream; v opens the original in a new tab; m toggles read,
+   * j/k walk the stream; v opens the original in a new tab; +/- change the
+   * text size; m toggles read,
    * s toggles 稍後讀 and f toggles 收藏 (those three signed in only) — the
    * same letters the reading stream uses.
    */
   onKeydown(event: KeyboardEvent): void {
     if (ignoreShortcut(event, this.document)) return;
+    if (event.key === '+' || event.key === '=' || event.key === '-') {
+      event.preventDefault();
+      if (event.key === '-') this.textSize.shrink();
+      else this.textSize.grow();
+      return;
+    }
     const a = this.article();
     if (event.key === 'v' && a && isWebUrl(a.url)) {
       event.preventDefault();

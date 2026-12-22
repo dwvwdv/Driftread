@@ -452,6 +452,31 @@ describe('ArticleReader body extras', () => {
     expect(fixture.nativeElement.querySelector('.meta a.feed')).toBeNull();
   });
 
+  it('scales the article text from the buttons and the +/- keys', () => {
+    localStorage.removeItem('driftread_reader_text_scale');
+    const fixture = render({});
+    const el: HTMLElement = fixture.nativeElement;
+    const article = () => el.querySelector<HTMLElement>('article.reader')!;
+    const [shrink, grow] = Array.from(el.querySelectorAll<HTMLButtonElement>('.size button'));
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1');
+
+    grow.click();
+    fixture.detectChanges();
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1.15');
+
+    fixture.componentInstance.onKeydown(new KeyboardEvent('keydown', { key: '+' }));
+    fixture.componentInstance.onKeydown(new KeyboardEvent('keydown', { key: '=' }));
+    fixture.detectChanges();
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1.3');
+    expect(grow.disabled).toBe(true);
+
+    shrink.click();
+    fixture.componentInstance.onKeydown(new KeyboardEvent('keydown', { key: '-' }));
+    fixture.detectChanges();
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1');
+    localStorage.removeItem('driftread_reader_text_scale');
+  });
+
   it('omits the reading time when there is no text', () => {
     const fixture = render({ content: null, summary: null });
     expect(fixture.nativeElement.querySelector('.meta').textContent).not.toContain('分鐘');
