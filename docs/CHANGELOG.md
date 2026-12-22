@@ -326,7 +326,7 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - `scripts/check_docs.py` 通過。
 - 未驗證：實際 build 的 nginx 映像（busybox `sh`／`base64`）中執行；腳本只用 POSIX sh 與 `cut`／`tr`／`sed`／`base64 -d`。
 
-## 階段一二五：瀏覽器擴充拒絕把伺服器金鑰當成帳號 token（PR_TBD，2026-12-22）
+## 階段一二五：瀏覽器擴充拒絕把伺服器金鑰當成帳號 token（PR #187，2026-12-22）
 
 ### 為什麼
 
