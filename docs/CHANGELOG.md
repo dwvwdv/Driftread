@@ -270,7 +270,7 @@ micro.blog 與不少靜態網站產生器提供 JSON Feed（jsonfeed.org），�
 - backend `pytest`（含真 PostgreSQL）2115 passed、4 skipped；`node --test extension/tests/*.test.js`（59 passed）；前端 `ng test`（957 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：真實 JSON Feed 來源的匯入與排程抓取
 
-## 階段二四四：YouTube 等影音 feed 的項目有了摘要與縮圖（PR_TBD，2026-12-22）
+## 階段二四四：YouTube 等影音 feed 的項目有了摘要與縮圖（PR #306，2026-12-22）
 
 ### 為什麼
 
