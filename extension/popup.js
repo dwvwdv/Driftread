@@ -13,37 +13,50 @@ async function importFeed(feedUrl) {
 
 function render(feeds, cfgOk) {
   const list = document.getElementById('list');
-  list.innerHTML = '';
+  list.replaceChildren();
   if (!feeds.length) {
-    list.innerHTML = '<p class="empty">此頁面沒有偵測到 RSS / Atom feed。</p>';
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = '此頁面沒有偵測到 RSS / Atom feed。';
+    list.appendChild(empty);
     return;
   }
+  // Built with createElement rather than innerHTML: titles and URLs come from
+  // the page being browsed, so they only ever go in as text.
   feeds.forEach((f) => {
+    const title = f.title || '(無標題)';
     const div = document.createElement('div');
     div.className = 'feed';
-    div.innerHTML = `
-      <div class="feed-title"></div>
-      <div class="feed-url"></div>
-      <div style="margin-top:6px;">
-        <button class="add">加入 Driftread</button>
-      </div>
-    `;
-    div.querySelector('.feed-title').textContent = f.title || '(無標題)';
-    div.querySelector('.feed-url').textContent = f.href;
-    const btn = div.querySelector('button.add');
+    const titleEl = document.createElement('div');
+    titleEl.className = 'feed-title';
+    titleEl.textContent = title;
+    const urlEl = document.createElement('div');
+    urlEl.className = 'feed-url';
+    urlEl.textContent = f.href;
+    const actions = document.createElement('div');
+    actions.style.marginTop = '6px';
+    const btn = document.createElement('button');
+    btn.className = 'add';
+    btn.textContent = '加入 Driftread';
+    // Every detected feed has the same button text; name the feed for screen readers.
+    btn.setAttribute('aria-label', `把「${title}」加入 Driftread`);
     btn.disabled = !cfgOk;
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       btn.textContent = '匯入中...';
       try {
-        const cfg = await loadConfig();
-        await importFeed(f.href, cfg);
+        await importFeed(f.href);
         btn.textContent = '已加入 ✓';
       } catch (e) {
-        btn.textContent = '失敗';
-        btn.title = String(e);
+        // Leave it pressable: a network blip or an expired token should not
+        // need the popup reopened to try again.
+        btn.textContent = '失敗，重試';
+        btn.title = String(e?.message || e);
+        btn.disabled = false;
       }
     });
+    actions.appendChild(btn);
+    div.append(titleEl, urlEl, actions);
     list.appendChild(div);
   });
 }
