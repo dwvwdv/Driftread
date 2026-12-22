@@ -119,3 +119,12 @@ h2 {
     min-width: 0;
   }
 }
+
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+  color: var(--text-dim);
+}

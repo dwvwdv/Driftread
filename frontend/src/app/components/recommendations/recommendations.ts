@@ -13,7 +13,7 @@ import { Router, RouterLink } from '@angular/router';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
-import { FeedArticle, RecommendedFeed } from '../../models';
+import { FeedArticle, FeedFeedbackType, RecommendedFeed } from '../../models';
 import { ArticleService } from '../../services/article';
 import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
 import { ignoreShortcut } from '../../shared/shortcuts';
@@ -39,6 +39,15 @@ import { ToastService } from '../../ui/toast/toast';
  *    off the response and counted down, so the reader knows it is a wait and not a
  *    breakage.
  */
+interface LastAnswer {
+  /** Deck position of the card answered. */
+  index: number;
+  feed: RecommendedFeed['feed'];
+  /** The feed's signal before the answer, put back by 復原. */
+  previous: FeedFeedbackType | null;
+  label: string;
+}
+
 @Component({
   selector: 'app-recommendations',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -142,6 +151,7 @@ export class Recommendations implements OnInit, OnDestroy {
     this.error.set('');
     this.rec.getRecommendations(Recommendations.DECK_SIZE).subscribe({
       next: (feeds) => {
+        this.lastAction.set(null);
         this.feeds.set(feeds);
         this.currentIndex.set(0);
         this.loading.set(false);
@@ -158,9 +168,33 @@ export class Recommendations implements OnInit, OnDestroy {
     });
   }
 
-  like(item: RecommendedFeed): void {
-    this.rec.like(item.feed.id);
+  /** The last card answered, so a mis-tap can be taken back (復原, `z`):
+   * one step only, and only while that card is the one just left. */
+  lastAction = signal<LastAnswer | null>(null);
+
+  get canUndo(): boolean {
+    const last = this.lastAction();
+    return !!last && !this.loading() && this.cooldown() <= 0 && this.currentIndex() === last.index + 1;
+  }
+
+  private answered(item: RecommendedFeed, label: string, act: () => void): void {
+    this.lastAction.set({ index: this.currentIndex(), feed: item.feed, previous: this.rec.feedbackOf(item.feed.id), label });
+    act();
     this.next();
+  }
+
+  /** Back to the card just answered, with its feed's signal as it was before. */
+  undo(): void {
+    const last = this.lastAction();
+    if (!last || !this.canUndo) return;
+    this.rec.restore(last.feed.id, last.previous);
+    this.lastAction.set(null);
+    this.currentIndex.set(last.index);
+    this.rec.rememberDeck(this.feeds(), last.index);
+  }
+
+  like(item: RecommendedFeed): void {
+    this.answered(item, '喜歡', () => this.rec.like(item.feed.id));
   }
 
   /**
@@ -170,13 +204,18 @@ export class Recommendations implements OnInit, OnDestroy {
    * and kept its category and tags in good standing.
    */
   dislike(item: RecommendedFeed): void {
-    this.rec.dislike(item.feed.id);
-    this.next();
+    this.answered(item, '不喜歡', () => this.rec.dislike(item.feed.id));
   }
 
   /** l 喜歡、d 不喜歡、x 跳過、o 看詳細 on the card on screen. */
   onKeydown(event: KeyboardEvent): void {
     if (ignoreShortcut(event, this.document)) return;
+    if (event.key === 'z') {
+      if (!this.canUndo) return;
+      this.undo();
+      event.preventDefault();
+      return;
+    }
     const item = this.loading() || this.cooldown() > 0 || this.error() ? null : this.current;
     if (!item) return;
     switch (event.key) {
@@ -199,8 +238,7 @@ export class Recommendations implements OnInit, OnDestroy {
   }
 
   skip(item: RecommendedFeed): void {
-    this.rec.skip(item.feed.id);
-    this.next();
+    this.answered(item, '跳過', () => this.rec.skip(item.feed.id));
   }
 
   isSubscribed(feedId: string): boolean {

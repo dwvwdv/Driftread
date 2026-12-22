@@ -121,6 +121,27 @@ export class RecommendationService {
     this._persist(feedId, 'skipped');
   }
 
+  /** This browser's current signal on a feed, for 猜你喜歡's 復原. */
+  feedbackOf(feedId: string): FeedFeedbackType | null {
+    if (this._liked().includes(feedId)) return 'liked';
+    if (this._disliked().includes(feedId)) return 'disliked';
+    if (this._skipped().includes(feedId)) return 'skipped';
+    return null;
+  }
+
+  /** Puts a feed's signal back to what it was before a card action (復原):
+   * the matching action again, or no signal at all (cleared here and, signed
+   * in, server-side too). */
+  restore(feedId: string, previous: FeedFeedbackType | null): void {
+    if (previous === 'liked') return this.like(feedId);
+    if (previous === 'disliked') return this.dislike(feedId);
+    if (previous === 'skipped') return this.skip(feedId);
+    this._set(this._liked, LIKED_KEY, this._liked().filter((id) => id !== feedId));
+    this._set(this._disliked, DISLIKED_KEY, this._disliked().filter((id) => id !== feedId));
+    this._set(this._skipped, SKIPPED_KEY, this._skipped().filter((id) => id !== feedId));
+    this._persist(feedId, null);
+  }
+
   // One in-flight persist request per feed at a time — clicking 喜歡 then
   // 不喜歡 on the same feed in quick succession used to fire two independent
   // PUTs with no ordering guarantee between them; if they reached the
@@ -132,7 +153,8 @@ export class RecommendationService {
   // nothing left to reorder.
   private _pendingPersist = new Map<string, Subscription>();
 
-  private _persist(feedId: string, type: FeedFeedbackType): void {
+  /** `null` clears the feed's persisted signal (DELETE), for 復原. */
+  private _persist(feedId: string, type: FeedFeedbackType | null): void {
     if (!this.auth.session()) return;
     this._pendingPersist.get(feedId)?.unsubscribe();
     // `let`, not `const`: a test double (or a genuinely cached HttpClient
@@ -148,7 +170,8 @@ export class RecommendationService {
     const done = () => {
       if (this._pendingPersist.get(feedId) === sub) this._pendingPersist.delete(feedId);
     };
-    sub = this.me.setFeedFeedback(feedId, type).subscribe({ error: done, complete: done });
+    const request = type === null ? this.me.clearFeedFeedback(feedId) : this.me.setFeedFeedback(feedId, type);
+    sub = request.subscribe({ error: done, complete: done });
     this._pendingPersist.set(feedId, sub);
   }
 

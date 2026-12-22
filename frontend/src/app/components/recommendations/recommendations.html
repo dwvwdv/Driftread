@@ -4,6 +4,16 @@
   [subtitle]="'已喜歡 ' + likedCount + ' 個信息源・這一批還有 ' + remaining + ' 個'"
 />
 
+@if (canUndo && lastAction(); as last) {
+  <p class="undo" role="status">
+    <!-- Third-party title: interpolation only. -->
+    <span>已{{ last.label }}「{{ last.feed.title }}」</span>
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" aria-keyshortcuts="z" (click)="undo()">
+      復原（z）
+    </button>
+  </p>
+}
+
 @if (loading()) {
   <ob-loading label="挑選推薦中" />
 } @else if (cooldown() > 0) {
@@ -108,7 +118,7 @@
       }
     </div>
     <p class="hint keys">
-      不喜歡會降低同類來源的推薦，跳過只是這陣子先不出現。快捷鍵：l 喜歡、d 不喜歡、x 跳過、o 看詳細
+      不喜歡會降低同類來源的推薦，跳過只是這陣子先不出現。快捷鍵：l 喜歡、d 不喜歡、x 跳過、o 看詳細、z 復原上一張
     </p>
   </div>
 } @else {
