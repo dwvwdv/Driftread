@@ -8,7 +8,6 @@ from auth import AuthUser, get_current_user
 from database import get_client
 from models import (
     ArticleSummary,
-    Bookmark,
     BookmarkedArticle,
     BookmarkCreate,
     BookmarkLookup,

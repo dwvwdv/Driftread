@@ -19,7 +19,7 @@ from services import robots
 from services.discovery_candidates import get_candidate, sanitize_text, sanitize_http_url
 from services.discovery_config import host_delay_seconds
 from services.feed_discovery import (
-    DiscoveryError, MAX_FEED_BYTES, fetch_with_cap, ssrf_safe_client, user_agent,
+    MAX_FEED_BYTES, fetch_with_cap, ssrf_safe_client, user_agent,
 )
 from services.link_harvest import is_denied_host, normalize_host
 from services.review_models import ReviewSubmission
