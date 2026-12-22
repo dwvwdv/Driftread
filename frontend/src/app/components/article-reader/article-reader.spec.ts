@@ -12,6 +12,7 @@ import { ArticleService } from '../../services/article';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
@@ -955,5 +956,73 @@ describe('ArticleReader walking a source page', () => {
   it('shows no neighbours for an article the source page did not list', () => {
     const { root } = setup('z', null);
     expect(root.querySelector('nav.stream-nav')).toBeNull();
+  });
+});
+
+describe('ArticleReader reading progress', () => {
+  function setup(saved: number | null) {
+    const saves: { owner: string | null; id: string; fraction: number }[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        provideRouter([]),
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
+        {
+          provide: ReadingStreamService,
+          useValue: { items: () => [], hasMore: () => false, loadingMore: () => false, selectedId: signal(null) },
+        },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        {
+          provide: ReadingProgressService,
+          useValue: {
+            get: () => saved,
+            save: (owner: string | null, id: string, fraction: number) => saves.push({ owner, id, fraction }),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: ARTICLE.id })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { fixture, saves, root: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers to continue from the saved place and scrolls there on request', () => {
+    const { fixture, root } = setup(0.4);
+    const button = root.querySelector<HTMLButtonElement>('.resume button')!;
+    expect(button.textContent).toContain('約 40%');
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2000);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    button.click();
+    fixture.detectChanges();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 400 });
+    expect(root.querySelector('.resume')).toBeNull();
+  });
+
+  it('offers nothing for an article without a saved place', () => {
+    const { root } = setup(null);
+    expect(root.querySelector('.resume')).toBeNull();
+  });
+
+  it('saves the place as the reader scrolls, only on real movement', () => {
+    const { fixture, saves } = setup(null);
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get');
+    scrollY.mockReturnValue(1000);
+    fixture.componentInstance.onScroll();
+    scrollY.mockReturnValue(1010);
+    fixture.componentInstance.onScroll();
+    scrollY.mockReturnValue(1200);
+    fixture.componentInstance.onScroll();
+    expect(saves).toEqual([
+      { owner: null, id: ARTICLE.id, fraction: 0.5 },
+      { owner: null, id: ARTICLE.id, fraction: 0.6 },
+    ]);
   });
 });
