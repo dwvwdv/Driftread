@@ -277,3 +277,20 @@ Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影�
 
 - backend `pytest`（含真 PostgreSQL）2120 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實中文、日文來源的重抓結果
+
+## 階段二五四：個人 RSS 的項目標出來源與作者（PR_TBD，2026-12-22）
+
+### 為什麼
+
+個人 RSS（`GET /api/me/rss`）把所有訂閱來源混在一起，每個項目只有標題、連結、摘要與時間；匯入其他 RSS 閱讀器後看不出一篇文章來自哪個來源、誰寫的
+
+### 做了什麼
+
+- `services/consumption.py` 的 `rss_remix()`：每個項目加上 `<category>`（來源名稱）與 `dc:creator`（作者，沒有作者時用來源名稱），根元素宣告 Dublin Core 命名空間；都經既有的 `_xml()` 轉義
+- RSS 2.0 的 `<source>` 規格要求來源 feed 的網址，publication 資料沒有這個欄位，所以不用
+- `docs/CONSUMPTION_SURFACES.md` 補上；測試覆蓋有作者、只有來源、兩者都沒有
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2121 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：匯入實際 RSS 閱讀器後的顯示

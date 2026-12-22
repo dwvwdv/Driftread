@@ -67,13 +67,22 @@ def _xml(value) -> str:
 def rss_remix(db, user_id: str, limit: int = 50) -> str:
     rows = publications(db, user_id, exclude_backfill=True, limit=limit)
     parts = ['<?xml version="1.0" encoding="utf-8"?>',
-             '<rss version="2.0"><channel><title>Driftread 個人閱讀</title>',
+             '<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Driftread 個人閱讀</title>',
              '<description>訂閱來源提供的摘要與原文連結</description><link>https://github.com/dwvwdv/Driftread</link>']
     for row in rows:
         parts.append('<item><guid isPermaLink="false">urn:driftread:article:' +
                      _xml(row["id"]) + '</guid><title>' + _xml(row["title"]) +
                      '</title><link>' + _xml(row["url"]) + '</link><description>' +
                      _xml(row.get("summary")) + '</description>')
+        # Which source and who wrote it: a remix of many feeds is hard to
+        # follow without them. The source goes in <category> (RSS 2.0's
+        # <source> needs the feed's own address, which this view doesn't
+        # carry) and in dc:creator when the item names no author.
+        if row.get("feed_title"):
+            parts.append('<category>' + _xml(row["feed_title"]) + '</category>')
+        creator = row.get("author") or row.get("feed_title")
+        if creator:
+            parts.append('<dc:creator>' + _xml(creator) + '</dc:creator>')
         stamp = row.get("timeline_at") or row.get("published_at")
         if stamp:
             stamp = datetime.fromisoformat(stamp.replace("Z", "+00:00")) if isinstance(stamp, str) else stamp

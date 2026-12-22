@@ -116,3 +116,16 @@ def test_rss_auth_scope_and_cache_policy(client):
         assert c.get('/api/me/rss?limit=101').status_code == 422
     finally:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_rss_names_the_source_and_author():
+    with patch('services.consumption.publications', return_value=[
+        {'id': 'a', 'title': 'With author', 'url': 'https://example.org/a', 'author': 'Ann', 'feed_title': 'Blog & Co'},
+        {'id': 'b', 'title': 'No author', 'url': 'https://example.org/b', 'feed_title': '週報'},
+        {'id': 'c', 'title': 'Neither', 'url': 'https://example.org/c'},
+    ]):
+        items = fromstring(rss_remix(object(), 'owner')).findall('channel/item')
+    dc = '{http://purl.org/dc/elements/1.1/}creator'
+    assert [(i.findtext('category'), i.findtext(dc)) for i in items] == [
+        ('Blog & Co', 'Ann'), ('週報', '週報'), (None, None),
+    ]
