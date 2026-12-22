@@ -447,6 +447,28 @@ describe('MyFeeds stale-response handling', () => {
     expect(page.renamingId()).toBeNull();
   });
 
+  it('moves focus into the rename field and back to its button, and labels the field', async () => {
+    const page = setup({ listSubscriptions: () => of([feed('a')]) });
+    detect();
+    document.body.appendChild(root);
+    try {
+      const open = root.querySelector('button[data-rename-for="a"]') as HTMLButtonElement;
+      open.click();
+      detect();
+      await new Promise((resolve) => setTimeout(resolve));
+      const input = root.querySelector('input[data-rename-input]') as HTMLInputElement;
+      expect(input.getAttribute('aria-label')).toBe('「Feed a」的顯示名稱，留空使用原名');
+      expect(document.activeElement).toBe(input);
+
+      page.cancelRename();
+      detect();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(document.activeElement).toBe(root.querySelector('button[data-rename-for="a"]'));
+    } finally {
+      root.remove();
+    }
+  });
+
   it('ignores a second save while the first is still in flight', () => {
     const calls: Array<[string, string | null]> = [];
     const pending = new Subject<void>();

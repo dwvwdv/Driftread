@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
@@ -43,6 +53,8 @@ export class MyFeeds {
   private confirm = inject(ConfirmService);
   private stream = inject(ReadingStreamService);
   private route = inject(ActivatedRoute);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
   private router = inject(Router);
   /** ?only=attention|duplicates, so returning from a source page keeps the filter. */
   private readonly linkedOnly = this.route.snapshot.queryParamMap.get('only');
@@ -400,10 +412,26 @@ export class MyFeeds {
     if (this.renaming()) return;
     this.renamingId.set(feed.id);
     this.renameValue.set(feed.custom_title ?? '');
+    // The editor replaces the button that opened it, so focus would otherwise
+    // fall back to the page; it goes into the field instead.
+    this.focusAfterRender('input[data-rename-input]', true);
   }
 
   cancelRename(): void {
+    const id = this.renamingId();
     this.renamingId.set(null);
+    if (id) this.focusAfterRender(`button[data-rename-for="${id}"]`);
+  }
+
+  private focusAfterRender(selector: string, select = false): void {
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLInputElement | HTMLButtonElement>(selector);
+        el?.focus();
+        if (select && el instanceof HTMLInputElement) el.select();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Blank clears the custom title, same normalization as the backend
@@ -424,6 +452,7 @@ export class MyFeeds {
           list.map((f) => (f.id === feed.id ? { ...f, custom_title: value } : f)),
         );
         this.renamingId.set(null);
+        this.focusAfterRender(`button[data-rename-for="${feed.id}"]`);
       },
       error: (e: unknown) => {
         this.renaming.set(false);
