@@ -59,3 +59,40 @@
   font-size: var(--text-sm);
   color: var(--text-dim);
 }
+
+.walk {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-6);
+
+  button {
+    display: grid;
+    gap: var(--sp-1);
+    max-width: 48%;
+    height: auto;
+    padding-block: var(--sp-2);
+    text-align: left;
+  }
+
+  .next {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  .label,
+  kbd {
+    font-family: var(--font-mono);
+  }
+
+  .label {
+    font-size: var(--text-xs);
+    color: var(--text-dim);
+  }
+
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -55,7 +55,7 @@
 } @else if (rows().length === 0) {
   <ob-empty message="訂閱中還沒有文章。" />
 } @else {
-  <div class="list">
+  <div class="list" appListKeys>
     @for (row of rows(); track row.view.article.id) {
       <ob-list-row [class.is-read]="row.view.read">
         <a rowTitle [routerLink]="['/me/offline', row.view.article.id]">{{

@@ -440,8 +440,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口。每個未靜音的來源與每個資料夾都有「閱讀」連到只看它的我的閱讀；「只看這些來源」寫在網址 `?only=attention` 或 `?only=duplicates`，從來源頁返回仍套用）|
 | `/me/bookmarks` | `bookmarks`（收藏／稍後閱讀兩個分頁；在稍後閱讀時網址帶 `?tab=later`，從文章返回仍在同一個分頁；返回時 10 分鐘內先顯示原本已載入的列，再於背景用一次請求重新讀回（最多 100 筆），期間在別處移除的收藏會消失；文章頁移除收藏時也同步更新記住的列表）|
 | `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；選的日期與改過的時區寫在網址 `?day=&tz=`，從文章返回仍是同一天（今天與瀏覽器時區不寫入）；摘要以純文字預覽顯示；每篇前面標出日報時區的時間；瀏覽器返回時 10 分鐘內直接顯示同一天的列表、不重新請求） |
-| `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）|
-| `/me/offline/:id` | `offline-article`（單篇離線摘要，連線時連到 `/articles/:id`；與閱讀頁共用 A−／A+ 文字大小）|
+| `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)；列表可用 `j`／`k` 在標題間移動焦點，Enter 打開）|
+| `/me/offline/:id` | `offline-article`（單篇離線摘要，連線時連到 `/articles/:id`；與閱讀頁共用 A−／A+ 文字大小；底部顯示離線列表中的上一篇／下一篇，`j`／`k` 也能切換，切換時取代瀏覽紀錄）|
 | `/me/preferences` | `preferences` |
 | `**` | 轉回 `/` |
 
