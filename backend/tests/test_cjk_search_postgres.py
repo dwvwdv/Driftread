@@ -10,6 +10,7 @@ from services.search_text import cjk_bigram_text, websearch_query
 from tests.test_postgres_lifecycle import connection, pg_database, scalar
 
 MIGRATION = Path(__file__).parents[1] / "migrations/20261222120000_cjk_search.sql"
+TITLE_WEIGHT = Path(__file__).parents[1] / "migrations/20261222130000_search_title_weight.sql"
 
 SAMPLES = [
     "",
@@ -89,8 +90,38 @@ def test_migration_replays_and_helpers_stay_service_role_only(pg_database):
         with conn.cursor() as cur:
             cur.execute(MIGRATION.read_text())
             cur.execute(MIGRATION.read_text())
+            # Put back the later definition so the rest of the session tests it.
+            cur.execute(TITLE_WEIGHT.read_text())
         assert scalar(conn, "SELECT count(*) FROM driftread.article_publications") >= 0
         conn.rollback()
     with connection(pg_database, "anon") as conn:
         with pytest.raises(psycopg2.errors.InsufficientPrivilege):
             scalar(conn, "SELECT driftread.cjk_bigram_text('中文')")
+
+
+def test_title_matches_rank_above_summary_only_matches(pg_database):
+    with connection(pg_database) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM driftread.feeds")
+            cur.execute(TITLE_WEIGHT.read_text())
+            cur.execute(TITLE_WEIGHT.read_text())  # replays cleanly
+        _article(conn, "今日新聞摘要", "雜談幾件事，最後提到半導體")
+        _article(conn, "半導體產業的下一步", "雜談")
+        rows = []
+        with conn.cursor() as cur:
+            cur.execute("SELECT title FROM driftread.search_publications(%s, NULL)", (websearch_query("半導體"),))
+            rows = [r[0] for r in cur.fetchall()]
+        assert rows == ["半導體產業的下一步", "今日新聞摘要"]
+        # English and the feed search get the same treatment.
+        _article(conn, "weekly notes", "a short mention of rust at the end")
+        _article(conn, "Rust in production", "notes")
+        with conn.cursor() as cur:
+            cur.execute("SELECT title FROM driftread.search_publications('rust', NULL)")
+            assert [r[0] for r in cur.fetchall()] == ["Rust in production", "weekly notes"]
+            cur.execute("""INSERT INTO driftread.feeds(title,url,description)
+                VALUES ('晶片週報', 'https://chip.example/rss', '雜談'),
+                       ('雜誌', 'https://misc.example/rss', '偶爾聊晶片')""")
+            cur.execute("SELECT title FROM driftread.search_feeds(%s, NULL)", (websearch_query("晶片"),))
+            titles = [r[0] for r in cur.fetchall()]
+        assert titles.index("晶片週報") < titles.index("雜誌")
+        conn.rollback()

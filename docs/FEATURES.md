@@ -25,7 +25,7 @@
 | 開放 API 匯入 | ✅ | `POST /api/admin/feeds/from-url`，供外部腳本 / 擴充使用 | `routers/admin.py` |
 | 瀏覽器擴充 | ✅ | 任何網站一鍵加入 feed（Chromium 系，開發版載入） | `extension/` |
 | **行動裝置閱讀出口（PWA）** | ✅ | 可安裝到主畫面（manifest + `@angular/service-worker`，SW 只快取 app shell、不快取 `/api/`）；`/me/offline` 依帳號在 IndexedDB 保存 `/me/sync` 最近 100 篇摘要，離線閱讀與已讀／收藏／稍後讀排隊，重新連線經 `/me/sync/operations` 重送；切換帳號／登出清空私人快取（[設計](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）| `frontend/ngsw-config.json`、`frontend/src/app/offline/`、`components/offline-reading` |
-| 全文搜尋 | ✅ | 文章（標題／摘要前 500 字／作者）與 Feed（名稱／描述）分開搜尋，PostgreSQL tsvector + GIN index，cursor 分頁依相關度排序，附命中摘要片段；登入後文章搜尋可勾「只搜我訂閱的來源」 | `routers/search.py`、`migrations/020_full_text_search.sql`、`migrations/20261211110000_search_subscribed.sql`、`migrations/20261222120000_cjk_search.sql`、`services/search_text.py`、`components/search` |
+| 全文搜尋 | ✅ | 文章（標題／摘要前 500 字／作者）與 Feed（名稱／描述）分開搜尋，PostgreSQL tsvector + GIN index，cursor 分頁依相關度排序，附命中摘要片段；登入後文章搜尋可勾「只搜我訂閱的來源」 | `routers/search.py`、`migrations/020_full_text_search.sql`、`migrations/20261211110000_search_subscribed.sql`、`migrations/20261222120000_cjk_search.sql`、`migrations/20261222130000_search_title_weight.sql`、`services/search_text.py`、`components/search` |
 
 ## 1b. 非 AI 功能與操作索引
 
@@ -601,6 +601,8 @@ quote-aware 的——同 `frontend/src/app/shared/html.ts` 的 `ATTRS`／`TAG_RE
 （PR #59 review，第八輪 P2）。並定義兩個 DB function：
 
 **中文與日文（`20261222120000_cjk_search`）**：`simple` 的 parser 把一整段沒有空白的漢字當成一個詞，「台灣半導體產業發展」只會產生一個 token，搜「半導體」找不到。這支 migration 不引入中文斷詞 extension（Supabase 不保證有 zhparser／pg_jieba），改用不依賴詞典的二元切詞：`driftread.search_document()` 把連續的漢字、平假名、片假名（含 ー、々、〇）切成重疊的二元詞（「半導體」→「半導 導體」），單一個字保留原字，另外把每個 CJK 字各接一份在後面，讓單字查詢（「貓」）找得到「黑貓」；`articles`／`feeds` 的 `search_vector` 都改用它。查詢端由 `services/search_text.py::websearch_query()` 用同一套規則改寫，每個含 CJK 的詞包成片語（「半導體」→ `"半導 導體"`，`websearch_to_tsquery` 轉成 `'半導' <-> '導體'`），開頭的 `-`、引號片語與 `or` 照舊；`/search/articles`、`/search/feeds` 與 MCP `search` 都經過它。兩邊規則必須一致，`tests/test_cjk_search_postgres.py` 拿同一批字串比對 Python 與 SQL 的結果。已知限制：二元詞相鄰就算命中，跨詞邊界的組合也會命中（「灣半」）；命中摘要的 `ts_headline` 不認得二元詞，所以 `routers/search.py` 在片段沒有任何標示時，改用 `cjk_snippet()` 從文章摘要（來源則是去掉標籤的描述）取第一個中文詞前後約 100 字並以 `<b>` 標示，片段裡已經標了其他詞（例如同一查詢的英文字）就保留原片段，標題命中而摘要沒有該詞時仍顯示摘要開頭；韓文本來用空白分詞，不切。切詞是 plpgsql 逐字處理，一篇 500 字的中文摘要約多 1 ms 寫入時間。
+
+**標題權重（`20261222130000_search_title_weight`）**：`search_vector` 的標題那一段標成權重 A（其餘為預設的 D），`ts_rank_cd` 依預設權重 `{0.1, 0.2, 0.4, 1.0}` 計分，所以標題命中的文章與來源排在只有摘要或描述命中的前面；命中範圍與切詞規則不變。
 
 - `search_publications` 使用原始 GIN 索引篩選候選，再以許可內容的向量重新檢查命中、rank 與片段，杜絕禁止正文洩漏；`search_articles` 只保留舊 return contract 的 wrapper。
 - `search_feeds` 搜尋名稱／描述，排除封存及非 normal 來源；兩種搜尋都保持既有 rate limit 與至多 100 列的分頁限制。
