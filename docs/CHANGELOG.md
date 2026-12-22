@@ -319,7 +319,7 @@
 
 - backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
 
-## 階段一五五：錯誤訊息不再顯示 nginx 錯誤頁原文或英文通用訊息（PR_TBD，2026-12-22）
+## 階段一五五：錯誤訊息不再顯示 nginx 錯誤頁原文或英文通用訊息（PR #217，2026-12-22）
 
 ### 為什麼
 
