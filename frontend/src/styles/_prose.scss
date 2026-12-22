@@ -70,6 +70,12 @@
     text-underline-offset: 3px;
   }
 
+  // An embedded player the reader can't show, linked instead (shared/lazy-images.ts).
+  .embed-link {
+    padding: var(--sp-2) var(--sp-3);
+    border: var(--border-width-thin) dashed var(--border);
+  }
+
   strong,
   b {
     font-weight: 700;
