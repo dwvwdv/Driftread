@@ -393,7 +393,7 @@
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；pyflakes 只剩刻意保留的那一項；`scripts/check_docs.py` 通過
 
-## 階段一四八：前端開啟 `noUnusedLocals`，移除沒用到的 import 與變數（PR_TBD，2026-12-22）
+## 階段一四八：前端開啟 `noUnusedLocals`，移除沒用到的 import 與變數（PR #210，2026-12-22）
 
 ### 為什麼
 
