@@ -777,3 +777,41 @@ def test_parse_json_feed():
 def test_non_json_feed_json_is_rejected(text):
     with pytest.raises(ValueError):
         parse_feed(text if not text.startswith("[") else "{" + text)
+
+
+def test_youtube_style_media_group_becomes_summary_and_content():
+    """YouTube channel feeds carry their only text in media:group; such
+    entries used to arrive with no summary and no body."""
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+      <title>Channel</title><link rel="alternate" href="https://www.youtube.com/channel/x"/>
+      <entry><title>Video</title><link rel="alternate" href="https://www.youtube.com/watch?v=1"/><id>yt:video:1</id>
+        <media:group><media:title>Video</media:title>
+          <media:thumbnail url="https://i.ytimg.com/vi/1/hqdefault.jpg" width="480" height="360"/>
+          <media:description>First line &lt;b&gt;bold&lt;/b&gt;
+
+Second paragraph</media:description></media:group></entry>
+      <entry><title>Has text</title><link rel="alternate" href="https://x.example/2"/><id>2</id>
+        <summary>Own summary</summary>
+        <media:group><media:description>ignored</media:description></media:group></entry>
+    </feed>"""
+    video, other = parse_feed(atom).articles
+
+    assert video.summary == "First line <b>bold</b> Second paragraph"
+    assert video.content == (
+        '<p><img src="https://i.ytimg.com/vi/1/hqdefault.jpg" alt=""></p>'
+        "<p>First line &lt;b&gt;bold&lt;/b&gt;</p><p>Second paragraph</p>"
+    )
+    assert (other.summary, other.content) == ("Own summary", None)
+
+
+def test_media_thumbnail_must_be_http_and_rss_items_use_it_too():
+    rss = """<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>T</title><link>https://x.com</link>
+      <item><title>a</title><link>https://x.com/1</link><media:thumbnail url="javascript:alert(1)"/></item>
+      <item><title>b</title><link>https://x.com/2</link><media:description>Photo caption</media:description>
+        <media:thumbnail url="https://x.com/p.jpg"/></item>
+    </channel></rss>"""
+    first, second = parse_feed(rss).articles
+
+    assert (first.summary, first.content) == (None, None)
+    assert second.summary == "Photo caption"
+    assert second.content == '<p><img src="https://x.com/p.jpg" alt=""></p><p>Photo caption</p>'

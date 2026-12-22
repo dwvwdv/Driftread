@@ -269,3 +269,24 @@ micro.blog 與不少靜態網站產生器提供 JSON Feed（jsonfeed.org），�
 
 - backend `pytest`（含真 PostgreSQL）2115 passed、4 skipped；`node --test extension/tests/*.test.js`（59 passed）；前端 `ng test`（957 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：真實 JSON Feed 來源的匯入與排程抓取
+
+## 階段二四四：YouTube 等影音 feed 的項目有了摘要與縮圖（PR_TBD，2026-12-22）
+
+### 為什麼
+
+YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說明放在 Media RSS 的 `<media:group><media:description>`，旁邊是 `<media:thumbnail>`；解析器只讀 `summary`／`content`／`description`，這類項目入庫時沒有摘要也沒有正文，列表沒有預覽、文章頁只剩原文連結
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_media_fallback()`：RSS 項目或 Atom entry 完全沒有摘要與正文時，取 `media:group` 內或項目上的 `media:description` 當摘要（空白收成一格），正文由縮圖（只收 http(s) 網址）加上轉義後依空行分段的描述組成；本來就有文字的項目不受影響
+- `docs/CRAWLER_OPERATIONS.md` 的「支援的格式」補上；測試覆蓋 YouTube 形式的 `media:group`、描述中的角括號轉義、已有摘要時不覆蓋、非 http(s) 縮圖被略過，以及 RSS 項目直接帶 `media:*`
+
+### 沒做的事
+
+- 不嵌入影片播放器，正文只有縮圖與描述，影片仍從原文連結觀看
+- 已入庫的空白項目在下次重抓時才會補上（版本規則照舊，每篇新增一次版本）
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2117 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實 YouTube 頻道 feed 的抓取與文章頁的縮圖顯示

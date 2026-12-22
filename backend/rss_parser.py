@@ -17,6 +17,7 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
 DC_NS = "http://purl.org/dc/elements/1.1/"
 RSS1_NS = "http://purl.org/rss/1.0/"
+MEDIA_NS = "http://search.yahoo.com/mrss/"
 RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
 # Everything between a tag's name and its closing `>`, quote-aware.
@@ -233,6 +234,33 @@ def _absolute_link(link: str, base: str | None) -> str:
     return resolved if urlsplit(resolved).scheme in ("http", "https") else link
 
 
+def _media_fallback(el: ET.Element) -> tuple[str | None, str | None]:
+    """(summary, content) from Media RSS, for an item with no text of its own.
+
+    YouTube channel feeds — and other video and photo feeds — put the only
+    description in `<media:group><media:description>` next to a
+    `<media:thumbnail>`; every such entry used to arrive empty. The
+    description is plain text, so it is escaped and split into paragraphs;
+    the thumbnail is kept only when it is an http(s) address.
+    """
+    group = el.find(_tag(MEDIA_NS, "group"))
+    holders = [h for h in (group, el) if h is not None]
+    description = next((_text(h.find(_tag(MEDIA_NS, "description"))) for h in holders
+                        if _text(h.find(_tag(MEDIA_NS, "description")))), None)
+    thumbnail = next((h.find(_tag(MEDIA_NS, "thumbnail")).get("url") for h in holders
+                      if h.find(_tag(MEDIA_NS, "thumbnail")) is not None
+                      and h.find(_tag(MEDIA_NS, "thumbnail")).get("url")), None)
+    if thumbnail and urlsplit(thumbnail).scheme not in ("http", "https"):
+        thumbnail = None
+    parts = []
+    if thumbnail:
+        parts.append(f'<p><img src="{html_lib.escape(thumbnail, quote=True)}" alt=""></p>')
+    if description:
+        parts.extend(f"<p>{html_lib.escape(p.strip())}</p>" for p in description.split("\n\n") if p.strip())
+    summary = " ".join(description.split()) if description else None
+    return summary, "".join(parts) or None
+
+
 def _title_text(el: ET.Element | None) -> str | None:
     """A title as plain text.
 
@@ -335,6 +363,8 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         if not content and _looks_like_markup(desc_html):
             content = desc_html
         summary = _plain_text(desc_html) or _plain_text(content)
+        if not summary and not content:
+            summary, content = _media_fallback(item)
         title = title or _fallback_title(summary)
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
@@ -507,6 +537,8 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
         if not content and _looks_like_markup(summary_html):
             content = summary_html
         summary = _plain_text(summary_html) or _plain_text(content)
+        if not summary and not content:
+            summary, content = _media_fallback(entry)
         etitle = etitle or _fallback_title(summary)
 
         author_el = entry.find(_tag(ns, "author"))
