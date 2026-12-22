@@ -24,6 +24,7 @@ import { looksLikeHtml } from '../../shared/html';
 import { ObContentLinks } from '../../shared/content-links';
 import { readingMinutes } from '../../shared/reading-time';
 import { ToastService } from '../../ui/toast/toast';
+import { apiMessage } from '../../shared/http-errors';
 
 /**
  * Full-text reader.
@@ -121,6 +122,12 @@ export class ArticleReader implements OnInit {
   /** Article id the signed-in extras have already been run for. */
   private syncedFor: string | null = null;
 
+  /** Whether this article reads as read for the caller. Opening it marks it
+   * read; 標為未讀 (or `m`) turns that back, so it stays on the unread list. */
+  isRead = signal(false);
+  /** A read/unread write outside the stream is in flight. */
+  private readPending = false;
+
   constructor() {
     // Reactive rather than sampled once inside the article callback.
     //
@@ -142,10 +149,15 @@ export class ArticleReader implements OnInit {
       // Through the stream when the article is in it, so its row and unread
       // counts change with the read instead of waiting for the next reload.
       const inStream = untracked(() => this.stream.items().some((a) => a.id === article.id));
+      untracked(() => this.isRead.set(true));
       if (inStream) {
         this.stream.markRead(article.id);
       } else {
-        this.me.markRead(article.id).subscribe({ error: () => undefined });
+        this.me.markRead(article.id).subscribe({
+          error: () => {
+            if (this.article()?.id === article.id) this.isRead.set(false);
+          },
+        });
       }
       this.loadBookmarkState(article.id);
     });
@@ -177,10 +189,46 @@ export class ArticleReader implements OnInit {
     void this.router.navigate(['/articles', articleId], { replaceUrl: true });
   }
 
+  /**
+   * 標為未讀／已讀 from the reader. Through the stream when the article is in
+   * it (rows and counts follow, with its own rollback); otherwise optimistic
+   * here with rollback.
+   */
+  toggleRead(): void {
+    const a = this.article();
+    if (!a || !this.auth.session() || this.readPending || this.stream.isPending(a.id)) return;
+    const next = !this.isRead();
+    this.isRead.set(next);
+    const failed = (err: unknown) => {
+      if (this.article()?.id === a.id) this.isRead.set(!next);
+      this.toast.danger(apiMessage(err, next ? '標記已讀失敗' : '標記未讀失敗'));
+    };
+    if (this.stream.items().some((item) => item.id === a.id)) {
+      if (next) this.stream.markRead(a.id, failed);
+      else this.stream.markUnread(a.id, failed);
+      return;
+    }
+    this.readPending = true;
+    (next ? this.me.markRead(a.id) : this.me.markUnread(a.id)).subscribe({
+      next: () => (this.readPending = false),
+      error: (err: unknown) => {
+        this.readPending = false;
+        failed(err);
+      },
+    });
+  }
+
+  /** j/k walk the stream; m toggles read; s toggles 稍後讀 (signed in only). */
   onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if ((event.key === 'm' || event.key === 's') && this.article() && this.auth.session()) {
+      event.preventDefault();
+      if (event.key === 'm') this.toggleRead();
+      else this.toggle('read_later');
+      return;
+    }
     const next = event.key === 'j' ? this.nextInStream() : event.key === 'k' ? this.prevInStream() : null;
     if (!next) return;
     event.preventDefault();
@@ -198,6 +246,8 @@ export class ArticleReader implements OnInit {
     this.pending.clear();
     this.favorited.set(false);
     this.readLater.set(false);
+    this.isRead.set(false);
+    this.readPending = false;
 
     this.articleService.getArticle(id).subscribe({
       next: (a) => {
