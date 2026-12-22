@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Navigation, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, Navigation, RouterLink, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { By } from '@angular/platform-browser';
 import { Subject, of, throwError } from 'rxjs';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { Bookmarks } from './bookmarks';
@@ -303,6 +304,12 @@ describe('Bookmarks back from an article', () => {
     const back = render(true);
     expect(back.componentInstance.items().map((a) => a.id)).toEqual(['article-1', 'article-2']);
     expect(back.componentInstance.error()).toBe('');
+  });
+
+  it('tells the reader which tab an article was opened from', () => {
+    const fixture = render(false);
+    const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);
+    expect(link.state).toEqual({ walk: 'favorite' });
   });
 
   it('loads fresh when opened from a link', () => {

@@ -757,7 +757,7 @@ describe('ArticleReader walking a source page', () => {
     is_bookmarked: false,
   });
 
-  function setup(opened: string, owner: string | null) {
+  function setup(opened: string, owner: string | null, walk: string | null = 'feed', lists?: BookmarkListMemory) {
     const navigations: unknown[][] = [];
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -789,8 +789,8 @@ describe('ArticleReader walking a source page', () => {
         {
           provide: Router,
           useValue: {
-            navigate: (commands: unknown[]) => {
-              navigations.push(commands);
+            navigate: (commands: unknown[], extras: unknown) => {
+              navigations.push([...commands, extras]);
               return Promise.resolve(true);
             },
           },
@@ -799,6 +799,8 @@ describe('ArticleReader walking a source page', () => {
           provide: ActivatedRoute,
           useValue: { paramMap: of(convertToParamMap({ id: opened })) },
         },
+        { provide: Location, useValue: { getState: () => ({ navigationId: 2, walk }), back: () => {} } },
+        ...(lists ? [{ provide: BookmarkListMemory, useValue: lists }] : []),
       ],
     });
     const service = TestBed.inject(ArticleService);
@@ -827,7 +829,7 @@ describe('ArticleReader walking a source page', () => {
     expect(root.querySelector('.next-unread .title')?.textContent).toBe('標題 d');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
-    expect(navigations).toEqual([['/articles', 'c']]);
+    expect(navigations).toEqual([['/articles', 'c', { replaceUrl: true, state: { walk: 'feed' } }]]);
   });
 
   it('marks the row read on the remembered page when signed in', () => {
@@ -843,6 +845,21 @@ describe('ArticleReader walking a source page', () => {
     lists.remember('read_later', 'user-1', { items: [row('a'), row('b')], nextCursor: null });
     fixture.componentInstance.toggle('read_later');
     expect(lists.restore('read_later', 'user-1')?.items.map((a) => a.id)).toEqual(['a']);
+  });
+
+  it('walks the bookmarks tab the article was opened from', () => {
+    const lists = new BookmarkListMemory();
+    lists.remember('read_later', null, { items: [row('x'), row('b'), row('y')], nextCursor: null });
+    const { root } = setup('b', null, 'read_later', lists);
+    expect(root.querySelector('nav.stream-nav')?.getAttribute('aria-label')).toBe('稍後閱讀中的上一篇與下一篇');
+    expect(root.querySelector('.prev .title')?.textContent).toBe('標題 x');
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 y');
+    expect(root.querySelector('.next-unread')).toBeNull();
+  });
+
+  it('offers no list neighbours to an article opened from elsewhere', () => {
+    const { root } = setup('b', null, null);
+    expect(root.querySelector('nav.stream-nav')).toBeNull();
   });
 
   it('shows no neighbours for an article the source page did not list', () => {
