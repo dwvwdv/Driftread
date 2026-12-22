@@ -237,4 +237,24 @@ describe('AdminFeeds active paging', () => {
     );
     expect(labels).toEqual(expect.arrayContaining(['來源設定：信息源 1', '更新文章：信息源 1', '封存：信息源 1']));
   });
+
+  it('shows a failed list as an error with a retry, not as an empty tab', () => {
+    const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    held = [];
+    (fixture.componentInstance as unknown as { reload: () => void }).reload();
+    held[0].error(new Error('unavailable'));
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('無法讀取這個分頁的信息源');
+    expect(text).not.toContain('沒有使用中的信息源');
+
+    held = null;
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (b: HTMLButtonElement) => b.textContent?.trim() === '重試',
+    ) as HTMLButtonElement;
+    retry.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('信息源 1');
+    expect(fixture.nativeElement.textContent).not.toContain('無法讀取');
+  });
 });

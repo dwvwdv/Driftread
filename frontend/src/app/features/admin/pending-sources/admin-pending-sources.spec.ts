@@ -26,7 +26,8 @@ describe('AdminPendingSources', () => {
     });
     const fixture = TestBed.createComponent(AdminPendingSources);
     fixture.detectChanges();
-    return fixture.componentInstance as unknown as {
+    return Object.assign(fixture.componentInstance, { fixture }) as unknown as {
+      fixture: typeof fixture;
       items: () => DiscoveryTarget[];
       selected: () => Set<string>;
       busy: () => boolean;
@@ -60,5 +61,22 @@ describe('AdminPendingSources', () => {
     await page.remove();
     expect([...page.selected()]).toEqual(['a']);
     expect(page.busy()).toBe(false);
+  });
+
+  it('shows a failed list as an error with a retry, not as nothing waiting', () => {
+    const pendingTargets = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('down')))
+      .mockReturnValue(of({ items: [target('a')], total: 1 }));
+    const { fixture } = setup({ pendingTargets });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('無法讀取待探索來源');
+    expect(el.textContent).not.toContain('目前沒有等待探索的來源');
+    const retry = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === '重試')!;
+    retry.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('a.example.org');
+    expect(el.textContent).not.toContain('無法讀取');
   });
 });

@@ -30,6 +30,10 @@
 </div>
 @if (loading()) {
   <ob-loading label="讀取待探索來源中" />
+} @else if (loadFailed()) {
+  <ob-error message="無法讀取待探索來源。">
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+  </ob-error>
 } @else if (!items().length) {
   <ob-empty message="目前沒有等待探索的來源。" />
 } @else {
