@@ -58,7 +58,7 @@ describe('OfflineArticle', () => {
     });
     const fixture = TestBed.createComponent(OfflineArticle);
     fixture.detectChanges();
-    return { el: fixture.nativeElement as HTMLElement, offline };
+    return { el: fixture.nativeElement as HTMLElement, offline, fixture };
   }
 
   it('renders the cached summary through the sanitizer, never raw script', () => {
@@ -89,6 +89,22 @@ describe('OfflineArticle', () => {
   it('explains a missing article instead of rendering stale data', () => {
     const { el } = setup('nope', record('x'));
     expect(el.textContent).toContain('離線快取裡沒有這篇文章');
+  });
+
+  it('shares the reader\'s text size, also for a read-only cache', () => {
+    localStorage.removeItem('driftread_reader_text_scale');
+    const { el, fixture } = setup('a1', record('x'), false, 'dormant');
+    const article = () => el.querySelector<HTMLElement>('article.reader')!;
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1');
+    el.querySelector<HTMLButtonElement>('app-text-size button[aria-label="放大文字"]')!.click();
+    fixture.detectChanges();
+    expect(article().style.getPropertyValue('--read-scale')).toBe('1.15');
+    localStorage.removeItem('driftread_reader_text_scale');
+  });
+
+  it('offers no text size for a missing article', () => {
+    const { el } = setup('nope', record('x'));
+    expect(el.querySelector('app-text-size')).toBeNull();
   });
 
   it('hides actions for a dormant (read-only) cache', () => {
