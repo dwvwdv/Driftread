@@ -46,6 +46,17 @@ export class ArticleService {
     return this.feedPage.restore(feedId, owner);
   }
 
+  /** Marks one row of the remembered source page read or unread, so the page
+   * shows what the reader did after walking it with 下一篇. */
+  setFeedPageRead(feedId: string, owner: string | null, articleId: string, isRead: boolean): void {
+    const memo = this.restoreFeedPage(feedId, owner);
+    if (!memo || !memo.articles.some((a) => a.id === articleId)) return;
+    this.rememberFeedPage({
+      ...memo,
+      articles: memo.articles.map((a) => (a.id === articleId ? { ...a, is_read: isRead } : a)),
+    });
+  }
+
   getArticle(id: string): Observable<Article> {
     return this.http.get<Article>(`${this.base}/articles/${id}`);
   }
