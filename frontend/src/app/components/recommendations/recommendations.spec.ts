@@ -250,6 +250,33 @@ describe('Recommendations feedback actions', () => {
     expect(page.current?.feed.id).toBe('feed-2');
   });
 
+  it('records 不喜歡 for the card on screen and advances the deck', () => {
+    const page = setup();
+
+    page.dislike(item);
+
+    expect(rec.calls).toEqual([['dislike', 'feed-1']]);
+    expect(page.current?.feed.id).toBe('feed-2');
+  });
+
+  it('maps l, d and x to the card on screen and ignores typing and modifiers', () => {
+    const page = setup();
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'd' }));
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'l', metaKey: true }));
+    const typed = new KeyboardEvent('keydown', { key: 'l' });
+    Object.defineProperty(typed, 'target', { value: document.createElement('textarea') });
+    page.onKeydown(typed);
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'l' }));
+    // The deck is exhausted: further keys do nothing.
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'x' }));
+
+    expect(rec.calls).toEqual([
+      ['dislike', 'feed-1'],
+      ['like', 'feed-2'],
+    ]);
+    expect(page.current).toBeNull();
+  });
+
   it('records 跳過 for the card on screen and advances the deck', () => {
     const page = setup();
 

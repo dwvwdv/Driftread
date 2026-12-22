@@ -52,14 +52,24 @@
     </article>
 
     <div class="controls">
-      <button type="button" class="ob-btn ob-btn--ghost" (click)="skip(item)">
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost"
+        title="不想再看到這類來源（d）"
+        (click)="dislike(item)"
+      >
+        <ob-icon name="block" [size]="16" />
+        不喜歡
+      </button>
+
+      <button type="button" class="ob-btn ob-btn--ghost" title="這次先跳過（x）" (click)="skip(item)">
         <ob-icon name="close" [size]="16" />
         跳過
       </button>
 
       <a class="ob-btn ob-btn--ghost" [routerLink]="['/feeds', item.feed.id]">看詳細</a>
 
-      <button type="button" class="ob-btn ob-btn--primary" (click)="like(item)">
+      <button type="button" class="ob-btn ob-btn--primary" title="喜歡（l）" (click)="like(item)">
         <ob-icon name="heart" [size]="16" />
         喜歡
       </button>
@@ -81,6 +91,9 @@
         </button>
       }
     </div>
+    <p class="hint keys">
+      不喜歡會降低同類來源的推薦，跳過只是這陣子先不出現。快捷鍵：l 喜歡、d 不喜歡、x 跳過、o 看詳細
+    </p>
   </div>
 } @else {
   <ob-empty message="這一批看完了。">

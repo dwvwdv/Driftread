@@ -40,6 +40,7 @@ import { ToastService } from '../../ui/toast/toast';
   imports: [RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
   templateUrl: './recommendations.html',
   styleUrl: './recommendations.scss',
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class Recommendations implements OnInit, OnDestroy {
   private rec = inject(RecommendationService);
@@ -106,6 +107,43 @@ export class Recommendations implements OnInit, OnDestroy {
   like(item: RecommendedFeed): void {
     this.rec.like(item.feed.id);
     this.next();
+  }
+
+  /**
+   * 不喜歡: an explicit negative, unlike 跳過 which only demotes the feed for
+   * a while. The service and the server already took it; the card just never
+   * offered it, so a feed the reader actively disliked could only be skipped
+   * and kept its category and tags in good standing.
+   */
+  dislike(item: RecommendedFeed): void {
+    this.rec.dislike(item.feed.id);
+    this.next();
+  }
+
+  /** l 喜歡、d 不喜歡、x 跳過、o 看詳細 on the card on screen. */
+  onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const item = this.loading() || this.cooldown() > 0 || this.error() ? null : this.current;
+    if (!item) return;
+    switch (event.key) {
+      case 'l':
+        this.like(item);
+        break;
+      case 'd':
+        this.dislike(item);
+        break;
+      case 'x':
+        this.skip(item);
+        break;
+      case 'o':
+        void this.router.navigate(['/feeds', item.feed.id]);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
   }
 
   skip(item: RecommendedFeed): void {
