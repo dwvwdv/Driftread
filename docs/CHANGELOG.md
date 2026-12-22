@@ -367,3 +367,27 @@
 
 - 前端 `ng test`（912 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器長時間開著的情境
+
+## 階段二〇六：文章搜尋可以改成最新優先（PR_TBD，2026-12-22）
+
+### 為什麼
+
+搜尋結果只依相關度排序。RSS 讀者搜一個正在發生的主題（一則新聞、一個新版本）時，要的通常是最新的幾篇，相關度最高的可能是半年前的那篇；加上階段二〇四讓標題命中排前面之後，舊的標題命中文章更容易壓在最新文章上面
+
+### 做了什麼
+
+- 新 migration `20261222140000_search_recent.sql`：`search_publications_recent()` 用同樣的比對，結果依 `timeline_at` 由新到舊、keyset cursor 是 (timeline_at, id)；公開搜尋與「只搜我訂閱的來源」共用，以 `p_subscribed_only` 切換。另開一支而不在既有函式加參數，是因為改簽章會讓 ledger 清空後重跑炸掉
+- `GET /search/articles` 多一個 `sort`（`relevance` 預設／`recent`），其他值回 422；`recent` 的 cursor 範圍多帶 `sort`，與相關度排序的 cursor 互不沿用，舊的相關度 cursor 照樣有效
+- 搜尋頁文章分頁多一個排序選單（依相關度／最新優先），寫進網址 `sort=recent`，返回記憶與文章頁上下篇的 key 一併區分排序
+- FEATURES、RUNBOOK（新段落，一次升級的 migration 數改為十五支）更新
+- 測試：真 PostgreSQL 驗證排序、翻頁、訂閱範圍、相關度排序仍把標題命中放前面、migration 重跑與權限；端點的函式選擇、cursor 往返與跨排序 400；前端網址讀寫與送出的排序
+
+### 沒做的事
+
+- 來源搜尋仍只依相關度
+- 新排序沒有專用索引：先用 GIN 找出命中再排序，自架規模下可以接受
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2088 passed，4 skipped）；前端 `ng test`（913 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫套用與實際瀏覽器畫面

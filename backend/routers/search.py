@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
 
@@ -49,6 +51,7 @@ def search_articles(
     q: str = Query(..., min_length=1, max_length=_MAX_QUERY_LEN),
     language: str | None = None,
     subscribed_only: bool = False,
+    sort: Literal["relevance", "recent"] = "relevance",
     cursor: str | None = None,
     limit: int = Query(20, ge=1, le=100),
     user: AuthUser | None = Depends(get_optional_user),
@@ -66,6 +69,11 @@ def search_articles(
     # The flag joins the scope only when set, so cursors handed out for the
     # public search before this option existed stay valid.
     extra = {"subscribed_only": True} if subscribed_only else {}
+    # Same for the time order: relevance cursors keep their old scope, and a
+    # cursor from one order can't continue the other.
+    if sort == "recent":
+        extra["sort"] = "recent"
+        return _search_recent(q, language, subscribed_only, cursor, limit, user, db, extra)
     scope = cursor_scope(
         "search_publications", q=q, language=language,
         user_id=user.id if user else None, **extra,
@@ -101,6 +109,39 @@ def search_articles(
         next_cursor = encode_scoped_cursor(encode_rank_cursor(
             last.rank, getattr(last, "timeline_at", None) or last.published_at or last.fetched_at, last.id
         ), scope)
+    return PaginatedArticleSearchResults(items=items, next_cursor=next_cursor)
+
+
+def _search_recent(q, language, subscribed_only, cursor, limit, user, db, extra) -> PaginatedArticleSearchResults:
+    """「最新」order of search_articles: search_publications_recent (migration
+    20261222140000), newest timeline_at first, keyset cursor (timeline_at, id).
+    The cursor reuses the rank-cursor encoding with the rank fixed at 0."""
+    scope = cursor_scope(
+        "search_publications", q=q, language=language,
+        user_id=user.id if user else None, **extra,
+    )
+    cursor_sort_at: str | None = None
+    cursor_id: str | None = None
+    if cursor:
+        try:
+            _, cursor_sort_at, cursor_id = decode_rank_cursor(decode_scoped_cursor(cursor, scope))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid cursor") from exc
+    result = db.rpc("search_publications_recent", {
+        "p_query": websearch_query(q),
+        "p_user_id": user.id if user else None,
+        "p_language": language,
+        "p_subscribed_only": subscribed_only,
+        "p_cursor_sort_at": cursor_sort_at,
+        "p_cursor_id": cursor_id,
+        "p_limit": limit,
+    }).execute()
+    items = [_with_cjk_snippet(ArticleSearchResult(**row), row.get("summary"), q) for row in result.data]
+    next_cursor = None
+    if len(items) == limit:
+        last = items[-1]
+        sort_at = getattr(last, "timeline_at", None) or last.published_at or last.fetched_at
+        next_cursor = encode_scoped_cursor(encode_rank_cursor(0.0, sort_at, last.id), scope)
     return PaginatedArticleSearchResults(items=items, next_cursor=next_cursor)
 
 

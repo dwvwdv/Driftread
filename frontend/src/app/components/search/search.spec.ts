@@ -374,6 +374,7 @@ describe('Search URL state', () => {
   let articleCalls: { q: string; language: string | null | undefined; scope: boolean }[];
   let feedCalls: string[];
   let navigations: { queryParams: Record<string, string | null>; replaceUrl: boolean }[];
+  let sorts: (string | undefined)[];
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
   let resolveReady: () => void;
@@ -382,6 +383,7 @@ describe('Search URL state', () => {
     articleCalls = [];
     feedCalls = [];
     navigations = [];
+    sorts = [];
     params = new BehaviorSubject(convertToParamMap(initial));
     session = signal(signedIn ? { user: { id: 'user-1' } } : null);
     const ready = new Promise<void>((resolve) => (resolveReady = resolve));
@@ -407,8 +409,9 @@ describe('Search URL state', () => {
         {
           provide: SearchService,
           useValue: {
-                  searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false) => {
+                  searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false, sort?: string) => {
               articleCalls.push({ q, language, scope: mine });
+              sorts.push(sort);
               return new Subject<PaginatedArticleSearchResults>();
             },
             searchFeeds: (q: string) => {
@@ -448,6 +451,21 @@ describe('Search URL state', () => {
     expect(navigations).toEqual([]);
   });
 
+  it('orders articles newest first from the URL and writes the choice back', () => {
+    const { page } = setup({ q: 'rust', sort: 'recent' });
+    expect(page.sort()).toBe('recent');
+    expect(sorts).toEqual(['recent']);
+
+    page.onSort('relevance');
+    expect(sorts).toEqual(['recent', 'relevance']);
+    expect(navigations.at(-1)).toEqual({
+      queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null },
+      replaceUrl: true,
+    });
+    page.onSort('recent');
+    expect(navigations.at(-1)?.queryParams['sort']).toBe('recent');
+  });
+
   it('opens the feeds tab from the URL', () => {
     const { page } = setup({ q: 'go', tab: 'feeds' });
     expect(page.tabIndex()).toBe(1);
@@ -462,9 +480,9 @@ describe('Search URL state', () => {
     page.onLanguage('zh');
     page.onTab(1);
     expect(navigations).toEqual([
-      { queryParams: { q: 'rust', tab: null, lang: null, mine: null }, replaceUrl: false },
-      { queryParams: { q: 'rust', tab: null, lang: 'zh', mine: null }, replaceUrl: true },
-      { queryParams: { q: 'rust', tab: 'feeds', lang: 'zh', mine: null }, replaceUrl: true },
+      { queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null }, replaceUrl: false },
+      { queryParams: { q: 'rust', tab: null, lang: 'zh', mine: null, sort: null }, replaceUrl: true },
+      { queryParams: { q: 'rust', tab: 'feeds', lang: 'zh', mine: null, sort: null }, replaceUrl: true },
     ]);
     // Re-submitting the same query does not add another entry.
     page.submit();
@@ -600,7 +618,7 @@ describe('Search back from a result', () => {
 
   it('lets the reader fetch the next page of the same search', () => {
     const first = render({ q: 'rust' });
-    const page = memory.restore('articles\u0000rust\u0000\u0000all', 'user-1');
+    const page = memory.restore('articles\u0000rust\u0000\u0000all\u0000relevance', 'user-1');
     expect(page?.kind).toBe('articles');
     first.destroy();
     if (page?.kind !== 'articles') return;
@@ -611,7 +629,7 @@ describe('Search back from a result', () => {
   it('tells the reader which results an article was opened from', () => {
     const fixture = render({ q: 'rust' });
     const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);
-    expect(link.state).toEqual({ walk: 'search', key: 'articles\u0000rust\u0000\u0000all' });
+    expect(link.state).toEqual({ walk: 'search', key: 'articles\u0000rust\u0000\u0000all\u0000relevance' });
   });
 
   it('searches again when the search is opened from a link', () => {

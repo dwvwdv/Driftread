@@ -200,6 +200,30 @@ def test_cjk_feed_snippet_comes_from_the_plain_description(client):
     assert resp.json()["items"][0]["snippet"] == "專寫<b>晶片</b>的部落格"
 
 
+def test_recent_order_uses_its_own_function_and_cursor_scope(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_article_row()])
+    resp = c.get("/api/search/articles", params={"q": "hello", "sort": "recent", "limit": 1})
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "search_publications_recent"
+    assert params["p_subscribed_only"] is False and params["p_cursor_sort_at"] is None
+    cursor = resp.json()["next_cursor"]
+
+    resp = c.get("/api/search/articles", params={"q": "hello", "sort": "recent", "cursor": cursor})
+    assert resp.status_code == 200
+    params = mock_db.rpc.call_args[0][1]
+    assert params["p_cursor_sort_at"] and params["p_cursor_id"] == _article_row()["id"]
+    # A cursor from the time order can't continue the relevance order.
+    resp = c.get("/api/search/articles", params={"q": "hello", "cursor": cursor})
+    assert resp.status_code == 400
+
+
+def test_recent_order_rejects_an_unknown_sort(client):
+    c, _ = client
+    assert c.get("/api/search/articles", params={"q": "x", "sort": "oldest"}).status_code == 422
+
+
 def test_search_articles_subscribed_only_uses_the_callers_scope(client):
     c, mock_db = client
     mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_article_row()])

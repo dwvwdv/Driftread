@@ -4,6 +4,9 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { PaginatedArticleSearchResults, PaginatedFeedSearchResults } from '../models';
 
+/** 依相關度 (default) or 最新優先 (newest first, GET /search/articles?sort=recent). */
+export type ArticleSearchSort = 'relevance' | 'recent';
+
 /**
  * Full-text search (TODO.md P2 「全文搜尋」). Two independent endpoints, not
  * one merged "search everything" call — the backend keeps article and feed
@@ -20,10 +23,12 @@ export class SearchService {
     cursor?: string | null,
     limit = 20,
     subscribedOnly = false,
+    sort: ArticleSearchSort = 'relevance',
   ): Observable<PaginatedArticleSearchResults> {
     let params = new HttpParams().set('q', q).set('limit', limit);
     if (language) params = params.set('language', language);
     if (subscribedOnly) params = params.set('subscribed_only', true);
+    if (sort === 'recent') params = params.set('sort', 'recent');
     if (cursor) params = params.set('cursor', cursor);
     return this.http.get<PaginatedArticleSearchResults>(`${this.base}/search/articles`, { params });
   }
