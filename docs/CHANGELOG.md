@@ -436,3 +436,24 @@
 
 - 前端 `ng test`（916 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二〇九：收藏與稍後讀的列表標出已讀的文章（PR_TBD，2026-12-22）
+
+### 為什麼
+
+我的閱讀、信息源頁、搜尋與每日閱讀的列表都會把已讀的標題變淡，只有收藏與稍後讀沒有：稍後讀是一個待讀佇列，讀者卻看不出裡面哪些已經讀過、可以移出
+
+### 做了什麼
+
+- `GET /me/bookmarks/page` 每筆多一個 `is_read`：每頁多一次 `user_article_reads` 查詢（`user_id` 條件加上這頁的文章 id），與既有的來源名稱查詢同樣不改 RPC 回傳型別、不需要 migration；`tests/test_me_isolation.py` 補上兩位讀者各自只查自己的已讀
+- 前端已讀的標題變淡（同其他列表）；打開文章時先把這一列與記住的列表標成已讀，返回時不會閃回未讀，背景重讀後以伺服器為準
+- FEATURES 的 API 與路由列補上；spec 覆蓋變淡與打開後標成已讀
+
+### 沒做的事
+
+- 沒有「移出已讀的」批次按鈕：目前移除是逐篇的 API，批次需要新的端點，留待之後
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2089 passed，4 skipped）；前端 `ng test`（917 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

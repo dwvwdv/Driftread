@@ -313,8 +313,9 @@ def test_bookmark_page_names_each_source_with_one_lookup(client):
 
     assert resp.status_code == 200
     assert [item["feed_title"] for item in resp.json()["items"]] == ["Example Blog", "Example Blog", None]
-    mock_db.table.assert_called_once_with("feeds")
-    mock_db.table.return_value.select.assert_called_once_with("id,title")
+    # One lookup for the source names, one for the caller's read state.
+    assert [call.args[0] for call in mock_db.table.call_args_list] == ["feeds", "user_article_reads"]
+    assert [call.args[0] for call in mock_db.table.return_value.select.call_args_list] == ["id,title", "article_id"]
     feeds.assert_called_once_with("id", sorted(["22222222-2222-2222-2222-222222222222", other]))
 
 

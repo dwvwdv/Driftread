@@ -442,7 +442,20 @@ def list_bookmarks_page(
     if feed_ids:
         feeds = db.table("feeds").select("id,title").in_("id", feed_ids).execute().data or []
         titles = {str(feed["id"]): feed["title"] for feed in feeds}
-    items = [BookmarkedArticle(**row, feed_title=titles.get(str(row["feed_id"]))) for row in rows]
+    # The caller's own read state for the page, the same one-lookup shape:
+    # 稍後讀 is a queue, and a read item there is usually one to clear.
+    article_ids = [str(row["id"]) for row in rows]
+    read: set[str] = set()
+    if article_ids:
+        reads = (
+            db.table("user_article_reads").select("article_id")
+            .eq("user_id", user.id).in_("article_id", article_ids).execute().data or []
+        )
+        read = {str(r["article_id"]) for r in reads}
+    items = [
+        BookmarkedArticle(**row, feed_title=titles.get(str(row["feed_id"])), is_read=str(row["id"]) in read)
+        for row in rows
+    ]
     next_cursor = (
         encode_scoped_cursor(
             encode_keyset_cursor(

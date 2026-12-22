@@ -147,6 +147,18 @@ describe('Bookmarks paging', () => {
     expect(remove.getAttribute('aria-label')).toBe(`移除「${article(1).title}」`);
   });
 
+  it('dims read articles and marks one read when it is opened', () => {
+    const { page, fixture } = setup();
+    requests[0].reply.next({ items: [{ ...article(1), is_read: true }, article(2)], next_cursor: null });
+    fixture.detectChanges();
+    const titles = (): HTMLAnchorElement[] => Array.from(fixture.nativeElement.querySelectorAll('a[rowTitle]'));
+    expect(titles().map((a) => a.classList.contains('is-read'))).toEqual([true, false]);
+
+    page.opened(page.items()[1]);
+    fixture.detectChanges();
+    expect(titles().map((a) => a.classList.contains('is-read'))).toEqual([true, true]);
+  });
+
   it('drops a page that lands after a tab switch', () => {
     const { page } = setup();
     requests[0].reply.next({ items: [article(1)], next_cursor: 'c1' });

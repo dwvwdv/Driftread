@@ -201,6 +201,16 @@ export class Bookmarks {
     });
   }
 
+  /** Opening an article marks it read (the reader does that), so the row
+   * kept for the way back already shows it read, before the background
+   * refresh confirms it. */
+  opened(article: BookmarkedArticle): void {
+    if (article.is_read || !this.loadedFor) return;
+    this.items.update((list) => list.map((a) => (a.id === article.id ? { ...a, is_read: true } : a)));
+    // The page may be torn down before the remember effect runs again.
+    this.memory.remember(this.tab, this.loadedFor, { items: this.items(), nextCursor: this.nextCursor() });
+  }
+
   remove(article: ArticleSummary): void {
     // Captured up front. An article may be both a favourite and read-later, so if
     // the reader switches tabs while the delete is in flight, filtering whatever

@@ -304,6 +304,24 @@ def test_bookmark_page_scoped_per_user(client):
     assert [call.args[1]["p_user_id"] for call in calls] == [USER_A, USER_B]
 
 
+def test_bookmark_page_read_state_is_the_callers_own(client):
+    c, mock_db = client
+    row = {
+        "id": ARTICLE_ID, "feed_id": "11111111-1111-1111-1111-111111111111", "title": "t",
+        "url": "https://example.com/a", "summary": None, "author": None, "published_at": None,
+        "fetched_at": "2026-12-01T00:00:00+00:00", "bookmarked_at": "2026-12-02T00:00:00+00:00",
+    }
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[row])
+    select = mock_db.table.return_value.select.return_value
+    select.in_.return_value.execute.return_value = MagicMock(data=[])
+    select.eq.return_value.in_.return_value.execute.return_value = MagicMock(data=[{"article_id": ARTICLE_ID}])
+    r1 = c.get("/api/me/bookmarks/page", headers=_auth(USER_A))
+    r2 = c.get("/api/me/bookmarks/page", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+    assert r1.json()["items"][0]["is_read"] is True
+    _assert_isolated(select.eq.call_args_list)
+
+
 def test_bookmark_lookup_scoped_per_user(client):
     c, mock_db = client
     select = mock_db.table.return_value.select.return_value
