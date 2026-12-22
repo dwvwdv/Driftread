@@ -14,7 +14,7 @@ import { Observable, Subscription, catchError, from, map, mergeMap, of } from 'r
 import { AdminService } from '../../../services/admin';
 import { FeedCandidate, SourceReview, SourceReviewBatchResult } from '../../../models';
 import { ObIcon } from '../../../ui/icon/icon';
-import { ObLoading, ObEmpty } from '../../../ui/state/state';
+import { ObLoading, ObEmpty, ObError } from '../../../ui/state/state';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObPaginator } from '../../../ui/paginator/paginator';
 import { ConfirmService } from '../../../ui/confirm/confirm';
@@ -37,6 +37,7 @@ import { RecentAdmissions } from './recent-admissions';
     ObIcon,
     ObLoading,
     ObEmpty,
+    ObError,
     ObPageHeader,
     ObPaginator,
     RecentAdmissions,
@@ -73,6 +74,8 @@ export class AdminCandidates implements OnInit {
   protected page = signal(1);
   protected pageSize = signal(20);
   protected loading = signal(true);
+  /** The queue didn't load (AdminService already toasted why). */
+  protected loadFailed = signal(false);
   protected admissionsVersion = signal(0);
 
   /** Applied to whichever candidate is approved next. */
@@ -105,6 +108,7 @@ export class AdminCandidates implements OnInit {
     const seq = ++this.loadSeq;
     this.reviewRead?.unsubscribe();
     if (!quiet) this.loading.set(true);
+    if (!quiet) this.loadFailed.set(false);
 
     this.admin
       .listCandidates(this.page(), this.pageSize(), this.status())
@@ -128,12 +132,20 @@ export class AdminCandidates implements OnInit {
             return next;
           });
           this.total.set(result.total);
+          this.loadFailed.set(false);
           this.loading.set(false);
           this.loadSourceReviews(result.items, seq);
         },
         error: () => {
           if (seq !== this.loadSeq) return;
           this.loading.set(false);
+          // A quiet backfill keeps the rows the operator is reading. Otherwise
+          // the previous status's or page's candidates must not stand in for
+          // this one: approving from that list would act on the wrong queue.
+          if (quiet) return;
+          this.candidates.set([]);
+          this.selected.set(new Set());
+          this.loadFailed.set(true);
         },
       });
   }

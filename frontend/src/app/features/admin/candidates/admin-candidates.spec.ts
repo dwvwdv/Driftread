@@ -206,6 +206,24 @@ describe('AdminCandidates queue paging', () => {
     expect(reader.page()).toBe(2);
     expect(requests.at(-1)?.[0]).toBe(2);
   });
+  it('shows a failed queue as an error with a retry instead of the previous page', () => {
+    const { fixture, reader } = setup({ items: [candidate(1)], total: 40, page: 1, page_size: 20 });
+    held = [];
+    reader.onPage(2);
+    held[0].error(new Error('down'));
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(reader.candidates()).toEqual([]);
+    expect(el.textContent).toContain('無法讀取候選');
+    expect(el.textContent).not.toContain('沒有待審核的候選');
+
+    held = null;
+    respondWith = { items: [candidate(2)], total: 40, page: 2, page_size: 20 };
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === '重試')!.click();
+    fixture.detectChanges();
+    expect(reader.candidates().map((c) => c.id)).toEqual([candidate(2).id]);
+    expect(el.textContent).not.toContain('無法讀取');
+  });
 });
 
 describe('AdminCandidates source review', () => {
