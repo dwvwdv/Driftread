@@ -360,7 +360,7 @@
 
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
 
-## 階段一五七：離線閱讀不再顯示 IndexedDB 的英文錯誤（PR_TBD，2026-12-22）
+## 階段一五七：離線閱讀不再顯示 IndexedDB 的英文錯誤（PR #219，2026-12-22）
 
 ### 為什麼
 
