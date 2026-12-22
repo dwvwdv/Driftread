@@ -302,7 +302,7 @@
 - backend `pytest`（含真 PostgreSQL，2095 passed，4 skipped）、前端 `ng test`（919 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
 
-## 階段二一三：信息源頁可以在這個來源裡搜尋（PR_TBD，2026-12-22）
+## 階段二一三：信息源頁可以在這個來源裡搜尋（PR #275，2026-12-22）
 
 ### 為什麼
 
