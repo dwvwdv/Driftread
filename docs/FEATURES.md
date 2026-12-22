@@ -443,7 +443,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換（快捷鍵 `[`／`]`，輸入框內不攔截），不能選未來的日期；選的日期與改過的時區寫在網址 `?day=&tz=`，從文章返回仍是同一天（今天與瀏覽器時區不寫入）；摘要以純文字預覽顯示，來源名稱連到信息源頁；每篇前面標出日報時區的時間；瀏覽器返回時 10 分鐘內直接顯示同一天的列表、不重新請求；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開；已讀的文章標題變淡，打開時就標成已讀；有未讀時可按「這天全部已讀」一次標記（`POST /me/reads/mark-all` 帶當天未讀的 id，失敗時還原））|
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)；列表可用 `j`／`k` 在標題間移動焦點，Enter 打開）|
 | `/me/offline/:id` | `offline-article`（單篇離線摘要，連線時連到 `/articles/:id`；與閱讀頁共用 A−／A+ 文字大小；底部顯示離線列表中的上一篇／下一篇，`j`／`k` 也能切換，切換時取代瀏覽紀錄；`u` 回到離線閱讀）|
-| `/me/preferences` | `preferences` |
+| `/me/preferences` | `preferences`（猜你喜歡的分類與語言權重、靜音關鍵字；「這個瀏覽器」一區集中只存在本機的設定與紀錄：捲過自動已讀、正文黑體、最近搜尋與讀到一半的位置的筆數與清除）|
 | `**` | 轉回 `/` |
 
 ### 後台（`AdminLayout`，`canMatch: [adminGuard]`）

@@ -8,6 +8,7 @@ import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { MuteKeywords } from '../mute-keywords/mute-keywords';
+import { BrowserSettings } from '../browser-settings/browser-settings';
 
 /**
  * Recommendation preferences: which categories and languages to weight
@@ -23,7 +24,7 @@ import { MuteKeywords } from '../mute-keywords/mute-keywords';
 @Component({
   selector: 'app-preferences',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ObLoading, ObEmpty, ObError, ObPageHeader, MuteKeywords],
+  imports: [RouterLink, ObLoading, ObEmpty, ObError, ObPageHeader, MuteKeywords, BrowserSettings],
   templateUrl: './preferences.html',
   styleUrl: './preferences.scss',
 })

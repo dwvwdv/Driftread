@@ -405,3 +405,24 @@
 
 - 前端 `ng test`（928 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器操作
+
+## 階段二一八：偏好設定集中顯示只存在這個瀏覽器的設定與紀錄（PR #280，2026-12-22）
+
+### 為什麼
+
+這幾輪加了不少存在瀏覽器 localStorage 的東西：捲過自動已讀、正文黑體、最近搜尋、讀到一半的位置。它們分散在各頁，讀者不容易知道有哪些、存在哪裡，也沒有地方一次看清楚或清掉（讀到一半的位置原本只有登出時才清除）
+
+### 做了什麼
+
+- 偏好設定頁多一個「這個瀏覽器」區塊（`components/browser-settings`）：說明這些只存在本機、不同步，並列出捲過自動已讀與正文黑體兩個開關、最近搜尋與讀到一半的位置的筆數，各有「清除」
+- 新的 `services/auto-read.ts`（`AutoReadPreference`）承接原本寫在我的閱讀元件裡的 localStorage 讀寫，兩邊改的是同一個設定；`ReadingProgressService` 多一個只算這位讀者的 `count()`，清除也只清這位讀者的
+- FEATURES 的 `/me/preferences` 補上說明；spec 覆蓋兩個開關改到共用的設定、筆數與清除只影響這位讀者
+
+### 沒做的事
+
+- 文字大小不在這裡調整，仍在文章頁用 A−／A+
+
+### 驗證
+
+- 前端 `ng test`（930 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

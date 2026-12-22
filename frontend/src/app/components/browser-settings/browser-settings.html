@@ -1,0 +1,26 @@
+<section class="browser" aria-labelledby="browser-heading">
+  <h2 id="browser-heading" class="ob-label">這個瀏覽器</h2>
+  <p class="hint">以下設定與紀錄只存在這個瀏覽器，不會同步到其他裝置；登出時會清除最近搜尋與讀到一半的位置。</p>
+
+  <label class="ob-checkbox">
+    <input type="checkbox" [checked]="autoRead.enabled()" (change)="onAutoRead($any($event.target).checked)" />
+    我的閱讀：捲過的文章自動標為已讀
+  </label>
+  <label class="ob-checkbox">
+    <input type="checkbox" [checked]="textSize.sans()" (change)="onSans($any($event.target).checked)" />
+    文章正文用黑體（預設為明體）
+  </label>
+
+  <div class="row">
+    <span>最近搜尋：{{ recent.items().length }} 筆</span>
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="recent.items().length === 0" (click)="clearRecent()">
+      清除
+    </button>
+  </div>
+  <div class="row">
+    <span>讀到一半的位置：{{ progressCount() }} 篇</span>
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="progressCount() === 0" (click)="clearProgress()">
+      清除
+    </button>
+  </div>
+</section>
