@@ -373,7 +373,7 @@
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器操作
 
-## 階段一四七：移除 backend 沒用到的 import（PR_TBD，2026-12-22）
+## 階段一四七：移除 backend 沒用到的 import（PR #209，2026-12-22）
 
 ### 為什麼
 
