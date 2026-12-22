@@ -67,7 +67,14 @@
           <span class="sep">・</span>
         }
         @if (a.author) {
-          <span>{{ a.author }}</span>
+          <!-- Third-party name: interpolation only; the link searches this source for it. -->
+          <a
+            class="author"
+            routerLink="/search"
+            [queryParams]="authorSearch(a.author, a.feed_id)"
+            title="這位作者在這個來源的其他文章"
+            >{{ a.author }}</a
+          >
           <span class="sep">・</span>
         }
         @if (a.published_at) {

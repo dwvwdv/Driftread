@@ -140,6 +140,14 @@ export class ArticleReader implements OnInit {
   nextUnreadInStream = this.walk.nextUnread;
 
   /** Rough minutes to read the body shown (content, else the summary). */
+  /** The author link: a phrase search for the name inside this source,
+   * newest first (/search?feed=). Quotes are dropped so the name stays one
+   * phrase; the backend caps the query at 200 characters. */
+  authorSearch(author: string, feedId: string): { q: string; feed: string } {
+    const name = author.replace(/"/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 190);
+    return { q: `"${name}"`, feed: feedId };
+  }
+
   readingTime = computed(() => {
     const a = this.article();
     return a ? readingMinutes(a.content || a.summary) : null;
