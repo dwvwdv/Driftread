@@ -75,6 +75,20 @@ OPTIONAL_MISC_DEFAULTS = {
 }
 
 
+
+def jwt_role(token: str) -> str | None:
+    """The `role` claim of a legacy Supabase JWT key, without verifying it."""
+    import base64
+    import json
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        return json.loads(base64.urlsafe_b64decode(payload)).get("role")
+    except (ValueError, AttributeError):
+        return None
+
 def read_env(path: str) -> dict[str, str]:
     result = {}
     with open(path) as f:
@@ -171,6 +185,13 @@ def main():
         if "SUPABASE_ANON_KEY" in missing:
             print("  ↳ SUPABASE_ANON_KEY 是給瀏覽器用的 anon / publishable key，")
             print("    frontend 容器啟動時會寫入 env.js，不會被編進 JS bundle。")
+
+    anon = existing.get("SUPABASE_ANON_KEY", "").strip()
+    if anon and (anon.startswith("sb_secret_") or anon == existing.get("SUPABASE_KEY", "").strip()
+                 or jwt_role(anon) == "service_role"):
+        print("\n⛔ SUPABASE_ANON_KEY 看起來是 service_role／secret key。")
+        print("  frontend 容器會把它寫進每位訪客都讀得到的 env.js，並會拒絕啟動；")
+        print("  請改填 anon／publishable key（docs/SECURITY.md #39）。")
 
     if is_unset("DATABASE_URL"):
         print("\n⚠ 請手動填入 .env 中的：DATABASE_URL")

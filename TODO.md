@@ -432,6 +432,8 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       `docs/SECURITY.md` #30）
 - [ ] 瀏覽器擴充若提供一般使用者使用，改採 PKCE 登入與個人訂閱，不保存 Admin API Key。
 - [ ] 檢查 public client 僅使用 publishable key，任何 frontend／extension 都不得含 `service_role` 或 secret key。
+      （部分：`frontend` 容器啟動時拒絕把 `sb_secret_`／`role=service_role` 的 key 寫進 `env.js`，
+      `frontend/docker-entrypoint.d/15-render-driftread-env.sh`，見 `docs/SECURITY.md` #39；擴充端尚未檢查）
 - [x] 為登入後的 user-scoped API 加上跨使用者資料隔離測試。
       （`backend/tests/test_me_isolation.py`：`routers/me.py` 全部 14 個端點、
       `routers/opml.py` 的 `export_opml` 與 `import_opml`，各自以兩個不同使用者的 JWT

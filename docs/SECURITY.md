@@ -397,6 +397,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **限制**：與其他 rate limit 一樣是單一 process、以 client IP 計算；單檔 200 個 outline 的上限不變。
 - **測試**：`backend/tests/test_opml.py` 新增第 6 次上傳回 429、帶 `Retry-After` 且沒有碰資料庫；`my-feeds.spec.ts` 新增 429 的提示。
 
+### #39 — 填錯的 service_role key 會被 frontend 容器公開（12-22）
+
+- **問題**：`frontend` 容器啟動時把 `SUPABASE_ANON_KEY` 原樣寫進 `env.js`，每位訪客都能下載。`.env` 裡同時有 backend 的 `SUPABASE_KEY`（service_role），兩者只差幾個字；部署者把 service_role 或新的 `sb_secret_` key 填進 `SUPABASE_ANON_KEY`，就等於把可繞過 RLS 的金鑰公開到網路上，而且一切看起來運作正常，沒有任何警告。
+- **修法**：`frontend/docker-entrypoint.d/15-render-driftread-env.sh` 在產生 `env.js` 之前檢查：`sb_secret_` 開頭，或舊式 JWT 的 payload `role` 是 `service_role`，就印出原因（不印 key）並以 1 結束，nginx 不會啟動，`env.js` 不會產生。`scripts/gen_env.py` 產生 `.env` 時也對同樣的情況（以及和 `SUPABASE_KEY` 相同）提出警告。
+- **限制**：只擋得住看得出是伺服器端 key 的值；JWT 只解 payload、不驗簽。瀏覽器擴充的 key 由使用者在擴充設定填入，不經過這個容器。
+- **測試**：`backend/tests/test_frontend_env_guard.py` 實際執行這支 sh：兩種伺服器 key 都拒絕、stderr 不含 key、不產生檔案；anon JWT、publishable key、無法解析的值與空值照常輸出（需要 `envsubst`，CI 有）。
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
@@ -424,6 +431,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 | 認證 | Supabase JWT，依 token `alg` 分流：`HS256` 用 `SUPABASE_JWT_SECRET`、`ES256`／`RS256` 用 JWKS（`jwt.PyJWKClient`，見 #31）；永久帳號必須帶 `is_anonymous=false`；瀏覽器後台需管理員帳密登入 + Telegram OTP session；機器呼叫保留 `X-API-Key`；來源評審 MCP 另接受窄權限 OAuth | `auth.py`、`routers/admin.py`、`services/manage_auth.py`、`services/review_oauth.py` |
 | 資料存取 | 專屬 `driftread` schema + scoped client；五張使用者資料表 RLS permanent-user owner-only；公開 feeds 僅 normal、raw articles 禁止 anon/authenticated SELECT，backend 共用 publication；系統狀態表 RLS 零公開 policy | `database.py`、`migrations/002`、`010`、`019`、`20261009*`，見 #32 |
 | 錯誤訊息 | 不回傳原始外連例外文字 | `routers/discover.py`、`routers/admin.py` |
+| 前端金鑰 | `frontend` 容器拒絕把 `sb_secret_` 或 `role=service_role` 的 key 寫進公開的 `env.js`（見 #39） | `frontend/docker-entrypoint.d/15-render-driftread-env.sh` |
 
 ## 改動時要注意的事
 
