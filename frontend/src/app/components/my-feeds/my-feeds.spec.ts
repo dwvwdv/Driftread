@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { WritableSignal, signal } from '@angular/core';
 import { MyFeeds } from './my-feeds';
@@ -948,5 +948,63 @@ describe('MyFeeds stale-response handling', () => {
       requests[1].next([pair('a', 'b', { shared: 50 })]);
       expect(page.duplicatePairs()[0].shared).toBe(50);
     });
+  });
+});
+
+describe('MyFeeds filter in the URL', () => {
+  function setup(query: Record<string, string>) {
+    const session = signal<{ user: { id: string } } | null>({ user: { id: 'user-1' } });
+    const pair: DuplicateSubscription = { feed_id: 'a', other_feed_id: 'b', shared: 10, sample: 10, other_sample: 10, kind: 'mirror' };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [MyFeeds],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        {
+          provide: MeService,
+          useValue: {
+            listSubscriptions: () => of([feed('a'), feed('b'), feed('c')]),
+            listFolders: () => of([]),
+            listDuplicateFeeds: () => of([pair]),
+          },
+        },
+        { provide: AuthService, useValue: { session } },
+        {
+          provide: SubscriptionService,
+          useValue: { beginFetch: () => 1, ids: signal(new Set(['a', 'b', 'c'])), sync: () => {} },
+        },
+        { provide: ReadingStreamService, useValue: { feedCounts: signal([]) } },
+        { provide: ConfirmService, useValue: { ask: async () => true } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} } },
+      ],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(MyFeeds);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, navigate, session, fixture };
+  }
+
+  it('opens with the linked duplicates filter, so returning from a source keeps it', () => {
+    const { page } = setup({ only: 'duplicates' });
+    expect(page.showDuplicatesOnly()).toBe(true);
+    expect(page.attentionOnly()).toBe(false);
+  });
+
+  it('writes the filter back without adding history and clears it when switched off', () => {
+    const { page, navigate } = setup({});
+    page.toggleDuplicatesOnly();
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({ queryParams: { only: 'duplicates' }, replaceUrl: true });
+    page.toggleAttentionOnly();
+    expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ only: 'attention' });
+    page.toggleAttentionOnly();
+    expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ only: null });
+  });
+
+  it('starts a switched-to account unfiltered', () => {
+    const { page, session, fixture } = setup({ only: 'duplicates' });
+    session.set({ user: { id: 'user-2' } });
+    fixture.detectChanges();
+    expect(page.duplicatesOnly()).toBe(false);
   });
 });

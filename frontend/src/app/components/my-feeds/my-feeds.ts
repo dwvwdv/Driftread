@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
@@ -42,6 +42,11 @@ export class MyFeeds {
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
   private stream = inject(ReadingStreamService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+  /** ?only=attention|duplicates, so returning from a source page keeps the filter. */
+  private readonly linkedOnly = this.route.snapshot.queryParamMap.get('only');
+  private loadedOnce = false;
 
   feeds = signal<SubscribedFeed[]>([]);
 
@@ -93,12 +98,23 @@ export class MyFeeds {
   });
 
   /** Shows only the sources in `health`. Turns itself off once none are left. */
-  attentionOnly = signal(false);
+  attentionOnly = signal(this.linkedOnly === 'attention');
   showAttentionOnly = computed(() => this.attentionOnly() && this.health().size > 0);
 
   toggleAttentionOnly(): void {
     this.attentionOnly.update((on) => !on);
     this.duplicatesOnly.set(false);
+    this.syncOnly();
+  }
+
+  /** Writes the filter in force to the URL without adding history. */
+  private syncOnly(): void {
+    const only = this.attentionOnly() ? 'attention' : this.duplicatesOnly() ? 'duplicates' : null;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { only },
+      replaceUrl: true,
+    });
   }
 
   /** Raw pairs from GET /me/duplicate-feeds, for the signed-in user. */
@@ -155,12 +171,13 @@ export class MyFeeds {
   });
 
   /** Shows only the sources in `duplicates`. Turns itself off once none are left. */
-  duplicatesOnly = signal(false);
+  duplicatesOnly = signal(this.linkedOnly === 'duplicates');
   showDuplicatesOnly = computed(() => this.duplicatesOnly() && this.duplicates().size > 0);
 
   toggleDuplicatesOnly(): void {
     this.duplicatesOnly.update((on) => !on);
     this.attentionOnly.set(false);
+    this.syncOnly();
   }
 
   /**
@@ -257,7 +274,13 @@ export class MyFeeds {
       this.loadError.set('');
       this.folders.set([]);
       this.duplicatePairs.set([]);
-      this.duplicatesOnly.set(false);
+      // A filter linked from the URL holds for the first reader; a later
+      // account switch starts the new reader unfiltered.
+      if (this.loadedOnce && this.duplicatesOnly()) {
+        this.duplicatesOnly.set(false);
+        this.syncOnly();
+      }
+      this.loadedOnce = true;
       this.loadedFor = userId;
       this.load();
       this.loadFolders();
