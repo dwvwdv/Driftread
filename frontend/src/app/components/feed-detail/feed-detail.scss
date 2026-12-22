@@ -110,6 +110,14 @@ a.count,
   gap: var(--sp-2);
 }
 
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
 .section {
   display: block;
   margin-bottom: var(--sp-3);
