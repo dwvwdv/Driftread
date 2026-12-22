@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
@@ -13,6 +14,7 @@ import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
+import { ScrollPast } from '../../shared/scroll-past';
 import { ReadingStreamService, streamTime } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
 import { BookmarkType, StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
@@ -37,10 +39,20 @@ import { ToastService } from '../../ui/toast/toast';
  * unsubscribe) — this page is where reading actually happens; see the nav
  * link order in public-layout.
  */
+const AUTO_READ_KEY = 'driftread.stream.autoReadOnScroll';
+
+function loadAutoRead(): boolean {
+  try {
+    return localStorage.getItem(AUTO_READ_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 @Component({
   selector: 'app-reading-stream',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty, ObPageHeader, ObStat],
+  imports: [ReadProgressChip, ScrollPast, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty, ObPageHeader, ObStat],
   templateUrl: './reading-stream.html',
   styleUrl: './reading-stream.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -154,6 +166,10 @@ export class ReadingStream {
   private loadedFor: string | null = null;
 
   constructor() {
+    // Opening an article right after scrolling still records what was
+    // scrolled past; the service outlives this page.
+    inject(DestroyRef).onDestroy(() => this.flushAutoRead());
+
     // Filters live in the URL (?feed=&folder=&unread=1&hide=read&mode=heat):
     // coming back from an article recreates this page, and without it the
     // reader landed on the unfiltered stream every time. Emits synchronously
@@ -167,10 +183,14 @@ export class ReadingStream {
       if (!userId) {
         this.loadedFor = null;
         this.resetSaved();
+        this.clearAutoRead();
         return;
       }
       if (this.loadedFor === userId) return;
-      if (this.loadedFor !== null) this.resetSaved();
+      if (this.loadedFor !== null) {
+        this.resetSaved();
+        this.clearAutoRead();
+      }
       this.loadedFor = userId;
       this.initialLoad();
     });
@@ -280,6 +300,52 @@ export class ReadingStream {
     this.unreadOnly.set(checked);
     this.loadStream();
     this.syncUrl();
+  }
+
+  /**
+   * 「捲過自動已讀」: rows the reader scrolled past are marked read, collected
+   * for a moment and sent as one batch (ReadingStreamService.markIdsRead).
+   * Off by default and kept per browser. Ignored while 隱藏已讀 is on: a row
+   * marked read above the viewport would disappear and pull the list up,
+   * which would scroll the next rows past too.
+   */
+  autoRead = signal(loadAutoRead());
+  private autoReadQueue = new Set<string>();
+  private autoReadTimer: ReturnType<typeof setTimeout> | null = null;
+  private static readonly AUTO_READ_DELAY_MS = 1000;
+
+  onAutoRead(checked: boolean): void {
+    this.autoRead.set(checked);
+    try {
+      if (checked) localStorage.setItem(AUTO_READ_KEY, '1');
+      else localStorage.removeItem(AUTO_READ_KEY);
+    } catch {
+      // Storage unavailable (private mode): the choice lasts for this page.
+    }
+    if (!checked) this.clearAutoRead();
+  }
+
+  onScrolledPast(article: StreamArticle): void {
+    if (!this.autoRead() || this.hideRead() || article.is_read) return;
+    this.autoReadQueue.add(article.id);
+    if (this.autoReadTimer === null) {
+      this.autoReadTimer = setTimeout(() => this.flushAutoRead(), ReadingStream.AUTO_READ_DELAY_MS);
+    }
+  }
+
+  private flushAutoRead(): void {
+    if (this.autoReadTimer !== null) clearTimeout(this.autoReadTimer);
+    this.autoReadTimer = null;
+    const ids = [...this.autoReadQueue];
+    this.autoReadQueue.clear();
+    if (!ids.length) return;
+    this.stream.markIdsRead(ids, undefined, (e) => this.toast.danger(apiMessage(e, '自動標記已讀失敗')));
+  }
+
+  private clearAutoRead(): void {
+    if (this.autoReadTimer !== null) clearTimeout(this.autoReadTimer);
+    this.autoReadTimer = null;
+    this.autoReadQueue.clear();
   }
 
   onHideRead(checked: boolean): void {

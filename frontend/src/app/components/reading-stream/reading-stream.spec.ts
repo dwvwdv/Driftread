@@ -130,6 +130,66 @@ describe('ReadingStream', () => {
     expect(page.visibleItems().map((a) => a.id)).toEqual(['a']);
   });
 
+  describe('捲過自動已讀', () => {
+    afterEach(() => localStorage.removeItem('driftread.stream.autoReadOnScroll'));
+
+    it('is off by default, so scrolling past marks nothing', () => {
+      vi.useFakeTimers();
+      try {
+        const { page } = setup();
+        page.onScrolledPast(page.visibleItems()[0]);
+        vi.advanceTimersByTime(2000);
+        expect(markAllCalls).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('batches rows scrolled past into one request and remembers the choice', () => {
+      vi.useFakeTimers();
+      try {
+        const { page, stream } = setup();
+        page.onAutoRead(true);
+        expect(localStorage.getItem('driftread.stream.autoReadOnScroll')).toBe('1');
+        const [a, b] = page.visibleItems();
+        page.onScrolledPast(a);
+        page.onScrolledPast(b); // already read: skipped
+        expect(markAllCalls).toEqual([]);
+        vi.advanceTimersByTime(1000);
+        expect(markAllCalls).toEqual([{ article_ids: ['a'] }]);
+        expect(stream.items().find((x) => x.id === 'a')?.is_read).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('does nothing while 隱藏已讀 is on, and turning it off drops the queue', () => {
+      vi.useFakeTimers();
+      try {
+        const { page } = setup();
+        page.onAutoRead(true);
+        page.hideRead.set(true);
+        page.onScrolledPast(page.visibleItems()[0]);
+        page.hideRead.set(false);
+        page.onScrolledPast(page.visibleItems()[0]);
+        page.onAutoRead(false);
+        vi.advanceTimersByTime(2000);
+        expect(markAllCalls).toEqual([]);
+        expect(localStorage.getItem('driftread.stream.autoReadOnScroll')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('sends what was queued when the page is left before the delay', () => {
+      const { page } = setup();
+      page.onAutoRead(true);
+      page.onScrolledPast(page.visibleItems()[0]);
+      TestBed.resetTestingModule();
+      expect(markAllCalls).toEqual([{ article_ids: ['a'] }]);
+    });
+  });
+
   it('switches to personal heat while retaining the selected feed and unread scope', () => {
     const { page, stream } = setup();
     page.onFeedFilter('feed-1');
