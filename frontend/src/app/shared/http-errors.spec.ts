@@ -98,6 +98,22 @@ describe('apiMessage', () => {
     expect(apiMessage(err({ status: 400, error: '格式錯誤' }), 'fb')).toBe('格式錯誤');
   });
 
+  it('says common validation failures in the reader\'s language, keeping the rest', () => {
+    const error = err({
+      status: 422,
+      error: {
+        detail: [
+          { type: 'string_too_long', loc: ['body', 'name'], msg: 'String should have at most 100 characters', ctx: { max_length: 100 } },
+          { type: 'string_too_short', loc: ['body', 'keyword'], msg: 'String should have at least 1 character', ctx: { min_length: 1 } },
+          { type: 'missing', loc: ['body', 'url'], msg: 'Field required' },
+        ],
+      },
+    });
+    expect(apiMessage(error)).toBe('name：最多 100 個字；keyword：不能是空的；url：必填');
+    const other = err({ status: 422, error: { detail: [{ type: 'new_kind', loc: ['body', 'x'], msg: 'Something else' }] } });
+    expect(apiMessage(other)).toBe('x：Something else');
+  });
+
   it('falls back to the validation summary rather than HttpClient boilerplate', () => {
     const error = err({
       status: 422,

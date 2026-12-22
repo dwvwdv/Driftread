@@ -10,6 +10,45 @@ export interface ValidationDetail {
   type?: string;
   loc?: (string | number)[];
   msg?: string;
+  /** The constraint that failed, e.g. `{ max_length: 100 }`. */
+  ctx?: Record<string, unknown>;
+}
+
+/**
+ * Pydantic's `msg` is English ("String should have at most 100 characters").
+ * The error `type` is stable, so the common ones are said in the reader's
+ * language here; anything else keeps Pydantic's own text.
+ */
+function describe(detail: ValidationDetail): string {
+  const ctx = detail.ctx ?? {};
+  switch (detail.type) {
+    case 'missing':
+      return '必填';
+    case 'string_too_short':
+      return ctx['min_length'] === 1 ? '不能是空的' : `至少 ${ctx['min_length']} 個字`;
+    case 'string_too_long':
+      return `最多 ${ctx['max_length']} 個字`;
+    case 'too_short':
+      return `至少 ${ctx['min_length']} 項`;
+    case 'too_long':
+      return `最多 ${ctx['max_length']} 項`;
+    case 'greater_than_equal':
+      return `不能小於 ${ctx['ge']}`;
+    case 'less_than_equal':
+      return `不能大於 ${ctx['le']}`;
+    case 'int_parsing':
+    case 'int_from_float':
+      return '必須是整數';
+    case 'uuid_parsing':
+    case 'uuid_type':
+      return 'ID 格式不正確';
+    case 'string_pattern_mismatch':
+      return '格式不正確';
+    case 'json_invalid':
+      return '內容不是有效的 JSON';
+    default:
+      return detail.msg ?? '格式錯誤';
+  }
 }
 
 /**
@@ -56,7 +95,8 @@ export function validationMessage(error: unknown): string {
     .map((detail) => {
       // Drop the leading 'body'/'query' segment — it is noise for a reader.
       const field = (detail.loc ?? []).slice(1).join('.');
-      return field ? `${field}：${detail.msg ?? '格式錯誤'}` : (detail.msg ?? '格式錯誤');
+      const message = describe(detail);
+      return field ? `${field}：${message}` : message;
     })
     .join('；');
 }
