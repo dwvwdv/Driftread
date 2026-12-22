@@ -555,17 +555,20 @@ export class MyFeeds {
     if (this.folderBusy()) return;
     this.editingFolderId.set(folder.id);
     this.folderNameValue.set(folder.name);
+    this.focusAfterRender('input[data-folder-name-input]', true);
   }
 
   cancelFolderRename(): void {
+    const id = this.editingFolderId();
     this.editingFolderId.set(null);
+    if (id) this.focusAfterRender(`button[data-folder-rename-for="${id}"]`);
   }
 
   saveFolderRename(folder: UserFolder): void {
     const name = this.folderNameValue().trim();
     if (this.folderBusy()) return;
     if (!name || name === folder.name) {
-      this.editingFolderId.set(null);
+      this.cancelFolderRename();
       return;
     }
     const requestedFor = this.currentUser();
@@ -576,6 +579,7 @@ export class MyFeeds {
         if (!requestedFor || this.currentUser() !== requestedFor) return;
         this.folders.update((list) => list.map((f) => (f.id === folder.id ? { ...f, name: saved.name } : f)));
         this.editingFolderId.set(null);
+        this.focusAfterRender(`button[data-folder-rename-for="${folder.id}"]`);
       },
       error: (e: unknown) => {
         this.folderBusy.set(false);

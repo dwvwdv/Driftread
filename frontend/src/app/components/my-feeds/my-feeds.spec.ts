@@ -827,6 +827,36 @@ describe('MyFeeds stale-response handling', () => {
       expect(page.editingFolderId()).toBeNull();
     });
 
+    it('names the folder in its buttons and moves focus with the rename editor', async () => {
+      const page = setup({
+        folderApi: {
+          listFolders: () => of([folder('f1', 'Tech', 0)]),
+          renameFolder: (id: string, name: string) => of(folder(id, name, 0)),
+        },
+      });
+      detect();
+      document.body.appendChild(root);
+      try {
+        const open = root.querySelector('button[data-folder-rename-for="f1"]') as HTMLButtonElement;
+        expect(open.getAttribute('aria-label')).toBe('重新命名資料夾「Tech」');
+        expect(root.querySelector('button[aria-label="刪除資料夾「Tech」"]')).not.toBeNull();
+        open.click();
+        detect();
+        await new Promise((resolve) => setTimeout(resolve));
+        const input = root.querySelector('input[data-folder-name-input]') as HTMLInputElement;
+        expect(input.getAttribute('aria-label')).toBe('資料夾「Tech」的新名稱');
+        expect(document.activeElement).toBe(input);
+
+        page.folderNameValue.set('Science');
+        page.saveFolderRename(page.folders()[0]);
+        detect();
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(document.activeElement).toBe(root.querySelector('button[data-folder-rename-for="f1"]'));
+      } finally {
+        root.remove();
+      }
+    });
+
     it('renders folder sections with a folder picker on each card', () => {
       setup({
         listSubscriptions: () => of([{ ...feed('a'), folder_id: 'f1' }, feed('b')]),
