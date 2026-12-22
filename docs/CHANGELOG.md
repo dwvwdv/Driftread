@@ -302,7 +302,7 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - 前端 `ng test` 全部通過（新增一項：第一頁與只改查詢參數時焦點不動，換到另一個路徑時焦點在 `<main>`）；`ng build` 通過（initial total 412.54 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際螢幕閱讀器與各瀏覽器的焦點框表現。
 
-## 階段一二四：frontend 容器拒絕公開 service_role／secret key（PR_TBD，2026-12-22）
+## 階段一二四：frontend 容器拒絕公開 service_role／secret key（PR #186，2026-12-22）
 
 ### 為什麼
 
