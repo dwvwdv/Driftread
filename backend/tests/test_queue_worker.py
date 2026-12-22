@@ -184,19 +184,23 @@ async def test_main_starts_storage_with_refresh_and_shares_stop_signal(monkeypat
 
 @pytest.mark.asyncio
 async def test_watchdog_records_sweep_and_stops_without_leaking_task(monkeypatch, caplog):
+    # Stop from the housekeeping step, on the event loop. Setting the event
+    # from inside the RPC's worker thread (call_soon_threadsafe) raced the
+    # loop's own stop check, so housekeeping sometimes ran first and the
+    # recorded calls differed between runs.
     stop=asyncio.Event()
-    loop = asyncio.get_running_loop()
-    class WatchClient(RPCClient):
-        def execute(self):
-            result = super().execute()
-            loop.call_soon_threadsafe(stop.set)
-            return result
-    db=WatchClient([{'new_alerts':1,'recovered':0,'interrupted':1,'reconciled':0}])
+    housekeeping=[]
+    async def prune(db):
+        housekeeping.append(db)
+        stop.set()
+    db=RPCClient([{'new_alerts':1,'recovered':0,'interrupted':1,'reconciled':0}])
     monkeypatch.setattr(watchdog,'WATCHDOG_SECONDS',.001)
     monkeypatch.setattr(watchdog,'get_client',lambda:db)
+    monkeypatch.setattr(watchdog,'prune_review_payloads',prune)
     task=asyncio.create_task(watchdog.run_watchdog(stop))
     await asyncio.wait_for(task,1)
     assert db.calls == [('watchdog_worker_operations',{})]
+    assert housekeeping == [db]
     assert 'new_alerts=1' in caplog.text
 
 

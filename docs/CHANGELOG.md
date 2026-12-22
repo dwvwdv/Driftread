@@ -654,3 +654,21 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - backend 全部通過（含本機 PostgreSQL 16）；新增端點測試（各類型、空結果、UUID 驗證、未登入 401）與隔離測試。
 - 前端 `ng test` 全部通過（新增樂觀更新、失敗回滾與訊息、在途重複點擊、失敗後可再操作四項）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：瀏覽器實際操作（沙箱沒有瀏覽器），以及正式環境部署（由使用者決定）。
+
+## 階段七十七：watchdog 測試不再間歇失敗（PR #139，2026-12-22）
+
+### 為什麼
+
+`tests/test_queue_worker.py::test_watchdog_records_sweep_and_stops_without_leaking_task` 在 master 上大約四次有三次失敗。測試在 RPC 的 worker thread 裡用 `call_soon_threadsafe` 設定停止事件，這個回呼與 `run_watchdog` 自己的停止檢查誰先跑不固定；檢查先跑時第一輪的清理（`prune_source_reviews`、`prune_ai_receipts`）也會執行，記錄到的呼叫就和斷言不同。產品行為沒有問題，第一輪本來就會做一次清理。
+
+### 做了什麼
+
+- 測試改成替換 `prune_review_payloads`，在事件迴圈上的清理步驟裡設定停止事件，順序固定：一次 watchdog RPC、一次清理、結束。另外斷言清理收到的是同一個 client。
+
+### 沒做的事
+
+- 沒有改 `services/watchdog.py`。
+
+### 驗證
+
+- 這個檔案連跑六次全部通過（修改前在 master 上四次失敗三次）；backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
