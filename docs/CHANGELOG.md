@@ -321,3 +321,26 @@
 
 - 前端 `ng test`（910 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二〇四：搜尋時標題命中的排在前面（PR #266，2026-12-22）
+
+### 為什麼
+
+`search_vector` 不分欄位，`ts_rank_cd` 對標題、摘要與作者裡的命中一視同仁：搜「半導體」時，標題就是「半導體產業的下一步」的文章，可能排在只在摘要最後提到一次的文章後面（在本機 PostgreSQL 重現）。讀者通常是在找「講這件事」的文章，標題命中是最強的訊號
+
+### 做了什麼
+
+- 新 migration `20261222130000_search_title_weight.sql`：`articles` 與 `feeds` 的 `search_vector` 改成「標題（`setweight` A）‖ 摘要前 500 字與作者／去標籤的描述（預設 D）」，切詞仍用 `driftread.search_document()`；`article_publications` view 照原樣重建
+- 搜尋 RPC 不用改，它們都以 `ts_rank_cd(search_vector, …)` 排序，預設權重 `{0.1, 0.2, 0.4, 1.0}` 讓標題命中的分數高十倍
+- 測試：`tests/test_cjk_search_postgres.py` 驗證中文與英文的文章搜尋、來源搜尋都是標題命中在前，以及 migration 重跑；前一支 migration 的重跑測試結束時會套回這支，讓同一個 session 的其他測試用最新定義
+- FEATURES 的「全文搜尋」、RUNBOOK（併入二元切詞那一段，一次升級的 migration 數改為十四支）
+
+### 沒做的事
+
+- 沒有加入時間衰減或熱度到搜尋排序；同分仍依日期與 id 決勝
+- 兩支 migration 各自重寫一次表：前一支已合併，依規定不能修改，只能新增
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2084 passed，4 skipped）；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫套用（重寫 `articles`／`feeds` 兩張表，部署由使用者執行）
