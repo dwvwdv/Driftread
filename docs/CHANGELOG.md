@@ -372,3 +372,23 @@
 
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器操作
+
+## 階段一四七：移除 backend 沒用到的 import（PR #209，2026-12-22）
+
+### 為什麼
+
+用 pyflakes 掃 backend（不含測試）時找到四個沒用到的 import：`routers/admin.py` 的 `FeedCreate`、`routers/me.py` 的 `Bookmark`、`services/discovery_config.py` 的 `os`、`services/source_review.py` 的 `DiscoveryError`。它們讓人以為這些模組還依賴那些型別或例外，追程式時會走錯路
+
+### 做了什麼
+
+- 移除這四個 import；先確認沒有任何程式或測試從這些模組間接取用它們
+- `routers/admin.py` 的 `AUTO_ARCHIVE_FAILURE_THRESHOLD` 保留，它標了 `noqa` 是刻意給既有呼叫端重新匯出
+
+### 沒做的事
+
+- 沒有把 pyflakes 加進 CI，那會多一個開發依賴，之後要加再另外決定
+- 測試檔裡沒用到的 import 沒有一起清
+
+### 驗證
+
+- backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；pyflakes 只剩刻意保留的那一項；`scripts/check_docs.py` 通過
