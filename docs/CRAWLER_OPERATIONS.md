@@ -40,6 +40,10 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 候選會排除明確的留言 RSS，並合併慣用 `/feed`、`/rss`、`/atom` 尾端斜線別名；不會把同一 host 的所有 feed 合成一個。hold／reject 也會約束別名，保留審核決策。
 
+## 支援的格式
+
+RSS 2.0、Atom 與 RSS 1.0（RDF Site Summary，`rdf:RDF` 根元素；項目與 channel 同層，日期與作者取 Dublin Core 的 `dc:date`／`dc:creator`，語言取 `dc:language`）。RSS 2.0 項目沒有 `pubDate` 時改用 `dc:date`。HTML 的自動偵測、Auto-discover 與瀏覽器擴充都接受 `application/rdf+xml` 的 alternate link。
+
 ## 標題、作者與文章網址
 
 項目的 `<link>`（Atom 的 link `href`）若是相對路徑（`/2024/05/post/`），`_absolute_link()` 以來源的網站網址（RSS 的 channel `<link>`、Atom 的 alternate link）補成絕對網址；只在網站網址是 http(s) 時處理，`<guid>`、Atom `<id>` 與已有 scheme 的網址不動。

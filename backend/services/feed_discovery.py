@@ -34,7 +34,8 @@ from services.source_identity import is_comment_feed
 # is, and it always runs first.
 AllowUrl = Callable[[str], Awaitable[bool]]
 
-FEED_CONTENT_TYPES = ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml")
+# application/rdf+xml: RSS 1.0, which rss_parser reads too.
+FEED_CONTENT_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml", "application/xml", "text/xml")
 FALLBACK_PATHS = ("/feed", "/rss", "/rss.xml", "/atom.xml", "/feed.xml", "/index.xml", "/feed/")
 # One cap for every fetch. discover_feeds's first request serves double
 # duty — the URL may turn out to be a feed or an HTML page — so the cap
