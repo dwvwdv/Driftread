@@ -310,3 +310,19 @@ channel 沒有 `<title>` 的 feed 匯入後一律叫「Untitled」，目錄、�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2122 passed、4 skipped；`scripts/check_docs.py` 通過
+
+## 階段二五六：OPML 匯入沒有標題的 feed 時改用 outline 的名稱（PR_TBD，2026-12-22）
+
+### 為什麼
+
+OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可能是別的閱讀器的暱稱）；但 feed 根本沒有標題時，之前存成「Untitled」、上一輪起是主機名稱，都比檔案裡 outline 的名稱差
+
+### 做了什麼
+
+- `ParsedFeed` 新增 `has_title`：來源標題是替代名稱（主機名稱或 `Untitled`）時為 False，四種格式都會設定
+- `routers/opml.py`：feed 有自己的標題時照舊用它（outline 名稱另存為這位讀者的自訂名稱）；沒有時改用 outline 的名稱，再沒有才用替代名稱或網址
+- `docs/CRAWLER_OPERATIONS.md` 補上；測試覆蓋沒有標題與有標題的兩種 feed，以及 `has_title`
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2124 passed、4 skipped；`scripts/check_docs.py` 通過

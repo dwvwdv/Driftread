@@ -237,6 +237,49 @@ def test_import_opml_stores_the_resolved_language(client):
     assert [d["language"] for d in stored] == ["en", "zh"]
 
 
+def test_import_opml_names_an_untitled_feed_after_its_outline(client):
+    """A feed with no channel title only has a stand-in (its host); the
+    outline's name is the better catalogue title then."""
+    from unittest.mock import patch
+    from rss_parser import parse_feed
+
+    c, mock_db = client
+    opml = b"""<opml version="2.0"><body>
+      <outline text="My Friend's Blog" xmlUrl="https://friend.example/rss"/>
+      <outline text="Nickname" xmlUrl="https://titled.example/rss"/>
+    </body></opml>"""
+
+    async def fake_validate(url):
+        return url
+
+    async def fake_fetch(url):
+        if "friend" in url:
+            return parse_feed('<rss version="2.0"><channel><link>https://friend.example/</link></channel></rss>')
+        return parse_feed('<rss version="2.0"><channel><title>Real Title</title><link>https://titled.example/</link></channel></rss>')
+
+    stored = []
+
+    def create(db, data):
+        stored.append(data)
+        return {"id": f"feed-{len(stored)}"}
+
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[{"feed_id": "x"}])
+    with (
+        patch("routers.opml.validate_fetch_url", new=fake_validate),
+        patch("routers.opml.fetch_and_parse", new=fake_fetch),
+        patch("routers.opml.screen_new_source", return_value=None),
+        patch("routers.opml.import_readable_source", side_effect=create),
+    ):
+        resp = c.post(
+            "/api/me/import/opml",
+            headers={"Authorization": f"Bearer {_token()}"},
+            files={"file": ("feeds.opml", opml, "text/x-opml")},
+        )
+
+    assert resp.status_code == 200
+    assert [d["title"] for d in stored] == ["My Friend's Blog", "Real Title"]
+
+
 def test_import_opml_is_rate_limited_per_client(client):
     # Each file can make the server fetch up to 200 client-chosen URLs, so
     # repeated uploads are bounded like /discover (rate_limit.py).

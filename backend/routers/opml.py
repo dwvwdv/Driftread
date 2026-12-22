@@ -129,7 +129,10 @@ async def import_opml(
         # The name in the file may be another reader's nickname (Driftread's
         # own export writes custom names); it becomes this reader's
         # custom_title below instead of everyone's title.
-        title = normalize_folder_name(parsed.title or "") or outline_title or feed_url
+        # A feed that names itself nothing only has a stand-in title (its
+        # host); the outline's own name is the better one then.
+        own_title = normalize_folder_name(parsed.title or "") if getattr(parsed, "has_title", True) else ""
+        title = own_title or outline_title or normalize_folder_name(parsed.title or "") or feed_url
         feed_data = {
             "title": title,
             "url": feed_url,

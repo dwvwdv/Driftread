@@ -865,3 +865,8 @@ def test_untitled_sources_are_named_after_their_site():
     atom = """<feed xmlns="http://www.w3.org/2005/Atom"><link rel="alternate" href="https://news.example/"/></feed>"""
     bare = """<rss version="2.0"><channel><title> </title></channel></rss>"""
     assert [parse_feed(x).title for x in (rss, atom, bare)] == ["blog.example", "news.example", "Untitled"]
+
+
+def test_has_title_marks_a_stand_in_source_title():
+    assert parse_feed('<rss version="2.0"><channel><title>Named</title></channel></rss>').has_title is True
+    assert parse_feed('<rss version="2.0"><channel><link>https://a.example/</link></channel></rss>').has_title is False
