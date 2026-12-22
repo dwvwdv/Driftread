@@ -197,15 +197,32 @@ export class MyFeeds {
    * A folder_id that isn't in the folder list (deleted in another tab) is
    * treated as 未分類 rather than hiding the feed.
    */
+  /** 篩選來源: narrows the list to sources whose name (the reader's own
+   * name first) or address contains the text, case-insensitively. Lives only
+   * on this page; Escape in the box clears it. */
+  nameFilter = signal('');
+  hasFolderMatches = computed(() => this.groups().folders.some((g) => g.feeds.length > 0));
+  /** Any of the three narrowings is on: a folder with nothing left in it is
+   * hidden rather than described as empty. */
+  narrowed = computed(() => this.showAttentionOnly() || this.showDuplicatesOnly() || this.nameFilter().trim() !== '');
+
   groups = computed(() => {
     const folders = this.folders();
     const health = this.health();
     const duplicates = this.duplicates();
-    const feeds = this.showAttentionOnly()
-      ? this.feeds().filter((f) => health.has(f.id))
-      : this.showDuplicatesOnly()
-        ? this.feeds().filter((f) => duplicates.has(f.id))
-        : this.feeds();
+    const needle = this.nameFilter().trim().toLowerCase();
+    const feeds = (
+      this.showAttentionOnly()
+        ? this.feeds().filter((f) => health.has(f.id))
+        : this.showDuplicatesOnly()
+          ? this.feeds().filter((f) => duplicates.has(f.id))
+          : this.feeds()
+    ).filter(
+      (f) =>
+        !needle ||
+        (f.custom_title || f.title || '').toLowerCase().includes(needle) ||
+        (f.url || '').toLowerCase().includes(needle),
+    );
     const known = new Set(folders.map((f) => f.id));
     return {
       folders: folders.map((folder): FolderGroup => ({

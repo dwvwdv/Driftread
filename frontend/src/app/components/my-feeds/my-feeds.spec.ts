@@ -875,6 +875,42 @@ describe('MyFeeds stale-response handling', () => {
     });
   });
 
+  describe('篩選來源', () => {
+    it('narrows by the reader\'s name or the address and hides folders left empty', () => {
+      const page = setup({
+        listSubscriptions: () =>
+          of([
+            { ...feed('a'), title: 'Rust Weekly', url: 'https://rust.example/rss' },
+            { ...feed('b'), title: 'News', custom_title: '科技新聞', folder_id: 'f1' },
+            { ...feed('c'), title: 'Misc', url: 'https://blog.example/feed' },
+          ]),
+      });
+      page.folders.set([{ id: 'f1', name: '新聞', position: 0 } as UserFolder]);
+      detect();
+
+      page.nameFilter.set('RUST');
+      detect();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a']);
+      expect(root.querySelector('#folder-f1')).toBeNull(); // nothing in it matches
+
+      page.nameFilter.set('科技');
+      detect();
+      expect(page.groups().folders[0].feeds.map((f) => f.id)).toEqual(['b']);
+
+      page.nameFilter.set('blog.example');
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['c']);
+
+      page.nameFilter.set('沒有這個');
+      detect();
+      expect(root.textContent).toContain('沒有名稱或網址包含「沒有這個」的來源');
+
+      page.nameFilter.set('');
+      detect();
+      expect(page.groups().unfiled.length).toBe(2);
+      expect(root.querySelector('#folder-f1')).not.toBeNull();
+    });
+  });
+
   describe('sources that need attention', () => {
     const broken = (id: string): SubscribedFeed => ({ ...feed(id), archived_at: '2026-12-01T00:00:00Z' });
 
