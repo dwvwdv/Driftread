@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { FeedService } from '../../services/feed';
 import { SubscriptionService } from '../../services/subscription';
@@ -35,6 +36,13 @@ export class FeedList implements OnInit {
   private subs = inject(SubscriptionService);
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
+
+  /** Bumped per load: a slower response for older filters can't overwrite
+   * the newer one's page (typing a search, then changing the category). */
+  private generation = 0;
+  private static readonly PAGE_SIZES = [10, 20, 50];
 
   feeds = signal<Feed[]>([]);
   total = signal(0);
@@ -53,7 +61,61 @@ export class FeedList implements OnInit {
   ngOnInit(): void {
     this.loadCategories();
     this.loadLanguages();
-    this.loadFeeds();
+    // Filters and page live in the URL (?q=&category=&language=&tag=&page=&size=)
+    // so coming back from a feed restores the same catalogue page. The first
+    // emission (synchronous) always loads; later ones only when the URL says
+    // something different from the page, e.g. the nav link to a bare "/".
+    let first = true;
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => {
+        const changed = this.applyParams(params);
+        if (first || changed) this.loadFeeds();
+        first = false;
+      });
+  }
+
+  private applyParams(params: ParamMap): boolean {
+    const page = Number(params.get('page'));
+    const size = Number(params.get('size'));
+    const next = {
+      search: (params.get('q') ?? '').slice(0, 200),
+      category: params.get('category') ?? '',
+      language: params.get('language') ?? '',
+      tag: params.get('tag') ?? '',
+      page: Number.isInteger(page) && page >= 1 ? page : 1,
+      size: FeedList.PAGE_SIZES.includes(size) ? size : 20,
+    };
+    const changed =
+      next.search !== this.search ||
+      next.category !== this.category ||
+      next.language !== this.language ||
+      next.tag !== this.tag ||
+      next.page !== this.page() ||
+      next.size !== this.pageSize();
+    this.search = next.search;
+    this.category = next.category;
+    this.language = next.language;
+    this.tag = next.tag;
+    this.page.set(next.page);
+    this.pageSize.set(next.size);
+    return changed;
+  }
+
+  /** Replaces the entry: paging and filtering are not places to go back to. */
+  private syncUrl(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: this.search || null,
+        category: this.category || null,
+        language: this.language || null,
+        tag: this.tag || null,
+        page: this.page() > 1 ? this.page() : null,
+        size: this.pageSize() !== 20 ? this.pageSize() : null,
+      },
+      replaceUrl: true,
+    });
   }
 
   loadCategories(): void {
@@ -74,6 +136,7 @@ export class FeedList implements OnInit {
   }
 
   loadFeeds(): void {
+    const generation = ++this.generation;
     this.loading.set(true);
     this.error.set('');
     this.feedService
@@ -87,11 +150,13 @@ export class FeedList implements OnInit {
       )
       .subscribe({
         next: (res: PaginatedFeeds) => {
+          if (generation !== this.generation) return;
           this.feeds.set(res.items);
           this.total.set(res.total);
           this.loading.set(false);
         },
         error: () => {
+          if (generation !== this.generation) return;
           this.error.set('載入失敗，請稍後再試。');
           this.loading.set(false);
         },
@@ -101,17 +166,20 @@ export class FeedList implements OnInit {
   onSearch(): void {
     this.page.set(1);
     this.loadFeeds();
+    this.syncUrl();
   }
 
   onPage(page: number): void {
     this.page.set(page);
     this.loadFeeds();
+    this.syncUrl();
   }
 
   onPageSize(size: number): void {
     this.pageSize.set(size);
     this.page.set(1);
     this.loadFeeds();
+    this.syncUrl();
   }
 
   clearFilters(): void {
@@ -145,7 +213,8 @@ export class FeedList implements OnInit {
   quickSubscribe(feed: Feed): void {
     if (!this.auth.session()) {
       void this.router.navigate(['/login'], {
-        queryParams: { redirect: '/', subscribeFeed: feed.id },
+        // Back to this exact catalogue page after signing in.
+        queryParams: { redirect: this.router.url || '/', subscribeFeed: feed.id },
       });
       return;
     }
