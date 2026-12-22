@@ -307,7 +307,7 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 - backend `pytest`（含真 PostgreSQL）2118 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 podcast feed 的抓取
 
-## 階段二四六：發現頁與擴充的說明不再只寫 RSS／Atom（PR_TBD，2026-12-22）
+## 階段二四六：發現頁與擴充的說明不再只寫 RSS／Atom（PR #308，2026-12-22）
 
 ### 為什麼
 
