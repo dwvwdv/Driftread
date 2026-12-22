@@ -138,3 +138,23 @@ def test_ingest_endpoint_requires_admin_and_bounds_limit():
         assert client.get('/admin/operations/ingest?hours=168',
                           headers={'X-API-Key': 'test-admin-key'}).status_code == 200
         call.assert_called_once_with(db, 10, 168)
+
+
+@pytest.mark.asyncio
+async def test_top_bytes_is_passed_through_and_defaults_empty():
+    data = {'observed_at': '2026-10-21T00:00:00Z', 'since': '2026-10-20T00:00:00Z',
+            'top_ingest': [source('wire', new_articles=900, new_article_bytes=1_200_000)],
+            'top_revisions': [],
+            'top_bytes': [source('essays', new_articles=12, new_article_bytes=4_800_000),
+                          source('wire', new_articles=900, new_article_bytes=1_200_000)]}
+    result = await activity.ingest_activity(RPC(data))
+    assert [(s.feed_id, s.new_article_bytes) for s in result.top_bytes] == [
+        ('essays', 4_800_000), ('wire', 1_200_000)]
+    assert result.top_ingest[0].new_article_bytes == 1_200_000
+
+    # A database still on the previous function returns neither key.
+    old = {'observed_at': '2026-10-21T00:00:00Z', 'since': '2026-10-20T00:00:00Z',
+           'top_ingest': [source('a', new_articles=1)], 'top_revisions': []}
+    result = await activity.ingest_activity(RPC(old))
+    assert result.top_bytes == []
+    assert result.top_ingest[0].new_article_bytes == 0

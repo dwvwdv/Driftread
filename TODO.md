@@ -516,5 +516,6 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 - [x] #120 P1／P2（程式）：articles／article_revisions 的 per-table Autovacuum（scale 0.05／threshold 500）、`table_storage_stats()` 生效參數與觸發門檻、容量等級（`DATABASE_QUOTA_MB`）與預估、容量 ≥ 80% 時 TTL／cap 每輪最多多跑 3 批、後台 pgstattuple 量測與人工 `VACUUM (ANALYZE)`、預設關閉且有回收量／配額／冷卻閘門的人工 VACUUM FULL，沒有任何 FULL 排程（`backend/migrations/20261210070000_db_maintenance.sql`、`backend/services/db_maintenance.py`、`backend/services/db_capacity.py`、`/admin/maintenance/*`、後台 `frontend/src/app/features/admin/db-maintenance/`）；[設計](docs/CRAWLER_OPERATIONS.md#autovacuum-調參與資料庫維護120)。
 - [ ] #120 部署後驗收：正式環境連續 7–14 天記錄存活資料、可重用空間、實際歸還 bytes、Autovacuum 頻率、I/O 與入庫延遲，必要時以新 migration 調整門檻（步驟見 [RUNBOOK](docs/RUNBOOK.md#autovacuum-調參與資料庫維護120)）。2026-12-10 查正式環境時 `driftread` 各表為空，需有資料後才能量測。
 - [x] #117 後續的 `search_vector` 只索引標題摘要、retention 60 分鐘／14 天／1000 篇、縮減不再等待關閉中的探索、只保護收藏／稍後讀，以及 `driftread` schema 儲存護欄（`backend/migrations/20261210000300_lean_pipeline.sql`、`backend/services/retention.py`、`backend/services/feed_refresh.py::storage_exhausted`）；[容量上限](docs/CRAWLER_OPERATIONS.md#容量上限)。
-- [ ] #117 其餘：高位元組來源入庫只存摘要、每來源每日預算與超額 ledger、每來源位元組的 API。
+- [x] #117 每來源位元組的 API：`/admin/operations/ingest` 的 `top_bytes` 與每筆 `new_article_bytes`（`migrations/20261222110000_ingest_bytes.sql`、`services/ingest_activity.py`、後台 storage-insights）。
+- [ ] #117 其餘：高位元組來源入庫只存摘要、每來源每日預算與超額 ledger（需使用者決定政策）。
 - [ ] #114 後續：部署後 24–72 小時比對每小時新增文章／更新／版本／探索 target／各表 heap、TOAST、index 與 DB 用量；每來源每日入庫預算與告警、異常 revision-rate 來源是否節流或封存（偵測已完成）、retention 排程是否啟用與保存天數（需使用者決定），以及探索暫停期間未抽取版本無法縮減正文的政策。

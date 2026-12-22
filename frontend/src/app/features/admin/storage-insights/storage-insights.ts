@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { AdminService } from '../../../services/admin';
-import { formatMiB, formatSignedMiB } from '../../../shared/bytes';
+import { formatMiB, formatSignedMiB, formatSize } from '../../../shared/bytes';
 import {
   IngestActivity,
   SourceActivityAlert,
@@ -119,6 +119,10 @@ export class StorageInsights implements OnInit {
 
   protected bytes(value: number | null): string {
     return formatMiB(value);
+  }
+
+  protected size(value: number | undefined): string {
+    return formatSize(value ?? 0);
   }
 
   protected percent(ratio: number): string {

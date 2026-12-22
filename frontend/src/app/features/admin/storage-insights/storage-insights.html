@@ -45,6 +45,29 @@
             }
           </ul>
         }
+        @if (a.top_bytes; as bySize) {
+          <h3 class="ob-label sub">新文章佔用空間最多</h3>
+          @if (bySize.length === 0) {
+            <ob-empty [message]="shown().label + '沒有新增文章。'" />
+          } @else {
+            <ul class="sources" aria-label="新文章佔用空間最多的來源">
+              @for (s of bySize; track s.feed_id) {
+                <li>
+                  <span class="name">{{ s.title || s.url }}</span>
+                  <span class="url">{{ s.url }}</span>
+                  <span
+                    >{{ size(s.new_article_bytes) }}／{{ s.new_articles | number }} 篇{{
+                      s.archived ? '（已封存）' : ''
+                    }}</span
+                  >
+                </li>
+              }
+            </ul>
+            <p class="hint">
+              以資料庫實際儲存大小（壓縮後）計算標題、摘要與正文，是文章現在的大小；已縮減正文的文章只計剩下的部分，不含索引與版本紀錄。
+            </p>
+          }
+        }
         <h3 class="ob-label sub">版本更新最多</h3>
         @if (a.top_revisions.length === 0) {
           <ob-empty [message]="shown().label + '沒有文章版本更新。'" />

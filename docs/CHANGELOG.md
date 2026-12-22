@@ -720,3 +720,27 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - 前端 `ng test` 全部通過（閱讀頁返回四項：站內返回、直接開啟、沒有瀏覽紀錄狀態、修飾鍵點擊；搜尋網址七項：直接開啟、來源分頁、新增與取代瀏覽紀錄、網址追上狀態時不重搜、返回到前一次與空白搜尋、等待登入還原、沒登入時退回全部來源）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
 - 只改前端，backend 沒有變動。
 - 未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
+
+## 階段八十：後台可以看出哪些來源最佔空間（PR #142，2026-12-22）
+
+### 為什麼
+
+#117 想回答「誰在吃資料庫空間」，但 `/admin/operations/ingest` 只有篇數。每天幾百篇短訊的來源與每天幾篇長文的來源在篇數排名上看不出差別，而 500 MB 額度真正在意的是位元組。這是 #117 剩下三項裡唯一不需要先決定產品政策的一項。
+
+### 做了什麼
+
+- `source_ingest_activity` 以相同簽章 `CREATE OR REPLACE`（migration `20261222110000_ingest_bytes.sql`）：每筆多 `new_article_bytes`（視窗內首次入庫的文章現在的 `pg_column_size(title + summary + content)`，即 TOAST 壓縮後的大小），結果多一份依大小排序的 `top_bytes`。只對視窗內的新文章做主鍵查詢，函式原本就這樣關聯文章，不掃全表。
+- `services/ingest_activity.py` 傳遞新欄位；資料庫還是舊函式時兩者預設為 0 與空清單，新 API 對未套用 migration 的資料庫相容。
+- 後台儲存觀察頁多一段「新文章佔用空間最多」，小於 1 MiB 用 KiB 顯示；舊 API 沒有 `top_bytes` 時不顯示這段。
+- RUNBOOK 的加法 migration 段落與一次升級清單改為十二支；TODO 的 #117 拆出已完成的位元組 API。
+
+### 沒做的事
+
+- 不節流、不設每來源每日預算、不改成只存摘要；這些仍待使用者決定政策，數字只供觀察。
+- 位元組不含索引、版本紀錄與 MVCC 空間，加總不等於資料庫成長量，文件與畫面都有寫明。
+
+### 驗證
+
+- 新增 `tests/sql/test_ingest_bytes.sql` 與 `test_ingest_bytes_postgres.py`（真 PostgreSQL：長文來源以實際大小排在短訊來源前、視窗前入庫但視窗內被修訂的舊文章不計、`top_ingest` 每筆也帶大小、limit 套用到 `top_bytes`、重跑兩次只有一個 overload，並在新函式上重跑原本的 `test_storage_observability.sql`）；`test_ingest_activity.py` 新增一項（傳遞與舊函式相容的預設值）。
+- backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過（新增大小排名、舊 API 不顯示、`formatSize`）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：瀏覽器實際操作與正式環境套用 migration（部署由使用者決定）。
