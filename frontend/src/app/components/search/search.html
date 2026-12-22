@@ -52,6 +52,7 @@
               rowTitle
               [class.is-read]="row.article.is_read"
               [routerLink]="['/articles', row.article.id]"
+              [state]="articleWalk ?? undefined"
               (click)="opened(row.article)"
             >
               {{ row.article.title }}

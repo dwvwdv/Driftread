@@ -19,6 +19,7 @@ import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
+import { SearchResultsMemory } from '../../services/search-results-memory';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
@@ -67,6 +68,7 @@ export class ArticleReader implements OnInit {
   private router = inject(Router);
   private stream = inject(ReadingStreamService);
   private bookmarkLists = inject(BookmarkListMemory);
+  private searchResults = inject(SearchResultsMemory);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
   protected textSize = inject(ReaderTextSizeService);
@@ -90,10 +92,13 @@ export class ArticleReader implements OnInit {
   /**
    * The list this article was opened from, when it was a source page or a
    * bookmarks tab: those links pass it as navigation state, and 上一篇／下一篇
-   * keep passing it on. A search result or a shared link passes nothing, so it
+   * keep passing it on. A shared link or another page passes nothing, so it
    * gets no neighbours from a list the reader didn't come from.
    */
-  private readonly walkFrom = (this.location.getState() as { walk?: unknown } | null)?.walk ?? null;
+  private readonly walkState = this.location.getState() as { walk?: unknown; key?: unknown } | null;
+  private readonly walkFrom = this.walkState?.walk ?? null;
+  /** Which search, for results opened from the search page. */
+  private readonly walkKey = typeof this.walkState?.key === 'string' ? this.walkState.key : null;
 
   article = signal<Article | null>(null);
   loading = signal(true);
@@ -144,6 +149,10 @@ export class ArticleReader implements OnInit {
     } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
       items = this.bookmarkLists.restore(this.walkFrom, owner)?.items;
       label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
+    } else if (this.walkFrom === 'search' && this.walkKey) {
+      const page = this.searchResults.restore(this.walkKey, owner);
+      items = page?.kind === 'articles' ? page.items : undefined;
+      label = '搜尋結果中的上一篇與下一篇';
     }
     const index = items ? items.findIndex((row) => row.id === a.id) : -1;
     return items && index >= 0 ? { items, index, label } : null;
@@ -277,7 +286,9 @@ export class ArticleReader implements OnInit {
   goTo(articleId: string): void {
     void this.router.navigate(
       ['/articles', articleId],
-      this.walkFrom ? { replaceUrl: true, state: { walk: this.walkFrom } } : { replaceUrl: true },
+      this.walkFrom
+        ? { replaceUrl: true, state: { walk: this.walkFrom, ...(this.walkKey ? { key: this.walkKey } : {}) } }
+        : { replaceUrl: true },
     );
   }
 
@@ -312,10 +323,14 @@ export class ArticleReader implements OnInit {
     });
   }
 
-  /** Keeps the remembered source page's row in step, for the way back. */
+  /** Keeps the remembered source page's and search results' rows in step,
+   * for the way back. */
   private setFeedPageRead(article: Article, isRead: boolean): void {
     const owner = this.auth.session()?.user?.id ?? null;
     this.articleService.setFeedPageRead(article.feed_id, owner, article.id, isRead);
+    if (this.walkFrom === 'search' && this.walkKey) {
+      this.searchResults.setArticleRead(this.walkKey, owner, article.id, isRead);
+    }
   }
 
   /**

@@ -13,6 +13,7 @@ import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
+import { SearchResultsMemory } from '../../services/search-results-memory';
 import { Article, BookmarkState, BookmarkType, FeedWithArticles } from '../../models';
 import { ToastService } from '../../ui/toast/toast';
 
@@ -757,7 +758,13 @@ describe('ArticleReader walking a source page', () => {
     is_bookmarked: false,
   });
 
-  function setup(opened: string, owner: string | null, walk: string | null = 'feed', lists?: BookmarkListMemory) {
+  function setup(
+    opened: string,
+    owner: string | null,
+    walk: string | null = 'feed',
+    lists?: BookmarkListMemory,
+    search?: { key: string; results: SearchResultsMemory },
+  ) {
     const navigations: unknown[][] = [];
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -799,8 +806,12 @@ describe('ArticleReader walking a source page', () => {
           provide: ActivatedRoute,
           useValue: { paramMap: of(convertToParamMap({ id: opened })) },
         },
-        { provide: Location, useValue: { getState: () => ({ navigationId: 2, walk }), back: () => {} } },
+        {
+          provide: Location,
+          useValue: { getState: () => ({ navigationId: 2, walk, key: search?.key }), back: () => {} },
+        },
         ...(lists ? [{ provide: BookmarkListMemory, useValue: lists }] : []),
+        ...(search ? [{ provide: SearchResultsMemory, useValue: search.results }] : []),
       ],
     });
     const service = TestBed.inject(ArticleService);
@@ -855,6 +866,21 @@ describe('ArticleReader walking a source page', () => {
     expect(root.querySelector('.prev .title')?.textContent).toBe('標題 x');
     expect(root.querySelector('.next .title')?.textContent).toBe('標題 y');
     expect(root.querySelector('.next-unread')).toBeNull();
+  });
+
+  it('walks the search results the article was opened from, and marks them read', () => {
+    const results = new SearchResultsMemory();
+    const key = 'articles\u0000rust\u0000\u0000all';
+    const hit = (id: string) => ({ ...row(id), feed_title: 'Feed', snippet: null, rank: 1 });
+    results.remember(key, 'user-1', { kind: 'articles', items: [hit('x'), hit('b'), hit('y')], cursor: null });
+    const { root, navigations } = setup('b', 'user-1', 'search', undefined, { key, results });
+    expect(root.querySelector('nav.stream-nav')?.getAttribute('aria-label')).toBe('搜尋結果中的上一篇與下一篇');
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 y');
+    const page = results.restore(key, 'user-1');
+    expect(page?.kind === 'articles' && page.items.find((a) => a.id === 'b')?.is_read).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(navigations).toEqual([['/articles', 'y', { replaceUrl: true, state: { walk: 'search', key } }]]);
   });
 
   it('offers no list neighbours to an article opened from elsewhere', () => {

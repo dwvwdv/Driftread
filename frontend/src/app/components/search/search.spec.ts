@@ -1,14 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, Navigation, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { Title } from '@angular/platform-browser';
+import { ActivatedRoute, Navigation, Router, RouterLink, convertToParamMap, provideRouter } from '@angular/router';
+import { By, Title } from '@angular/platform-browser';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { Search } from './search';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
-import { PageMemory } from '../../shared/page-memory';
+import { SearchResultsMemory } from '../../services/search-results-memory';
 import { ToastService } from '../../ui/toast/toast';
 import {
   ArticleSearchResult,
@@ -77,7 +77,6 @@ describe('Search', () => {
     session = signal<{ user: { id: string } } | null>(null);
 
     const search = {
-      results: new PageMemory(-1),
       searchArticles: (
         q: string,
         language?: string | null,
@@ -379,8 +378,7 @@ describe('Search URL state', () => {
         {
           provide: SearchService,
           useValue: {
-            results: new PageMemory(-1),
-            searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false) => {
+                  searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false) => {
               articleCalls.push({ q, language, scope: mine });
               return new Subject<PaginatedArticleSearchResults>();
             },
@@ -488,13 +486,13 @@ describe('Search URL state', () => {
 });
 
 describe('Search back from a result', () => {
-  let memory: PageMemory<import('../../services/search').SearchResultsMemory>;
+  let memory: SearchResultsMemory;
   let articleCalls: (string | null | undefined)[];
   let feedCalls: (string | null | undefined)[];
   let session: { user: { id: string } } | null;
 
   beforeEach(() => {
-    memory = new PageMemory(60_000);
+    memory = new SearchResultsMemory();
     session = { user: { id: 'user-1' } };
   });
 
@@ -508,10 +506,10 @@ describe('Search back from a result', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap(query)) } },
         { provide: AuthService, useValue: { session: signal(session), ready: Promise.resolve() } },
+        { provide: SearchResultsMemory, useValue: memory },
         {
           provide: SearchService,
           useValue: {
-            results: memory,
             searchArticles: (_q: string, _l: unknown, cursor?: string | null) => {
               articleCalls.push(cursor);
               return of(
@@ -571,6 +569,12 @@ describe('Search back from a result', () => {
     expect(feedCalls).toEqual([]);
   });
 
+  it('tells the reader which results an article was opened from', () => {
+    const fixture = render({ q: 'rust' });
+    const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);
+    expect(link.state).toEqual({ walk: 'search', key: 'articles\u0000rust\u0000\u0000all' });
+  });
+
   it('searches again when the search is opened from a link', () => {
     render({ q: 'rust' }).destroy();
     render({ q: 'rust' }, false);
@@ -586,5 +590,22 @@ describe('Search back from a result', () => {
     session = { user: { id: 'user-2' } };
     render({ q: 'go' });
     expect(articleCalls).toEqual([null]);
+  });
+});
+
+describe('SearchResultsMemory', () => {
+  it('marks one remembered article result read', () => {
+    const memory = new SearchResultsMemory();
+    memory.remember('k', null, { kind: 'articles', items: [articleResult(1), articleResult(2)], cursor: null });
+    memory.setArticleRead('k', null, 'article-2', true);
+    const page = memory.restore('k', null);
+    expect(page?.kind === 'articles' && page.items.map((a) => a.is_read)).toEqual([false, true]);
+  });
+
+  it('leaves remembered source results alone', () => {
+    const memory = new SearchResultsMemory();
+    memory.remember('k', null, { kind: 'feeds', items: [feedResult(1)], cursor: null });
+    memory.setArticleRead('k', null, 'feed-1', true);
+    expect(memory.restore('k', null)?.items).toEqual([feedResult(1)]);
   });
 });
