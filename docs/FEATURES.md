@@ -430,10 +430,10 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 |------|------|
 | `/` | `feed-list` |
 | `/feeds/:id` | `feed-detail` |
-| `/articles/:id` | `article-reader` |
+| `/articles/:id` | `article-reader`（從站內其他頁面進來時，「返回」回到上一頁並保留列表與捲動位置；直接開啟時仍是「返回信息源」）|
 | `/recommendations` | `recommendations` |
 | `/discover` | `discover` |
-| `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）|
+| `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）；搜尋條件寫在網址 `?q=&tab=feeds&lang=&mine=1`，返回、重新整理或分享連結都會重跑同一個搜尋；新關鍵字新增一筆瀏覽紀錄，切換分頁與篩選只取代目前這筆；`mine=1` 在沒登入時改搜全部來源 |
 | `/login` | `login` |
 | `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下）|
 | `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口）|

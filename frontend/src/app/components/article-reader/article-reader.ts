@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -40,6 +40,17 @@ export class ArticleReader implements OnInit {
   private me = inject(MeService);
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
+  private location = inject(Location);
+
+  /**
+   * Whether this page was reached by navigating inside the app. Angular stamps
+   * every history entry it creates with a navigationId; the entry a reader
+   * lands on from outside (a shared link, a new tab) is id 1. Readers arrive
+   * from the reading stream, search, bookmarks or the digest far more often
+   * than from the source page, and returning to the source page threw away
+   * where they were.
+   */
+  readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
 
   article = signal<Article | null>(null);
   loading = signal(true);
@@ -88,6 +99,19 @@ export class ArticleReader implements OnInit {
       this.me.markRead(article.id).subscribe({ error: () => undefined });
       this.loadBookmarkState(article.id);
     });
+  }
+
+  /**
+   * The link still points at the source page, so opening it in a new tab or a
+   * direct visit with no history behaves as before. A plain click with
+   * in-app history goes back instead, which restores the previous list and
+   * its scroll position.
+   */
+  back(event: MouseEvent): void {
+    if (!this.canGoBack || event.button !== 0) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    this.location.back();
   }
 
   ngOnInit(): void {
