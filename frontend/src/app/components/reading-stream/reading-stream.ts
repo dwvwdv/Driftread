@@ -145,7 +145,7 @@ export class ReadingStream {
   readonly shortcuts: readonly { keys: string; label: string }[] = [
     { keys: 'j／k', label: '下一篇／上一篇' },
     { keys: 'o 或 Enter', label: '開啟選取的文章' },
-    { keys: 'v', label: '在新分頁開啟原文' },
+    { keys: 'v', label: '在新分頁開啟原文並標為已讀' },
     { keys: 'm', label: '切換已讀／未讀' },
     { keys: 's', label: '加入／移出稍後讀' },
     { keys: 'f', label: '收藏／取消收藏' },
@@ -464,6 +464,11 @@ export class ReadingStream {
         const article = this.selectedArticle();
         if (!article || !isWebUrl(article.url)) return false;
         this.document.defaultView?.open(article.url, '_blank', 'noopener,noreferrer');
+        // Reading it on the original site is reading it, the same as opening
+        // it here (the reader marks it read on open).
+        if (!article.is_read) {
+          this.stream.markRead(article.id, (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')));
+        }
         return true;
       }
       case 'm': {
