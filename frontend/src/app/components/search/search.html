@@ -22,6 +22,15 @@
       }
     </select>
   </label>
+  @if (tabIndex() === 0) {
+    <label class="lang">
+      <span class="ob-visually-hidden">文章排序</span>
+      <select class="ob-select" [value]="sort()" (change)="onSort($any($event.target).value)">
+        <option value="relevance">依相關度</option>
+        <option value="recent">最新優先</option>
+      </select>
+    </label>
+  }
   @if (signedIn() && tabIndex() === 0) {
     <label class="ob-checkbox">
       <input

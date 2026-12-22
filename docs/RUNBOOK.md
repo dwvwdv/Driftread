@@ -354,9 +354,15 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不改寫查詢，搭配新的索引時中文詞查不到（英文與其他有空白的語言照常），不會報錯；需要回到舊行為時回滾 image 後再新增一支 migration 改回 `to_tsvector('simple', …)`，不要改這支檔案。
 
+## 文章搜尋依時間排序（PR #268）
+
+`20261222140000_search_recent.sql` 由 API 的 migration runner 套用，只新增 service-only 函式 `search_publications_recent`，不動資料表。舊版前端不帶 `sort`，行為不變。沒有新的環境變數或 Dashboard 設定。
+
+**回滾**：舊版程式碼不呼叫新函式，可以直接回滾應用程式。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
-正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十四支 migration：`20261030010000_article_ttl` 到 `20261222130000_search_title_weight`。各支的細節在上方對應段落；這裡只列一次升級的順序。
+正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十五支 migration：`20261030010000_article_ttl` 到 `20261222140000_search_recent`。各支的細節在上方對應段落；這裡只列一次升級的順序。
 
 **部署前**
 
@@ -369,7 +375,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 1. `docker compose stop worker api`（不要讓舊 worker 與新 schema 混跑）
 2. `docker compose pull`
-3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十四支 `Applied:` 且健康檢查轉綠
+3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十五支 `Applied:` 且健康檢查轉綠
 4. `docker compose up -d worker frontend`
 
 **部署後**
