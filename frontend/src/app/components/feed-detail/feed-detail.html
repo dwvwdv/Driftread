@@ -71,8 +71,14 @@
         {{ isSubscribed ? '已訂閱' : '訂閱' }}
       </button>
       @if (isSubscribed) {
-        <a class="ob-btn ob-btn--ghost" routerLink="/me/stream" [queryParams]="{ feed: f.id }"
-          >在我的閱讀中看</a
+        <a
+          class="ob-btn ob-btn--ghost"
+          routerLink="/me/stream"
+          [queryParams]="{ feed: f.id }"
+          [attr.aria-label]="'在我的閱讀中看' + (unreadCount ? '，' + unreadCount + ' 篇未讀' : '')"
+          >在我的閱讀中看@if (unreadCount; as n) {
+            <span class="ob-chip unread" aria-hidden="true">{{ n }}</span>
+          }</a
         >
       }
       <a class="ob-btn ob-btn--ghost" routerLink="/search" [queryParams]="{ feed: f.id }">在這個來源裡搜尋</a>

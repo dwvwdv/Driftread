@@ -9,6 +9,7 @@ import { FeedDetail } from './feed-detail';
 import { ArticleService, FeedPageMemory } from '../../services/article';
 import { FeedService } from '../../services/feed';
 import { MeService } from '../../services/me';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { ReadEvents } from '../../services/read-events';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
@@ -92,6 +93,7 @@ describe('FeedDetail subscribe action', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
@@ -243,6 +245,7 @@ describe('FeedDetail article list', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
@@ -395,6 +398,7 @@ describe('FeedDetail article list', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
@@ -466,6 +470,7 @@ describe('FeedDetail article list', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
@@ -524,6 +529,7 @@ describe('FeedDetail back link', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of({ items: [], next_cursor: null }) } },
@@ -579,6 +585,7 @@ describe('FeedDetail missing source', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'gone' }) } } },
         { provide: FeedService, useValue: { getFeed: () => throwError(() => new HttpErrorResponse({ status })) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => throwError(() => new HttpErrorResponse({ status })) } },
@@ -633,6 +640,7 @@ describe('FeedDetail back from an article', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         {
           provide: FeedService,
@@ -738,6 +746,7 @@ describe('FeedDetail 這個來源全部已讀', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
@@ -796,6 +805,7 @@ describe('FeedDetail 隱藏已讀', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
@@ -834,6 +844,7 @@ describe('FeedDetail row keys', () => {
       imports: [FeedDetail],
       providers: [
         provideRouter([]),
+        { provide: ReadingStreamService, useValue: { feedCounts: () => [] } },
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
@@ -856,5 +867,37 @@ describe('FeedDetail row keys', () => {
     fixture.componentInstance.onListKey({ key: 'f', index: 0 });
     fixture.componentInstance.onListKey({ key: 'f', index: 9 }); // no such row
     expect(calls).toEqual(['read:a2', 'fav:a1']);
+  });
+});
+
+describe('FeedDetail unread count', () => {
+  it('shows the source\'s unread count and offers 全部已讀 even when the loaded rows are read', () => {
+    const page: PaginatedFeedArticles = { items: [makeArticle({ id: 'a1', is_read: true })], next_cursor: null };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ReadingStreamService,
+          useValue: { feedCounts: () => [{ feed_id: feed.id, feed_title: feed.title, unread_count: 7 }] },
+        },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: feed.id }) } } },
+        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
+        { provide: MeService, useValue: {} },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => true, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const link = Array.from(root.querySelectorAll('a')).find((a) => a.textContent?.includes('在我的閱讀中看'))!;
+    expect(link.getAttribute('aria-label')).toBe('在我的閱讀中看，7 篇未讀');
+    expect(link.querySelector('.unread')?.textContent?.trim()).toBe('7');
+    expect(fixture.componentInstance.canMarkAllRead).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { ArticleService } from '../../services/article';
 import { FeedService } from '../../services/feed';
 import { MeService } from '../../services/me';
 import { ReadEvents } from '../../services/read-events';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
@@ -47,6 +48,7 @@ export class FeedDetail implements OnInit {
   private readEvents = inject(ReadEvents);
   private confirm = inject(ConfirmService);
   private location = inject(Location);
+  private stream = inject(ReadingStreamService);
 
   /**
    * Whether this page was reached by navigating inside the app (same test as
@@ -266,7 +268,14 @@ export class FeedDetail implements OnInit {
   /** 這個來源全部已讀: subscribers only (the server scope is the reader's own
    * subscribed stream), with something unread among the loaded rows. */
   get canMarkAllRead(): boolean {
-    return !!this.auth.session() && this.isSubscribed && this.articles().some((a) => !a.is_read);
+    return !!this.auth.session() && this.isSubscribed && (this.unreadCount > 0 || this.articles().some((a) => !a.is_read));
+  }
+
+  /** This source's unread count, from the counts the nav badge shows (kept
+   * current by reads anywhere); 0 when not subscribed, muted or signed out. */
+  get unreadCount(): number {
+    const id = this.feed()?.id;
+    return (id && this.stream.feedCounts().find((c) => c.feed_id === id)?.unread_count) || 0;
   }
 
   /** Marks every article of this source read, loaded or not
