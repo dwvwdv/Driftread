@@ -76,8 +76,17 @@
               } @else if (isImported(candidate)) {
                 <span class="ob-chip ob-chip--success">
                   <ob-icon name="check" [size]="12" />
-                  已匯入
+                  已匯入並訂閱
                 </span>
+                @if (importedIds().get(candidate.feed_url); as feedId) {
+                  <a
+                    class="ob-btn ob-btn--ghost ob-btn--sm"
+                    routerLink="/me/stream"
+                    [queryParams]="{ feed: feedId }"
+                    >在我的閱讀中看</a
+                  >
+                  <a class="ob-btn ob-btn--ghost ob-btn--sm" [routerLink]="['/feeds', feedId]">來源頁</a>
+                }
               } @else if (importing() === candidate.feed_url) {
                 <span class="ob-chip ob-chip--neutral">匯入中…</span>
               } @else {

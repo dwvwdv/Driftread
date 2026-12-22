@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { DiscoverService } from '../../services/discover';
 import { AuthService } from '../../services/auth';
@@ -35,8 +35,14 @@ export class Discover implements OnDestroy {
   private discoverService = inject(DiscoverService);
   private subs = inject(SubscriptionService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
 
-  url = '';
+  /**
+   * `/discover?url=…` prefills the box (a bookmarklet or a share link can
+   * point here), but never runs: discovery makes the server fetch the page,
+   * and only the reader's own click should start that.
+   */
+  url = (this.route.snapshot.queryParamMap.get('url') ?? '').trim().slice(0, 2048);
   busy = signal(false);
   error = signal('');
   cooldown = signal(0);
@@ -51,6 +57,8 @@ export class Discover implements OnDestroy {
    * actually said.
    */
   imported = signal<ReadonlySet<string>>(new Set());
+  /** Feed id each import created, by candidate URL, for the 前往 links. */
+  importedIds = signal<ReadonlyMap<string, string>>(new Map());
 
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -113,6 +121,7 @@ export class Discover implements OnDestroy {
       next: (feed) => {
         this.importing.set(null);
         this.imported.update((set) => new Set(set).add(candidate.feed_url));
+        this.importedIds.update((map) => new Map(map).set(candidate.feed_url, feed.id));
         // POST /discover/import auto-subscribes the importer server-side
         // (backend/routers/discover.py); this just keeps SubscriptionService's
         // cache in sync so the feed shows as subscribed elsewhere without a
