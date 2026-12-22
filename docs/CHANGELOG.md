@@ -240,7 +240,7 @@
 - backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
 - 未驗證：正式 Supabase 上的實際延遲。
 
-## 階段一二一：CHANGELOG 歸檔階段一〇一～一一〇（PR_TBD，2026-12-22）
+## 階段一二一：CHANGELOG 歸檔階段一〇一～一一〇（PR #183，2026-12-22）
 
 ### 為什麼
 
