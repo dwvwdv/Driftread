@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject, Observable, throwError } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, throwError } from 'rxjs';
 import { of } from 'rxjs';
 import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
@@ -9,6 +9,12 @@ import { ReadingStreamService } from '../../services/reading-stream';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ToastService } from '../../ui/toast/toast';
 import { PaginatedStream, StreamArticle, UNFILED_FOLDER, UnreadSummary, UserFolder } from '../../models';
+
+let lookupFn: (ids: string[]) => Observable<{ favorite: string[]; read_later: string[] }> = () =>
+  of({ favorite: [], read_later: [] });
+beforeEach(() => {
+  lookupFn = () => of({ favorite: [], read_later: [] });
+});
 
 const article = (id: string, overrides: Partial<StreamArticle> = {}): StreamArticle => ({
   id,
@@ -62,6 +68,7 @@ describe('ReadingStream', () => {
         heatCalls.push(opts);
         return of({ items: [article('hot', { why: '符合你的偏好' })], next_cursor: null, snapshot_at: '2026-10-09T00:00:00Z', complete: false, behind_participant_count: 1, candidate_limit: 500 });
       },
+      bookmarkLookup: (ids: string[]) => lookupFn(ids),
       getUnreadCounts: () => of(unreadSummary),
       markRead: () => of(undefined),
       markUnread: () => of(undefined),
@@ -389,6 +396,7 @@ describe('ReadingStream URL filters', () => {
         heatCalls.push(opts);
         return of({ items: [], next_cursor: null, snapshot_at: null, complete: true, behind_participant_count: 0, candidate_limit: 500 });
       },
+      bookmarkLookup: (ids: string[]) => lookupFn(ids),
       getUnreadCounts: () => of({ total_unread: 0, feeds: [] }),
     };
     TestBed.resetTestingModule();
@@ -482,6 +490,7 @@ describe('ReadingStream keeps a fresh list when recreated', () => {
         streamCalls++;
         return of({ items: [article('a'), article('b')], next_cursor: 'more' });
       },
+      bookmarkLookup: (ids: string[]) => lookupFn(ids),
       getUnreadCounts: () => {
         countCalls++;
         return of({ total_unread: 2, feeds: [] });
@@ -551,20 +560,33 @@ describe('ReadingStream keeps a fresh list when recreated', () => {
 
 describe('ReadingStream save for later', () => {
   let adds: [string, string][];
+  let removes: [string, string][];
   let addResult: () => Observable<undefined>;
   let toasts: string[];
+  let lookups: string[][];
 
-  function setup() {
+  function setup(savedAlready: string[] = []) {
     adds = [];
+    removes = [];
     toasts = [];
+    lookups = [];
     addResult = () => of(undefined);
+    lookupFn = (ids) => {
+      lookups.push(ids);
+      return of({ favorite: [], read_later: ids.filter((id) => savedAlready.includes(id)) });
+    };
     const me = {
       listFolders: () => of([]),
       getStream: () => of({ items: [article('a'), article('b')], next_cursor: null }),
+      bookmarkLookup: (ids: string[]) => lookupFn(ids),
       getUnreadCounts: () => of({ total_unread: 2, feeds: [] }),
       addBookmark: (id: string, type: string) => {
         adds.push([id, type]);
         return addResult();
+      },
+      removeBookmark: (id: string, type: string) => {
+        removes.push([id, type]);
+        return of(undefined);
       },
     };
     TestBed.resetTestingModule();
@@ -586,30 +608,37 @@ describe('ReadingStream save for later', () => {
     return { fixture, page: fixture.componentInstance };
   }
 
-  it('saves the article to read-later once and marks the row', () => {
-    const { fixture, page } = setup();
-    page.saveForLater(article('a'));
-    page.saveForLater(article('a'));
+  it('looks up the rows once and shows what is already saved', () => {
+    const { fixture, page } = setup(['b']);
     fixture.detectChanges();
-    expect(adds).toEqual([['a', 'read_later']]);
-    expect(page.savedIds().has('a')).toBe(true);
-    expect(toasts).toEqual(['已加入稍後讀']);
-    const button = fixture.nativeElement.querySelector('#stream-row-a button[aria-label="已加入稍後讀"]');
-    expect(button?.disabled).toBe(true);
+    expect(lookups).toEqual([['a', 'b']]);
+    expect(page.savedIds().has('b')).toBe(true);
+    expect(page.savedIds().has('a')).toBe(false);
+    expect(fixture.nativeElement.querySelector('#stream-row-b button[aria-label="移出稍後讀"]')).not.toBeNull();
   });
 
-  it('lets the reader try again after a failure', () => {
+  it('adds, then takes back out, with one request each', () => {
     const { page } = setup();
-    addResult = () => throwError(() => new Error('down'));
+    page.saveForLater(article('a'));
+    expect(page.savedIds().has('a')).toBe(true);
+    page.saveForLater(article('a'));
+    expect(adds).toEqual([['a', 'read_later']]);
+    expect(removes).toEqual([['a', 'read_later']]);
+    expect(page.savedIds().has('a')).toBe(false);
+    expect(toasts).toEqual(['已加入稍後讀', '已移出稍後讀']);
+  });
+
+  it('ignores a second press while the first is in flight and rolls back a failure', () => {
+    const { page } = setup();
+    const pending = new Subject<undefined>();
+    addResult = () => pending;
     page.saveForLater(article('b'));
+    page.saveForLater(article('b'));
+    expect(adds).toEqual([['b', 'read_later']]);
+    pending.error({ status: 500 });
     expect(page.savedIds().has('b')).toBe(false);
     expect(page.savingIds().has('b')).toBe(false);
-    addResult = () => of(undefined);
-    page.saveForLater(article('b'));
-    expect(adds).toEqual([
-      ['b', 'read_later'],
-      ['b', 'read_later'],
-    ]);
+    expect(toasts).toEqual(['加入稍後讀失敗']);
   });
 
   it('saves the selected article with s', () => {

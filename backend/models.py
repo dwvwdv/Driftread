@@ -378,6 +378,17 @@ class BookmarkCreate(BaseModel):
     bookmark_type: str  # 'favorite' | 'read_later'
 
 
+class BookmarkLookup(BaseModel):
+    """POST /me/bookmarks/lookup: the ids one list page shows (at most 200)."""
+    article_ids: list[UUID] = Field(default_factory=list, max_length=200)
+
+
+class BookmarkMembership(BaseModel):
+    """Which of the looked-up ids the caller has in each bookmark type."""
+    favorite: list[UUID] = []
+    read_later: list[UUID] = []
+
+
 class BookmarkState(BaseModel):
     """Which of the caller's own bookmark types hold one article."""
     favorite: bool = False

@@ -315,6 +315,35 @@ def test_bookmark_page_validation(client):
     assert c.get("/api/me/bookmarks/page").status_code == 401
 
 
+def test_bookmark_lookup_groups_by_type(client):
+    c, mock_db = client
+    a, b = "11111111-1111-1111-1111-111111111111", "33333333-3333-3333-3333-333333333333"
+    chain = mock_db.table.return_value.select.return_value.eq.return_value.in_.return_value
+    chain.execute.return_value = MagicMock(data=[
+        {"article_id": a, "bookmark_type": "read_later"},
+        {"article_id": b, "bookmark_type": "favorite"},
+        {"article_id": a, "bookmark_type": "favorite"},
+    ])
+    resp = c.post("/api/me/bookmarks/lookup", json={"article_ids": [a, b, a]},
+                  headers={"Authorization": f"Bearer {_token()}"})
+    assert resp.status_code == 200
+    assert resp.json() == {"favorite": [b, a], "read_later": [a]}
+    assert mock_db.table.return_value.select.return_value.eq.call_args[0] == ("user_id", "user-abc")
+    assert mock_db.table.return_value.select.return_value.eq.return_value.in_.call_args[0] == ("article_id", [a, b])
+
+
+def test_bookmark_lookup_limits_and_empty(client):
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    resp = c.post("/api/me/bookmarks/lookup", json={"article_ids": []}, headers=headers)
+    assert resp.json() == {"favorite": [], "read_later": []}
+    mock_db.table.assert_not_called()
+    too_many = ["11111111-1111-1111-1111-%012d" % i for i in range(201)]
+    assert c.post("/api/me/bookmarks/lookup", json={"article_ids": too_many}, headers=headers).status_code == 422
+    assert c.post("/api/me/bookmarks/lookup", json={"article_ids": ["x"]}, headers=headers).status_code == 422
+    assert c.post("/api/me/bookmarks/lookup", json={"article_ids": []}).status_code == 401
+
+
 def test_bookmark_state_reports_each_type(client):
     c, mock_db = client
     chain = mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value

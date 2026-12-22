@@ -330,6 +330,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
 | GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）的完整清單；舊端點，前端改用下面的分頁版 |
 | GET | `/me/bookmarks/page` | 收藏 / 稍後讀的 keyset 分頁，最新收藏在前；`bookmark_type`、`cursor`、`limit`（1–100，預設 50）；cursor 綁定呼叫者與收藏類型 |
+| POST | `/me/bookmarks/lookup` | body `{article_ids}`（最多 200 個 UUID），回呼叫者在其中有收藏與稍後讀的 id `{favorite, read_later}`；給沒有收藏狀態的列表（我的閱讀）一次查詢一頁 |
 | GET | `/me/articles/{article_id}/bookmarks` | 呼叫者自己對單篇文章的收藏狀態 `{favorite, read_later}`；閱讀頁用它取代讀兩份完整清單，文章不存在時回兩個 false |
 | POST | `/me/bookmarks` | 加入收藏（204） |
 | DELETE | `/me/bookmarks/{article_id}` | 移除收藏（204） |
@@ -435,7 +436,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/discover` | `discover` |
 | `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）；搜尋條件寫在網址 `?q=&tab=feeds&lang=&mine=1`，返回、重新整理或分享連結都會重跑同一個搜尋；新關鍵字新增一筆瀏覽紀錄，切換分頁與篩選只取代目前這筆；`mine=1` 在沒登入時改搜全部來源 |
 | `/login` | `login` |
-| `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下；篩選寫在網址 `?feed=&folder=&unread=1&hide=read&mode=heat`，從文章返回、重新整理都保留，切換篩選取代目前的瀏覽紀錄；每列可直接「加入稍後讀」（快捷鍵 `s`），只標出在這頁加入的文章，因為閱讀流沒有收藏狀態；五分鐘內載入過同一組篩選時，回到頁面沿用已載入的所有頁，只重新整理未讀數，`r` 與重新整理按鈕一律重載）|
+| `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下；篩選寫在網址 `?feed=&folder=&unread=1&hide=read&mode=heat`，從文章返回、重新整理都保留，切換篩選取代目前的瀏覽紀錄；每列可直接加入或移出稍後讀（快捷鍵 `s`），列上的狀態由 `POST /me/bookmarks/lookup` 依新出現的列查詢；五分鐘內載入過同一組篩選時，回到頁面沿用已載入的所有頁，只重新整理未讀數，`r` 與重新整理按鈕一律重載）|
 | `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口。每個未靜音的來源與每個資料夾都有「閱讀」連到只看它的我的閱讀）|
 | `/me/bookmarks` | `bookmarks` |
 | `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；摘要以純文字預覽顯示） |

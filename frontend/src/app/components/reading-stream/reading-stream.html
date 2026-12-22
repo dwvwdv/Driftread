@@ -166,9 +166,9 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
-              [attr.aria-label]="savedIds().has(row.article.id) ? '已加入稍後讀' : '加入稍後讀'"
+              [attr.aria-label]="savedIds().has(row.article.id) ? '移出稍後讀' : '加入稍後讀'"
               [attr.aria-pressed]="savedIds().has(row.article.id)"
-              [disabled]="savingIds().has(row.article.id) || savedIds().has(row.article.id)"
+              [disabled]="savingIds().has(row.article.id)"
               (click)="saveForLater(row.article)"
             >
               <ob-icon name="bookmark" [size]="14" [filled]="savedIds().has(row.article.id)" />
