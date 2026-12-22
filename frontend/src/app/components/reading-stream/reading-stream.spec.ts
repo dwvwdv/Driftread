@@ -468,3 +468,83 @@ describe('ReadingStream URL filters', () => {
     expect(streamCalls[1].feedId ?? null).toBeNull();
   });
 });
+
+describe('ReadingStream keeps a fresh list when recreated', () => {
+  let streamCalls: number;
+  let countCalls: number;
+
+  function configure() {
+    streamCalls = 0;
+    countCalls = 0;
+    const me = {
+      listFolders: () => of([]),
+      getStream: () => {
+        streamCalls++;
+        return of({ items: [article('a'), article('b')], next_cursor: 'more' });
+      },
+      getUnreadCounts: () => {
+        countCalls++;
+        return of({ total_unread: 2, feeds: [] });
+      },
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ReadingStream],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: MeService, useValue: me },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+        { provide: ToastService, useValue: { danger: () => {}, info: () => {} } },
+      ],
+    });
+  }
+
+  function open() {
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reuses the loaded pages and only refreshes the counts', () => {
+    configure();
+    open().destroy();
+    expect(streamCalls).toBe(1);
+    const countsBefore = countCalls;
+
+    open();
+    expect(streamCalls).toBe(1);
+    expect(countCalls).toBe(countsBefore + 1);
+    expect(TestBed.inject(ReadingStreamService).items().map((a) => a.id)).toEqual(['a', 'b']);
+  });
+
+  it('reloads a list older than five minutes', () => {
+    configure();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    open().destroy();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 5 * 60 * 1000 + 1);
+    open();
+    expect(streamCalls).toBe(2);
+  });
+
+  it('matches the page to its exact filters and forgets it while loading', () => {
+    configure();
+    const stream = TestBed.inject(ReadingStreamService);
+    TestBed.flushEffects();
+    stream.load({ feedId: 'f', unreadOnly: true });
+    expect(stream.hasFreshPage({ feedId: 'f', unreadOnly: true, mode: 'timeline' }, 1000)).toBe(true);
+    expect(stream.hasFreshPage({ feedId: 'f' }, 1000)).toBe(false);
+    expect(stream.hasFreshPage({ feedId: 'f', unreadOnly: true, mode: 'heat' }, 1000)).toBe(false);
+  });
+
+  it('always reloads on an explicit refresh', () => {
+    configure();
+    open().destroy();
+    const page = open().componentInstance;
+    page.reload();
+    expect(streamCalls).toBe(2);
+  });
+});
