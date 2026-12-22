@@ -1,0 +1,302 @@
+# 變更紀錄歸檔：階段五十一～六十
+
+原文搬移自 [CHANGELOG.md](../CHANGELOG.md)，僅調整相對連結。
+
+## 階段五十一：後台批量清理、探索管道控制與 MCP（PR #109，2026-10-18）
+
+來源及文章累積相同性質內容後，原後台只能逐筆封存來源，待探索前沿也只有封鎖整個網域，缺少集中整理與單一網址取消。新增兩個管理頁與共用 REST／MCP 操作，處理前先顯示可檢查的分組證據及影響範圍。
+
+- `/manage/cleanup` 依來源分類、網域、標題、文章 canonical URL 或正文 hash 整理，支援搜尋、使用中／暫存篩選、當頁選取及每批最多 50 筆。來源暫存沿用封存，文章暫存保留原 ID、版本與使用者資料，統一 publication 隱藏並可還原。永久刪除必須先暫存及明確確認，前端先 dry-run 顯示文章／訂閱／收藏／已讀影響數；部分業務衝突逐筆回報，保留失敗選取。
+- 新私有文章刪除標記與來源列鎖，避免文章被後續或在途 RSS ingestion 重新插回；文章刪除重算來源計數。來源刪除依既有 FK 清除文章及使用者關聯，不轉移／合併個人資料。
+- `/manage/pending-sources` 顯示等待探索／重試的 URL、引用證據、發現方式、下次執行及失敗原因，支援單筆／批次移除。removed 標記以 URL 為界，不封鎖同 host 其他 URL、不因收割立即重新入列。worker 執行前重查，候選 INSERT 與取消共用列鎖，晚到更新不能復活；已送出的網路請求仍可能完成。
+- 總覽與待探索頁新增共用的自動探索暫停／啟用面板，以 `app_settings.discovery.control` 與版本檢查即時控制 API／worker，不必重啟。保留佇列與既有 RSS 更新；進行中的探索通常在一秒輪詢內取消，已送出的網路／資料庫工作可能完成。取樣與 Jev 停止啟動新工作，在途付費結果仍可保存，但暫停期間 AI 收錄轉待人工；SQL 共享設定列鎖序列化暫停與自動准入。環境變數仍是部署上限，故預設關閉的部署不能由後台自行開啟。
+- 管理 MCP 新增 `get_discovery_control`、`set_discovery_enabled`、`list_cleanup_items`、`apply_cleanup_batch`、`list_pending_discovery_targets`、`remove_pending_discovery_targets`。新增獨立 `catalog:manage` OAuth scope、明確同意頁及可選 `CATALOG_MANAGEMENT_MCP_KEY`；既有來源評審 key／grant 不擴權，新的管理 key 也不能執行來源評審。個人唯讀 MCP 保持原範圍。
+- migrations `20261018033131_admin_cleanup.sql` 與 `20261018034910_discovery_control.sql` 由 Supabase CLI 建立檔名，再放入專案既有 migration runner；新表 RLS 零公開 policy，RPC 為 INVOKER 且僅授權 service_role。先停舊 worker，由 API 套兩支 migration，再更新 worker／frontend；沒有對正式資料執行清理或啟用額外爬取。操作、限制及部署見 [後台清理](../ADMIN_CLEANUP.md)。
+- 未加入語意模型、背景自動刪除或跨來源資料合併；分類／同網域只是整理證據，不代表低品質。來源暫存保留既有文章可讀，文章計數仍含暫存實體列。沒有解除 removed 的操作，未阻止管理員未來明確重新匯入已刪來源。
+
+- Review 修正：初始 OAuth challenge 與省略 scope 的註冊預設同步要求 `catalog:manage`，明確指定的窄 scope 及舊 grant 不自動擴權。移除前在目標列鎖內檢查既有候選，已完成探測但尚未更新狀態時回報逐筆衝突；真 PostgreSQL 雙連線驗證候選先寫入與取消先鎖定兩種順序，避免假成功。
+
+驗證：本地 PostgreSQL 17 完整 backend 1563 passed、frontend 42 files／492 tests 與 production build 通過；另驗證 service_role 真實寫入、migration 重跑、刪除 cascade、取消與在途 INSERT／文章 ingestion 的鎖競跑、官方 MCP SDK 的 key／OAuth 權限分隔、控制設定失敗即停止與並行版本衝突、暫停與自動准入／AI 結果的 SQL 鎖，以及前端舊回應與確認取消／失敗選取。自行檢查時補上 removed 後仍可明確封鎖網域的狀態轉換，避免前沿頁顯示封鎖成功卻無效；晚到候選同樣拒絕。文件與 diff 檢查通過。Build 保留既有 initial bundle 警告（511.85 kB／500 kB）；實際瀏覽器畫面未驗證（環境未安裝 Chromium），正式 Supabase／部署與 ChatGPT 重新授權未驗證。review 事件 hook 工具不可用，依 AGENTS.md 建立每小時追蹤，合併／關閉後停止，無新進展不通知。
+
+## 階段五十二：Offbeat token 對齊設計系統 v1（PR #110，2026-10-20）
+
+五個專案（Driftread、Lazyrhythm、WorldPane、LazyEmbed、無感記帳）各自沿用不同時期的 Offbeat 色值，這一輪以 lazyrhythm 的 Offbeat 設計系統（tokens v1）為唯一標準統一。Driftread 是最接近的一個，差在文字 token 只量了 `surface-base`，卡片內（raised）與標題欄（sunken）的小字掉到 AA 以下。
+
+- `_tokens.scss`：深色 `--text-dim` 由舊 dim `#9aa0ad`（sunken 3.29:1）改為 `#b8bdc8`（6.63／5.34／4.58）；深色 `--accent`／`--info-ink` 由 frost1（sunken 4.31:1）改為提亮一階的 `#93c6d4`，frost1 仍是主按鈕與 checkbox 的填色。
+- 深色 `--success-ink`／`--caution-ink`／`--special-ink` 不再直接用 Aurora 原色，改為各自提亮的 `*-ink-dark`；`--danger-ink` 由 `#e08b93` 改為 `#f4abb2`。淺色 `success-ink`、`special-ink` 修正為 `#4d683a`、`#755770`。
+- 新增 `--border-control`（深 `#838ea6`／淺 `#76859c`，≥ 3:1），幽靈按鈕與 checkbox 外框改用它；`--border` 維持裝飾性的低對比。
+- 新增 `--danger-fill-hover`（`#8f3a42`，6.39:1）：危險按鈕 hover 原本換回 aurora_red，snow2 字只剩 3.55:1。
+- `frontend/README.md` 的「對比度」補上標準來源與三層底色原則。
+
+- Review 修正：`--border-control` 只在 base／raised 上 ≥ 3:1，幽靈按鈕 hover 換到 sunken 底時外框掉到 2.6:1，hover 時外框改用 `--accent`（sunken 上 4.63:1）；後台 AI 結果區塊本身是 sunken 底，靜止的幽靈按鈕一樣掉到 2.6:1，因此幽靈按鈕改為自帶 `--surface-raised` 底，不再透明，外框對比不再取決於所在容器。後台網域群組的標題欄也是 sunken 底、裡面有 checkbox，問題的根因是設計系統的 `border-control`（`#838ea6`／`#76859c`）只保證 base／raised，因此把它各調一階為 `#919bb1`／`#707e95`，三層底色都 ≥ 3:1；這組值已回寫到 Offbeat 設計系統，五個專案同步更新。
+
+沒做的事：元件結構、圓角（已是 0）、偏移陰影、字族與字級都已符合設計系統，不動；只改色值，不改語意 token 名稱。
+
+驗證：`npm test`（42 files／492 tests）與 `npm run build` 通過；build 的 initial bundle 預算警告（512 kB／500 kB）在本 PR 之前就存在，與色值無關。未在瀏覽器實際目視比對。
+
+## 階段五十三：來源評審與探索開關解耦（PR #112，2026-10-20）
+
+#111 的根因是探索暫停同時阻擋評審排程、採樣與 AI metadata 准入，SQL 還將有效 accept 改為 awaiting_human，覆蓋 skip_human_review 的語義。新增 migration `20261020080000_review_independence.sql`，僅讓 referrer_auto 探索收錄遵守 discovery pause；AI 收錄與人工覆核政策獨立，保留有效樣本、品質／信心／相關性／垃圾門檻、租約、快照、候選版本、人工覆寫及冪等交易。
+
+- worker 常駐監看 source.review，即使 FEED_DISCOVERY_ENABLED=false 也能準備既有候選及執行獨立評審；評審停用時不啟動新採樣或付費，skip 不啟動評審或探索。每 hop 仍驗證政策及來源安全防線，首次抓取沿用 refresh。其他部署排程全關時仍有評審監看及本地容量工作，需要可用 DB；不新增環境變數。
+- MCP review_policy 的評審可用性改由 source.review 與引擎憑證決定，探索部署／暫停僅作獨立診斷；探索狀態讀取錯誤不阻止讀取評審政策。後台設定與探索面板說明同步更新。
+- 新提交記錄 gate_reason。歷史不自動回填；reconcile_source_review 預設 dry-run，只有舊 policy skip=true／AI accept 與 migration ledger 提交時段等證據明確，且目前政策、候選版本、最新任務、無人工處置、有效快照與原始 analysis_results、品質門檻均通過，才允許逐筆修復。保留原結果，另記 reconciled_discovery_pause；重跑不重複收錄、不重送模型請求。預覽／逐筆 apply 腳本見 scripts/reconcile_source_review_holds.py。
+- 2026-10-20 15:11–15:12（UTC+8）正式 Supabase 僅 SELECT 查核：source.review v5 enabled=true／skip=true，discovery.control v2 enabled=false。99 筆 awaiting_human 中，68 筆依舊 SQL 與 ledger 證據屬探索暫停，68 筆均通過目前修復資格預檢；其餘 31 筆為原 policy skip=false，政策版本較舊，不列入修復。沒有人工覆寫、候選變更或過期／缺失快照混入那 68 筆。此為升級前等價查詢預覽，部署後必須再以新 RPC 重新檢查；未更新正式 schema、評審或來源，未將 99 筆無差別放行。
+- 本機 PostgreSQL 17.11 完整 backend：1610 passed、0 skipped；frontend 42 files／492 tests 與 production build 通過（既有 initial bundle warning：511.85 kB／500 kB）。覆蓋探索／skip 四格、部署開關與 review.enabled／skip 組合、MCP 官方 SDK 及 REST、品質與租約保護、service_role-only 權限、migration 重跑不改設定、真實舊 SQL 產生 hold 的 dry-run／逐筆 apply 與原始結果冪等、CLI 原因統計及保留人工覆核。文件檢查與 git diff --check 通過。
+- 正式部署、Supabase 新 migration／RPC、實際瀏覽器與 Jev 付費請求未驗證；不自動變更正式開關或修復那 68 筆。部署先停舊 worker，由 API 套 migration 並 healthy 後啟動同版 worker／frontend。
+
+- Docker 補充驗證：原 Dockerfile 的線上安裝受容器 DNS／proxy 解析限制而未成功；使用相同 Python 3.12 base、相同 requirements 與原始碼，在暫存 context 以預下載 wheel 離線建置測試 image。容器內 140 項評審／探索／MCP／API／歷史修復 PostgreSQL 測試通過；另兩次重新建立容器並重跑正式 migration runner，確認同一隔離測試 DB 的探索暫停、評審政策、版本與時間戳逐字保留。不是正式部署或正式資料庫重啟驗收。
+- GitHub review 事件 hook 工具不可用；已建立 PR #112 每小時追蹤，合併／關閉後停止，無實質新進展不通知。初次查核無 review／未解決 thread，GitHub 自動 review 正在執行。
+
+- Review 修正（P2）：README 與 .env.example 仍誤稱 FEED_REFRESH_ENABLED=false 會讓 worker 退出，RUNBOOK 每日容量段也保留三排程全關即退出的舊契約。同步改為只停 refresh，說明評審監看與容量採樣仍存取 DB；完全停用使用 docker compose stop worker，後續部署使用 --scale worker=0，並註明單次 stop 會被後續完整 up 重新啟動。Compose 與 gen_env 註解同步，沒有變更設定值或執行行為。文件檢查、diff 檢查與 gen_env Python 語法檢查通過；本次僅文件／註解，未重跑既有程式測試、未操作正式容器或資料。
+
+- 主分支同步：納入已合併 PR #110 的 Offbeat token／控制項對比修正，完整保留其歷史條目與樣式；只解決雙方於 changelog 檔尾追加的衝突。#110 已使用階段五十二，因此本 PR 原條目順延為五十三，仍維持一個 PR 一個條目，不新增第二份修復紀錄。來源評審、歷史修復資格與正式開關均未變更。同步後前端 42 files／492 tests 與 production build 通過（initial bundle 512.45 kB／500 kB，延續主分支既有警告），文件與 diff 檢查通過；backend 與先前通過 1610 tests 的版本逐字相同，未重跑後端或 Docker 測試。
+
+## 階段五十四：大量文章來源永久刪除逾時修復（PR #113，2026-10-20）
+
+正式「Українська правда」的永久刪除在 REST 顯示 500，管理 MCP 也失敗。Supabase postgres logs 確認 `apply_cleanup_batch` 的來源 cascade 遇到 statement timeout；回滾量測刪除剩餘 4,990 篇與版本／探索關聯約 7.5 秒，逼近 PostgREST 預設短逾時。清單快取原顯示 5,990 篇，以 dry-run 實際計數作準。
+
+- REST／MCP 共用 cleanup adapter 的正式刪除改透過既有 DATABASE_URL 呼叫同一 INVOKER RPC，SET LOCAL ROLE service_role 保持原權限。連線 5 秒、SQL 45 秒、等鎖 3 秒；逾時／死鎖或連線問題回安全的 503，失敗整批回滾並關閉連線。預覽、暫存、還原、明確 ID／確認與來源列鎖維持原契約。
+- 新增 `20261020132503_cleanup_cascade_indexes.sql`（Supabase CLI 產生檔名），補七個來源／文章外鍵索引。保留舊 migration，不改 RLS／公開權限，不調高全域或 Data API 角色逾時。
+- 已以 Supabase MCP、service_role 與原 RPC 成功永久刪除指定來源及剩餘 4,990 篇，零訂閱／收藏／已讀受影響；管理 MCP 搜尋為 0，資料庫確認來源、文章與來源探索證據均為 0。七個索引已直接套用正式資料庫；API 部署時 runner 可冪等補記專案 ledger。
+
+驗證：本地 PostgreSQL 18.4 同步 PR #112 後全部 backend **1618 passed**；包含短逾時失敗／回滾後以新 adapter 成功、未暫存仍拒絕、service_role cascade／匿名拒絕、索引重跑、錯誤訊息不洩漏與連線收尾。文件檢查與 diff 檢查通過。正式 security／performance advisors 已讀取，本次七個外鍵未再列缺索引；其餘既有及其他 schema 的告警未擴大處理，參見 [外鍵索引診斷](https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys)。未更動 frontend，未執行瀏覽器驗收；API image 尚未部署，須合併並更新 API 才啟用新 adapter。未加入背景刪除、改寫同步 ledger 或修復全站文章計數快取；極大量單批仍受 45 秒上限，逾時需縮小批次。GitHub review 事件 hook 工具不可用，依既有 Codex 規範另設每小時追蹤。
+
+## 階段五十五：探索暫停涵蓋文章入庫，並停止 pubDate 重送的寫入放大（PR #115，issue #114，2026-10-21）
+
+#114 的唯讀診斷指出：後台已暫停自動探索（`discovery.control.enabled=false`），`discovery_targets` 仍持續新增 `article_link`；`article_revisions` 24 小時內 1,704 筆只差 `published_at`，單一來源（Korea Times，15 分鐘間隔）就占 1,589 筆。本 PR 依 issue 建議先修 A、B，並順手處理同一支 SQL 函式裡的 C；D、E 的政策與容量治理需要使用者決定，留給後續。
+
+**A：探索暫停沒有涵蓋文章入庫路徑（已修）**
+
+- 根因成立：`upsert_articles()` 只看部署開關 `FEED_DISCOVERY_ENABLED`，沒看持久化的 `discovery.control`。worker 的 discovery cycle 有被 `can_start()`／`while_enabled()` 擋下，但 RSS refresh 與 discover/import 走的是文章入庫路徑，照常解析外連並經 `harvest_pending_articles()` 寫入 frontier。逐一檢查其他寫 `discovery_targets`／referrer／候選的入口（`link_harvest.harvest_one`、`directory_sources`、`discovery_probe.record_candidates`）都在 discovery cycle 內，已受暫停控制；唯一的例外是管理員手動 seed（`POST /admin/discovery/targets`），屬明確的人工操作，維持不擋。
+- 修法：新增 `_discovery_active()`，部署開關與持久化開關都開才做外連解析與採集。每 200 篇一批讀一次開關（不逐篇查詢），已讀到啟用的那一批可以完成、下一批起生效；讀取失敗視同暫停並記 warning，不讓 refresh 失敗。文章本身照常保存，`FEED_REFRESH_ENABLED` 與 `source.review` 都不受影響。
+- 副作用（已寫進 GLOBAL_SETTINGS／CRAWLER_OPERATIONS）：暫停期間入庫的版本留在待抽取佇列，恢復後由 backlog 補抽；但正文縮減要求「完整抽取過目前版本」，所以暫停越久，能縮減的正文越少。這和 `FEED_DISCOVERY_ENABLED=false` 的既有行為一致，本 PR 沒有改變縮減條件，列為待決策。
+
+**B：純 `published_at` 變動造成寫入放大（已修）**
+
+- 根因成立：`ingest_article_batch` 的 `ON CONFLICT ... WHERE` 與 `prepare_article_revision()` 都把 `published_at` 算進「有變動」。每次 restamp 都會 UPDATE 文章列（MVCC 舊列、`search_vector`／GIN 維護）、新增版本，並觸發 `sync_articles` → `sync_changes` 的全域失效（`user_id` 為 NULL，所有使用者的增量同步都會被判定有變更）。
+- 新 migration `20261021100000_ingest_write_amplification.sql` 只替換 `ingest_article_batch`：正文 hash／標題／摘要／作者都沒變時，`published_at` 的改變（含變成 NULL）不寫入，保留第一次取得的值；原本 NULL、來源補上日期則寫入一次；其他欄位有真正變動時，`published_at` 一併採用來源當下的值。revision trigger 沒改，因為非入庫路徑（抽取標記、正文縮減）本來就不動 `published_at`。
+- 代價：只改日期、其他完全不變的純日期更正不再反映。`timeline_at` 取 `least(published_at, discovered_at)`，往後挪的日期本來就不影響時間流排序；往前修正則會遺失。是否接受純日期更正列為待決策，要改只需新增一支 migration 調整 `CASE`。
+- `feed_refresh` 的自適應間隔是用文章數差計算 `new_articles`，不看 `touched`，所以 Korea Times 的 15 分鐘間隔來自真實的新文章，本 PR 不影響排程。
+
+**C：`article_discoveries` 每次 refresh 都更新（已修寫入面）**
+
+- 同一支函式的 provenance upsert 改成：觀測 hash 改變立即更新；否則 `last_seen_at` 超過 6 小時才更新。查過 repo 內沒有程式或文件讀 `article_discoveries.last_seen_at`，`(article_id,origin,source_url)` 唯一性與多入口證據不變。15 分鐘間隔的來源寫入量約降為 1/24。
+
+**沒做的事（D、E 與決策清單）**
+
+- 沒有刪除任何文章、索引，也沒有改正文保存語意或縮減條件。沒有加每來源每日入庫上限、異常 revision-rate 偵測或自動封存；issue 的數據顯示近期新增主要是真實新聞（2,800 篇中 2,618 篇發布與入庫相差不到一天），限額屬產品政策。
+- 沒有啟用 retention 排程，也沒動 `ARTICLE_RETENTION_ENABLED` 預設值；正式容器的實際值本 PR 無法確認。`VACUUM FULL` 不應成為例行任務的說明與每表 heap／TOAST／index 監控留給後續。
+- 待使用者決定：是否接受純日期更正、每來源每日入庫預算與告警、正文保存天數與是否啟用定時 retention、探索暫停期間未抽取版本是否允許縮減（代價是那些正文的外連永遠不會被探勘）。
+
+驗證：本地 PostgreSQL 16 跑完整 backend **1625 passed**（含真 PostgreSQL 測試）。新增 `tests/test_ingest_write_amplification_postgres.py`：先在移除新 migration 的情況下確認 4 個測試中 3 個失敗（重現根因），套用後全過；涵蓋連續 20 次 restamp 不改文章 ctid／版本數／`sync_changes`、標題／正文／摘要／作者變動仍建立版本並帶入新日期、NULL 日期補一次、provenance hash 立即更新與 `last_seen_at` 6 小時節流。`tests/test_articles_service.py` 新增持久化暫停仍入庫但不碰 frontier、開關讀取失敗不影響入庫、每批讀一次開關三個測試。文件檢查通過。**未驗證**：正式環境部署後的寫入量變化（需部署後 24–72 小時比對每小時新增文章、更新、版本、探索 target 與各表容量），未動 frontend。
+
+## 階段五十六：#114 D／E 的容量與入庫觀測，以及 #92 PWA 行動閱讀出口（PR #116，issue #114／#92，2026-10-22）
+
+PR #115 修好 A、B、C 後，#114 剩下的 D、E 需要先能「看見」才能決定政策：營運無法分辨 DB 成長是有效資料還是 VACUUM 已回收、可在表內重用但檔案沒縮小的空間；也看不到哪個來源一天入庫多少、哪個來源反覆產生版本；正式 `worker_runs` 沒有 retention 紀錄，無法確認 worker 容器的 `ARTICLE_RETENTION_ENABLED` 實際值。本 PR 只做唯讀觀測與後台顯示，不改任何產品政策。
+
+**E：每表容量與 MVCC**
+
+- 新 migration `20261022020000_storage_observability.sql` 在既有每日容量採樣的同一列保存 `tables` 快照（同一 advisory lock、UTC 每日去重、90 天保存）：`driftread` 總量前 25 大的表，加上固定的 articles／article_revisions／article_discoveries／sync_changes／discovery_targets／background_jobs，記錄 heap／TOAST／index bytes、live／dead tuples、累積 INSERT／UPDATE／DELETE／HOT、vacuum／autovacuum 時間與次數，以及資料庫 `stats_reset`。只讀 catalog 與統計，不掃表內容；部署當天已採樣的日子會補一次表快照，不重掃文章。
+- `GET /admin/retention/tables` 回傳即時快照與相鄰兩日的區間增量。累積計數遇到 stats reset、單表重設或 crash recovery 而變小時，增量為 null（後台顯示「無法計算」），不顯示負數；容量變化保留負值。dead tuples 是估計值，不安裝 `pgstattuple`。
+
+**D 與 B 的最後一點：來源入庫量與版本異常**
+
+- `source_ingest_activity` 只走新增的 `article_revisions(recorded_at)` 索引的時間範圍，再以主鍵關聯文章，不全表掃描。新文章入庫時一定在同一交易記錄版本，所以新增篇數即使第 1 版被 10 版上限清掉仍是精確值；版本更新數在單篇一天超過 10 次時是下限。另外以前一版比較，區分正文變更與僅中繼資料變更，並列出舊文回填篇數，區分刊登時間與入庫時間。
+- `GET /admin/operations/ingest` 列出最近 24 小時新增最多與版本更新最多的來源。標示門檻：新增 ≥ 500 篇；版本更新 ≥ 200 次；或至少 30 次且每篇平均 ≥ 3 次。只標示，不限額、不節流、不封存。
+
+**retention 實際狀態**
+
+- 每個 worker loop 的 heartbeat 帶上 worker 自己解析的排程設定（refresh／discovery 部署開關、retention 啟用、mode、天數、批次、間隔；只有布林與整數），`/admin/operations` 回傳最新一筆帶設定的 `worker_config` 與各 kind 最近一次 run（新增 `worker_runs(kind, started_at DESC)` 索引）。舊版 worker 不回報時顯示「狀態未知」，不當成已停用。API 容器的環境可能與 worker 不同，所以不從 API 讀。
+- 後台管理首頁新增「來源入庫量與版本更新」「每表容量與 MVCC」面板（寬表在自己的捲動區內，不撐寬 390px 頁面），並在排程器狀態顯示正文縮減排程的實際設定與 retention／storage 最近一次執行。
+
+**沒做的事**
+
+- 沒有每來源每日入庫上限、異常來源節流或封存、retention 啟用或預設值變更，也沒有刪除資料或索引、改 `search_vector`；這些仍待使用者決定。沒有每小時寫入量的時間序列；部署前後 24–72 小時的比對要用這些面板人工觀察。
+- 部署注意：`article_revisions(recorded_at)` 以一般 `CREATE INDEX` 建立，建立期間會短暫擋住文章更新，建議離峰部署（見 RUNBOOK）。
+- review 修正（Codex P2）：原本超標來源數是從截斷後的兩份前 N 名推算，`limit` 較小時會少算；更嚴重的是只靠「每篇平均版本」超標的來源總更新數未必排得進前 N，會完全看不到。改為由 SQL 在截斷前對全部來源套用門檻，回傳 `flagged_total` 與最多 `limit` 筆的 `flagged` 清單，後台在警示中列出來源名稱；門檻仍只在 `ingest_activity.py` 定義，以參數傳入（migration 尚未合併，直接修改同一支）。SQL fixture 以 `limit=1` 確認不在前 N 名的來源仍被計入，並驗證門檻參數為 0／NULL 時拒絕。
+- 既有文件落差：FEATURES 的索引清單列了 `articles(feed_id, fetched_at DESC)`，repo 實際沒有這個索引；本 PR 未修，新增篇數查詢改從 revisions 推導，不依賴它。
+
+驗證：本地 PostgreSQL 16、Python 3.12 完整 backend **1646 passed／0 skipped**（含真 PostgreSQL）。新增 `tests/test_storage_observability_postgres.py` 與 `tests/sql/test_storage_observability.sql`，涵蓋 migration 重跑、快照格式與大小加總、同日補表快照且不重掃文章、CHECK 約束、新增／回填／metadata-only／正文變更計數、limit、24 小時視窗排除、參數驗證、anon／authenticated 無 EXECUTE、SECURITY INVOKER，並以 EXPLAIN 確認兩個新索引可被使用；`test_table_storage.py`、`test_ingest_activity.py`、`test_operations.py` 覆蓋區間增量、reset 處理、門檻判斷、端點認證與上下限、worker 設定回報。frontend 單獨驗證 43 files／499 tests 與 production build 通過（新程式碼都在 lazy chunk，增量出現在共用 chunk）。文件檢查與 `git diff --check` 通過。**未驗證**：瀏覽器實機（含 390px）、Docker 與正式 Supabase 部署。
+
+**#92：行動裝置閱讀出口採 PWA**
+
+形式決定採 PWA 而非 Flutter：沿用既有 Angular 前端、Offbeat 元件庫、Supabase 登入與 publication 讀取層，`/me/sync` 的 invalidation／100 篇 replacement snapshot 與 `/me/sync/operations` 離線重送契約已由 extension 驗證，可直接重用；Flutter 需另維護一套 UI、認證與商店發佈，對單一自架部署成本過高。這部分不新增後端資料模型、API 或 migration。
+
+- 新增 manifest、icon 與 `@angular/service-worker`（21.2.12，與 core 對齊）。SW 只快取 app shell；`/api/**`、`/.well-known/**` 不進 Cache Storage，也不被導覽 fallback 成 index.html，避免共用快取造成跨帳號洩漏。容器啟動時 render 的 `env.js` 排除在 app shell 之外，改為 network-first，換 Supabase 設定後下次連線即生效。SW 以 lazy import 註冊、不用 `provideServiceWorker()`。
+- `/me/offline`、`/me/offline/:id`：IndexedDB 以 user_id 分隔保存最近 100 篇摘要（白名單欄位，不存正文），離線可列出與閱讀，摘要走 `[innerHTML]` sanitizer。已讀／收藏／稍後讀樂觀疊加並 coalesce 排隊（最多 100 篇），重新連線先剔除失權操作，再用原帳號 token 重送，最後拉回 authoritative snapshot；404／409 丟棄並回到伺服器狀態，503／網路失敗保留，IndexedDB 寫入失敗立即回滾。
+- 帳號隔離：claim 新帳號時同交易刪除其他帳號的快取與佇列；寫入在交易內比對 owner，延遲回應不能寫回；執行期間 session 結束或按登出即清空。`authInterceptor` 改為不覆寫呼叫端已帶的 Authorization，讓重送鎖定佇列主人的 token（既有只有管理 session 會自帶，帶的是同一個 token，行為不變）。
+- 頁尾 ONLINE／OFFLINE 與待同步數；nginx 對 index.html、env.js、ngsw.json、SW 檔與 manifest 回 no-cache，manifest 補 MIME（location 層重寫安全 header）。
+
+- review 修正（Codex P2）：`record`／`expired` 是 `computed`，`Date.now()` 不是 reactive dependency；離線頁一直開著或已安裝的 PWA 暫停後恢復時，若快取、模式與網路狀態都沒變，超過 24 小時的摘要仍會繼續顯示。改用時間 signal：快取到期時由計時器更新，頁面回到前景（`visibilitychange`）時也更新。新增兩個測試，修正前皆失敗。
+- review 修正（Codex P2）：背景同步原本只在載入快取與離線→線上時判斷，頁面一直在線或休眠後恢復時 `navigator.onLine` 仍為 true，快取會一直停在舊版本直到 24 小時被隱藏。改為回到前景時與頁面在前景時快取滿 15 分鐘的計時器也會背景同步；計時器只在 `updatedAt` 數值改變時重排，同步失敗不會立即重試，已有同步進行時也不重複排入（喚醒時計時器與 visibility 事件會同時觸發）。新增兩個測試，修正前皆失敗。
+
+**`/code-review` 修正（9 項，皆為本 PR 新增的程式）**
+
+- 離線同步改由 `AuthService.currentSession()`（Supabase `getSession()`，過期先刷新）取得 token：恢復前景或重新連線時 signal 可能仍是過期 token，原本會 401 且 `TOKEN_REFRESHED` 同帳號不會重試。
+- 同步途中登出或切換帳號：`_syncing` 原本只在世代未變時重設，下一位使用者的同步按鈕會一直停在「同步中」；現在登出／切換時重設，且最後一輪結束時一律清除。新帳號的 `sync()` 原本會併入上一帳號的在途同步並因 `!ok` 被吞掉，現在依世代區分，等舊同步停下後另起一輪。
+- 登出時 Supabase sign-out 失敗（離線）而 session 仍在：`clearAll()` 已清掉 owner，原本之後所有寫入都靜默失敗；現在清除 owner 記錄並由 `reclaim()` 重新認領仍登入的使用者。
+- 頁尾待同步數與最後同步時間原本讀未過濾的快取，dormant 狀態連線後會顯示上一個帳號的佇列；改為與可見快取一致。
+- 後端：各 kind 最近一次 run 由 5 次 PostgREST 請求改為一支 `latest_worker_runs(text[])` RPC（INVOKER、service-only，真 PostgreSQL 測試）；`/admin/retention/tables` 的兩個獨立讀取改並行；門檻判斷式只留 SQL 一份，每筆回傳 `alerts`，Python 只傳門檻值，`>=` 邊界由 SQL fixture 驗證。
+- 前端：兩個後台面板共用 `shared/bytes.ts` 的 MiB 格式化。
+- 前端新增 5 個測試（刷新後 token、登出中同步、跨帳號不併入、sign-out 失敗後重新認領、dormant 連線後隱藏佇列），修正前皆失敗。
+
+沒做什麼／已知未處理：離線不含正文、沒有應用內新版提示、沒有 server push 撤權（同 extension，24 小時 TTL）。token 在離線期間過期時 Supabase 無法恢復 session，此時只在離線狀態唯讀顯示上次帳號的快取，連線後隱藏、不刪除；共用裝置需先登出。nginx 沒有 CSP，日後加 CSP 需允許 `worker-src`／`manifest-src 'self'`。
+
+驗證（PWA）：新增 55 項 frontend 測試（含 fake-indexeddb 的帳號分隔、切帳號、重送、回滾與 ngsw 設定）。以 Playwright Chromium 對 production build 的 fake API 於 390×844 走查 manifest、SW 註冊、離線重新載入、重新連線重送（原 token）、Cache Storage 無 `/api/`、登出清空 IndexedDB 與無水平溢出。未驗證：nginx 設定（沙箱無 Docker daemon）、真手機安裝（Android／iOS）、真 Supabase 登入與正式部署。
+
+合併與 review 修正後整體驗證：backend **1648 passed**（含真 PostgreSQL）；frontend **54 files／565 tests** 通過，production build 成功，initial bundle 514.41 kB（既有 500 kB 預算警告延續；本 PR 前為 512.45 kB，未放寬預算）。
+
+## 階段五十七：Compose 範例預設開啟正文縮減，並量化高流量來源的容量模型（PR #118，issue #117，2026-10-22）
+
+#117 指出來源數上限（300）不等於寫入與儲存預算：2026-10-22 最近 24 小時約 3,900 篇新文章、全部來自正常 RSS refresh，前三名來源佔 36%，資料庫已逼近 Free Plan 500 MB。使用者明確指定的產品決策是 Compose 範例預設開啟既有的 article retention；收錄限額等政策要求先評估、不擅自決定。
+
+**做了什麼**
+
+- `docker-compose.yml` 的 `api` 與 `worker` 都改為 `ARTICLE_RETENTION_ENABLED: ${ARTICLE_RETENTION_ENABLED:-true}`，兩個容器不會互相矛盾；`.env` 明確的 `false` 仍優先。`30 天／200 篇／1440 分鐘` 未改。
+- **程式碼層 fallback 刻意不改**：`services/retention.py::retention_enabled()` 仍只認明確 `true/1/yes/on`。issue 指定的是 Compose 範例預設，不是所有非 Compose 部署的執行語意；拼錯的布林值也不能開啟會移除正文的排程。
+- `.env.example` 改成註解的 `# ARTICLE_RETENTION_ENABLED=true` 並寫清楚保留與移除的內容。刻意維持註解：取消註解會讓 `gen_env.py` 把值複製進新 `.env`，等於把 Compose 預設寫死。`gen_env.py` 從 `OPTIONAL_MISC_DEFAULTS` 移除這個變數（它的 Compose 預設與程式碼預設不同，不能再列成同一個「預設值」），改為依 `.env` 現值回報 Compose 預設／已啟用／已停用，且從不寫入。
+- `GET /admin/operations/ingest` 新增 `hours`（只接受 24 或 168），後台「來源入庫量與版本更新」加上 24 小時／7 天切換。SQL 早就支援 1–168 小時，不需 migration；7 天的次數門檻乘以 7，每篇平均門檻不變。切換視窗只重抓入庫面板，兩個面板改用各自的 request 計數，避免切換時丟掉每表容量的回應。
+- README 醒目說明預設開啟、保留內容、無法自行還原與明確 false 的停用方式；RUNBOOK 新增部署前（備份、dry-run、基準）、部署後（worker 實際設定、retention run summary、24–72 小時追蹤、不排程 `VACUUM FULL`）與回滾步驟；CRAWLER_OPERATIONS 新增容量模型與入庫治理提案。
+
+**評估結論（正式資料庫唯讀查詢，2026-10-22 約 07:20 UTC）**
+
+- 有正文的文章列平均 11.9 KB，其中 `search_vector` 5.9 KB 比正文本身（4.1 KB）還大；無正文 1.4 KB。每日新增約 33 MiB 列資料＋約 8.5 MiB 索引。
+- 30 天正文保存在 500 MB 下不成立（窗口約 1.2 GiB）；縮減後每篇仍殘留約 3.5–4.5 KB（列、索引、版本、來源證據），即每天約 13–17 MiB 無上限成長，只靠縮減無法讓容量穩定。
+- 每天需要縮減約 2,100 篇才跟得上，預設 200 篇只有約 10%。目前符合條件僅 74 篇，第一次排程影響很小；2026-10-16 單日 10,692 篇的尖峰約 11-15 起進入可縮減範圍。提案改為 60 分鐘間隔、批次維持 200（RPC 在交易內持有來源列鎖，放大批次會拉長 refresh 等待），未改預設。
+- **Compose 預設 `FEED_DISCOVERY_ENABLED=false` 時新文章不會完成外連抽取，因此開啟 retention 也不會縮減它們**；正式環境探索開啟（97.7% 已抽取）所以有效。是否允許縮減未抽取版本仍待決定（#114 留下的同一個問題）。
+- DEV Community 7 天 2,648 篇、52.5 MiB，約佔 7 天文章列資料的三分之一；issue 統計的 24 小時 907 篇對應 907 個 canonical URL，本次查 7 天 2,648 篇也全是不同 URL，沒有重複 INSERT（另有 `articles(feed_id,url)` 唯一約束）。其他前 10 名來源 7 天都 ≤ 4.1 MiB，問題是「高位元組」而非單純「高篇數」。
+- 入庫治理方案（每來源每日預算、高位元組來源只存摘要、`search_vector` 只索引標題摘要、舊列到期、付費方案）的效果、完整性與成本比較寫在 CRAWLER_OPERATIONS。建議先對高位元組來源入庫只存摘要並把 retention 改成 60 分鐘，限額先只告警；全部待使用者決定。
+
+**沒做的事**
+
+- 沒有每來源／全站入庫預算、超額 ledger、只存摘要的入庫政策、`search_vector` 改寫或文章列到期；沒有封存 DEV Community，也沒有刪除或縮減任何既有文章。這些是產品政策，issue 要求先提案。
+- 沒有每來源位元組的 API（需逐來源 `pg_column_size`，成本高，留待決定是否需要每日快照）；沒有改 retention 的天數、批次或間隔。
+- 正式環境的 `.env` 實際值本 PR 無法確認；若正式 `.env` 沒有這個變數，部署本版後就會開始縮減。部署時同時會套用尚未上線的 PR #115、#116 migration。
+
+**`/code-review` 修正（兩輪合計 14 項，去重後修 11 項）**
+
+- `gen_env.py` 原本直接讀 `.env` 原文判斷：`ARTICLE_RETENTION_ENABLED="true"`、`'yes'` 或 `true  # 註解` 在 Compose 都解析成啟用，腳本卻回報「已停用」，等於對不可逆的縮減報錯狀態。新增 `compose_value()`，依 Compose 的規則去引號、去掉前面有空白的 `#` 註解（以 `docker compose config` 逐一實測對照）；啟用值集中為 `RETENTION_TRUE_VALUES`，測試逐值比對 `retention_enabled()`，避免兩邊定義漂移。
+- 7 天視窗原本把三個次數門檻都乘以 7：版本更新數受每篇 10 版上限約束，同一個持續重送的來源在 24 小時被標示、7 天卻消失；每篇平均門檻不放大則讓 7 天對較慢的重送更敏感。改為只放大新增篇數門檻，版本門檻在兩個視窗相同，7 天的標示是 24 小時的超集合，並在 FEATURES、CRAWLER_OPERATIONS 與後台說明寫明語意。
+- 後台標題與空狀態原本跟著使用者點的分頁：先部署前端、API 仍是舊版（忽略 `hours`、回 24 小時）時會把一天的資料標成「最近 7 天」。改為依回應的 `window_hours` 標示，載入中才用分頁值。
+- 允許視窗的規則只留一份：`ingest_activity.window_error()`，router 與 service 共用，訊息由 `WINDOW_CHOICES` 產生。沒有改用 `Literal[24, 168]`：實測 FastAPI 不會把查詢字串 `"168"` 轉成 Literal 整數，合法請求會被 422。也沒有在 router 攔 `ValueError`，因為 pydantic 的 `ValidationError` 是它的子類，RPC 回傳格式錯誤會被誤報成 422 並帶出內容。
+- `IngestActivity.window_hours`／`thresholds` 改為必填，不再與 `thresholds_for()` 各自維護一份 24 小時預設。
+- 新增的 worker 測試與既有測試幾乎相同，改為參數化既有測試（discovery 開／關），並多驗證 refresh 與評審照常啟動。
+- 文件：`worker.py` docstring、`docs/BACKGROUND_JOBS.md`、`docs/CONTENT_MODEL.md` 仍寫 retention「預設關閉／opt-in only」，與 Compose 新預設不符，已更新；FEATURES 的版本更新門檻列補上 7 天語意。
+- 不修：切換 24 小時／7 天時每次重抓。只有管理員手動切換才會觸發，7 天查詢走 `article_revisions(recorded_at)` 索引範圍；加每個視窗的快取還要處理快取失效與「重新整理」語意，成本高於收益。
+
+驗證：本地 PostgreSQL 16、Python 3.12 完整 backend **1663 passed**（含真 PostgreSQL）。新增 `tests/test_deploy_defaults.py`（Compose 兩個服務的預設與排程參數、`.env.example` 不寫死值、程式碼預設仍關閉、`gen_env.py` 在未設定／false／true 下只回報不寫入）；`tests/test_operations.py` 新增明確 false 時 refresh／discovery／評審仍啟動而 retention 不啟動；`tests/test_ingest_activity.py` 新增 7 天視窗門檻、非法視窗在 service 與 endpoint 皆拒絕。retention 對訂閱／收藏／已讀、待抽取與同 hash 競爭的保護沿用既有的 `tests/test_postgres_lifecycle.py` 與 `tests/sql/test_crawler_lifecycle.sql`，未改 SQL。`docker compose config` 實測：無 `.env` 與 `.env` 無此變數時 `api`／`worker` 皆為 `"true"`，`.env` 或 shell 設 `false` 時皆為 `"false"`。frontend **54 files／567 tests** 通過、production build 成功，initial bundle 514.41 kB（與前一版相同；既有 500 kB 預算警告延續）。**未驗證**：實際 Docker 容器運行、正式 Supabase 部署後的縮減與 24–72 小時容量變化、瀏覽器實機。
+
+## 階段五十八：每來源文章上限，預設 1000 篇並保護收藏與人工事件引用（PR #119，issue #117／PR #118 後續，2026-10-22）
+
+#118 把「舊文章列到期」列為待決定的產品政策。使用者決定：每個來源預設最多 1000 篇，超過就淘汰最舊的，收藏的跳過。討論後的修正（皆經使用者同意）：依 `timeline_at` 而非 `published_at` 判斷新舊、受保護文章不計入上限、保護範圍加上人工事件引用、已讀不保護、未抽取版本有 1.5 倍緩衝、每來源一個水位線防止重抓、可每來源覆寫、由 worker 分批執行。
+
+**評估依據（正式資料庫唯讀查詢，2026-10-22）**：資料庫 477 MB、38,445 篇、378 個來源，每來源中位數 20.5 篇；超過 1000 篇的只有 8 個來源，合計多出 8,680 篇、約 45 MB 列資料，其中約 36 MB 來自 DEV Community（2,804 篇、56 MB、24 小時 799 篇）。有收藏的文章 1 篇、有已讀紀錄的 7 篇。篇數制讓高頻來源只留約一天、低頻來源保留數月；天數制會連低頻來源一起砍。
+
+**做了什麼**
+
+- migration `20261022120000_article_cap.sql`：`feeds.article_cap`（100–100000，NULL 用全域）、`feeds.article_cap_evicted_through`、`article_cap` 工作種類與 `worker_runs` kind，以及 `enforce_article_cap(p_default_cap, p_limit, p_dry_run, p_keep_unextracted)`。RPC 依 `timeline_at DESC, id DESC` 排名未受保護的文章，刪除排名超過上限者（開啟保護時未抽取的版本保留到 1.5 倍），依超出量由大到小處理來源，每批上限由參數決定。
+- 保護：`user_bookmarks`（收藏與稍後讀）、`fact_articles`（人工事件，含已排除的連結）不刪除也不計入。已讀不保護、訂閱的來源同樣套用——讀得多或有人訂閱就整個來源無法淘汰，不是想要的語意。
+- 鎖：交易 advisory lock 序列化整輪；來源列 `FOR UPDATE SKIP LOCKED`（與 `ingest_article_batch` 同順序，正在入庫的來源本輪略過、不讓 refresh 等待）；文章列先 `SKIP LOCKED`，再以新的語句快照重新檢查保護條件後刪除，沿用正文縮減的作法，在途的收藏（持有 FK KEY SHARE）會讓該文章保留。
+- 防止重抓：刪除後只要 URL 還在 feed 中就會被重新 INSERT。沒有沿用 `article_cleanup_tombstones`（一 URL 一筆，正式環境已 1,271 筆，自動淘汰會無限成長），改為每來源一個水位線；既有的 `guard_removed_article()` trigger 對「該來源尚不存在且 `timeline_at` 不晚於水位線」的新列回傳 NULL，已存在的列照常 upsert。
+- 全域設定 `article.cap`（`{enabled, max_per_feed}`，資料庫沒有這一列時為 `true／1000`，所以新部署預設啟用）；worker 新增常駐的 `article_cap` loop，每 60 分鐘、每批 500 篇，每次 claim 前讀設定，停用時不入列。`p_keep_unextracted` 跟隨探索的實際狀態（部署開關＋後台暫停，與探索排程共用 `can_start`），RPC 另對封存來源不給緩衝：這些情況沒有東西會完成抽取，若照樣保護，上限會默默變成 1.5 倍。
+- API：`POST /admin/retention/article-cap/run`（預設 dry-run，`max_per_feed`、`limit` 有界）；`PATCH /admin/feeds/{id}/source` 接受 `article_cap`（明確 null 改回全域），回傳改為 `AdminFeed` 才看得到覆寫值。
+- 後台：「總覽」新增「每來源文章上限」卡片（開關、全域上限、預覽下一批；降低上限或重新啟用時確認；儲存失敗顯示資料庫目前值並保留本地修改）；「來源設定」對話框新增文章上限欄位；「各排程最近一次執行」列出 `article_cap`。UI 只預覽，不提供立即刪除按鈕。
+- 文件：CRAWLER_OPERATIONS 新增「每來源文章上限」並把治理表的「舊文章列到期」指向它；RUNBOOK 新增部署前預覽 SQL、在新 worker 啟動前停用的方法與回滾（含清除水位線）；GLOBAL_SETTINGS、FEATURES（API、路由、資料表、限制）、BACKGROUND_JOBS、CONTENT_MODEL、README 警告區塊、TODO。
+
+**沒做的事／已知未處理**
+
+- 沒有「立即套用」的後台按鈕，避免誤觸刪除；要排程外執行就用 API 的 `dry_run=false`。
+- 批次與間隔是程式碼常數（500 篇、60 分鐘），沒有開放設定：每次刪除會為每篇文章與其已讀紀錄寫同步失效紀錄、持有共用的 sync clock 列鎖，放大批次會拉長其他寫入的等待。第一次上線約 18 小時清完 8,680 篇。
+- 沒有發布日期的項目以抓取時間計，若來源反覆列出已刪除的無日期項目仍會被收回；正常 feed 只列最近 20–100 項。調高上限不會清除水位線，比水位線舊、從未入庫的項目仍會被略過（RUNBOOK 有清除方法）。
+- refresh 以抓取前後的篇數差計算新增數，淘汰剛好落在同一來源兩次計數之間時新增數偏低、自適應間隔可能多退避一次；淘汰每小時一次且不碰正在寫入的來源，本版不處理。
+- 刪除不會讓資料庫檔案變小，空間由之後的新文章重用；仍需回收時照 RUNBOOK 手動 `VACUUM FULL`。理論上 300 個來源都長到 1000 篇仍會超過 500 MB，上限不是硬性的容量保證；以目前分佈短期內碰不到。
+- 高位元組來源只存摘要、每日入庫預算、`search_vector` 改寫仍待決定（TODO）。
+
+**`/code-review` 修正（兩輪合計 18 項，去重後修 12 項）**
+
+- 部署順序：README／RUNBOOK 原本叫維運在新版 worker 啟動前「到後台卡片停用」，但卡片在新版前端，而 RUNBOOK 把前端和 worker 一起啟動；worker 啟動時第一批立即執行，不是「一小時內」。改為先只更新 `api`、用 `PUT /api/admin/settings/article.cap` 停用，明確寫「不要一次 `docker compose up -d`」。
+- 整頁標已讀：`/me/reads/mark-all` 帶 `article_ids` 時，只要頁面上有一篇已被淘汰，整批 upsert 就因外鍵違反回 409、前端回滾，重新整理前一直失敗。高流量來源每小時都會淘汰，這會在正常使用中發生；改為先查出仍存在的 id 再寫入，`marked` 只算實際寫入的。單篇標已讀／收藏已刪除文章仍回錯誤，離線重送原本就回 `unavailable`，未改。
+- 預覽：「預覽下一批」原本用已儲存的上限，管理者在確認刪除前看不到新上限的影響；改以表單上的草稿值呼叫 API 的 `max_per_feed`，並標示預覽用的上限。
+- 來源覆寫：在來源設定新增或調低 `article_cap` 不需確認，和全域卡片不一致；改為同樣確認（全域值在該頁未知，所以新增任何覆寫都確認）。
+- 探索暫停與封存來源：原本只看部署開關，後台暫停探索或封存的來源都不會完成抽取，上限默默變成 1.5 倍；改用 `can_start`，RPC 對封存來源不給緩衝。
+- 鎖：原本先鎖來源列才排名，超量全是受保護或保留待抽取的來源每小時都被鎖到整批 commit，讓它的 refresh 白等；抽出 `article_cap_candidates()`，先不加鎖排名，有可刪的才鎖並在鎖內重新排名。
+- 守門 trigger 原本自己重算 `timeline_at`，理由（觸發順序）寫反了：`article_revision_prepare` 依名稱排在 `articles_cleanup_guard` 之前，`NEW.timeline_at` 已算好；改為直接使用，避免兩份公式漂移。
+- 後台卡片：load 與儲存／預覽共用一個 sequence，儲存 409 後重新載入期間再按預覽或儲存，載入回應被丟掉、`loading` 卡住、版本過期；改為分開計數，並在載入中停用儲存與預覽。
+- `ADD CONSTRAINT worker_runs_kind_check` 改用 `DO` 區塊包住（AGENTS.md 規則）；新增測試的 db mock 改為只提供用到的 builder，不用裸 `MagicMock`；`AdminService.runArticleCap` 補 service spec（`dry_run` 與 `max_per_feed` 參數）；RUNBOOK 原本說在「各排程最近一次執行」看 `deleted`，但那裡不顯示 summary，改指向 `GET /api/admin/operations`。
+**Codex review 修正**
+
+- 清除來源覆寫原本不確認，但覆寫高於全域時（例如重要來源設 5000、全域 1000），清空欄位會讓有效上限降低並觸發刪除；改為清除既有覆寫也確認。調高覆寫仍不確認。
+- 後台清理「暫存」的文章（`staged_at`）承諾可用原 ID 還原，但原本會被排名為淘汰候選而永久刪除；改為和收藏一樣排除、不計入上限（候選查詢與刪除前重新檢查都加條件），SQL fixture 驗證暫存文章不被刪、不佔名額。
+- 不修：整頁標已讀的「查詢仍存在的 id」與「寫入」是兩個請求，淘汰若剛好在這幾毫秒間刪掉其中一篇，該次仍回 409。淘汰每小時一批，觸發需要毫秒級巧合，結果是使用者重按一次即可；改成新 RPC 在同一交易篩選與寫入要多一支 SQL 函式、權限與測試，依 AGENTS.md「極端 timing 的理論 race」不在本 PR 處理。
+- 不修：worker 每輪讀兩次設定（`can_start` 一次、action 再確認一次），只是每小時多一次小查詢，換來「claim 後才停用」也會生效。上下限 100／100000 分散在 SQL CHECK、pydantic、service 與前端：各層各自擋是刻意的，集中成單一常數需要 `models.py` 匯入 service 模組、有循環匯入風險；邊界由 SQL fixture 與各層測試守住。
+
+驗證：本地 PostgreSQL 16、Python 3.12 完整 backend **1711 passed**（含真 PostgreSQL；本 PR 前 1669）。新增 `tests/sql/test_article_cap.sql`（預覽不變動、批次預算先刪最舊、受保護文章不刪不計入、已讀 cascade、1.5 倍緩衝與關閉時降到上限、全域預設、水位線擋下已刪項目但允許受保護列更新與新／無日期項目、無水位線來源不受影響、參數與 CHECK 邊界、封存來源不給緩衝）、`tests/test_article_cap_postgres.py`（migration 重跑、正在入庫的來源被略過、只有受保護超量的來源不被鎖、在途收藏讓文章保留、兩輪並行不重複刪、anon／authenticated 無權呼叫）、`tests/test_me.py` 的整頁標已讀略過已刪文章、`tests/test_article_cap.py`（service 參數與契約、探索開關對應保護、設定預設與驗證、API 認證與邊界、worker loop 停用時不 claim）與 `tests/test_source_model.py` 的覆寫設定／清除；既有 worker 啟動測試補上新 loop。frontend **55 files／580 tests** 通過、production build 成功，initial bundle 514.41 kB（與前一版相同；既有 500 kB 預算警告延續）。**未驗證**：實際 Docker 容器、正式 Supabase 套用 migration 與第一輪刪除、瀏覽器實機操作後台卡片。
+
+## 階段五十九：獨立可選的 14 天完整文章 TTL，含預覽與分批排程（PR #121，issue #120，2026-10-30）
+
+原有正文 retention 只縮減 content，每來源 cap 以篇數淘汰；兩者都無法表達「低頻來源也只保留最近 14 天」。本次完成 #120 P0，讓管理員明確選擇到期刪文，升級本身不啟用新刪除政策。
+
+**做了什麼**
+
+- `article.ttl` 持久化設定，預設 `{enabled:false,days:14}`，天數 1–3650；與 cap、正文縮減、Refresh、Discovery、來源評審及 skip 獨立，缺少設定仍停用、讀取失敗不啟動批次。
+- migration `20261030010000_article_ttl.sql`：`enforce_article_ttl` 依嚴格早於截止時間的 `timeline_at` 選取到期文章，保護任何收藏／稍後讀、人工事件引用與後台暫存；訂閱與已讀不保護，已讀／版本／來源證據 cascade 並由既有 sync ledger 失效。先候選、後來源 SKIP LOCKED、鎖內重查與文章鎖後二次保護，TTL 交易 advisory lock 防重入。
+- 新 `article_ttl` durable 工作種類，每 60 分鐘最多 500 篇、900 秒 timeout，停用保留 queued 工作、不開始新批次；已送入同步 DB 的批次可能完成。理論 12,000 篇／日高於既有約 4,000 篇／日入庫觀察，但仍需持續監測失敗、競爭與實際到期量。
+- 防重新匯入不沿用一篇一筆的永久 tombstone。TTL 啟用時，入庫守門拒絕已過期日期的新文章，既有受保護文章仍可更新；私有 `article_ttl_reingest_guard` 每來源最多 1000 個無日期／未來日期 URL hash，避免首次發現時間重設後立即重建。停用忽略 TTL 日期與快取、重啟繼續使用；沒有永久 TTL 日期水位線，cap 與人工刪文仍各自生效。
+- `POST /admin/retention/article-ttl/run` 預設 dry-run，提供全站到期／保護量、本批候選、已讀影響、實際刪除、忙碌來源與到期延遲秒數。後台總覽新增開關、天數、草稿預覽及確認後手動執行；啟用／縮短已啟用的保存期另行確認，儲存失敗保留草稿並重讀版本。
+- worker heartbeat／最近一輪納入 TTL，管理 operations 提供最近 24 小時成功排程刪除數與加權平均到期延遲。同步更新功能、設定、內容模型、維運、安全與 README；維運指引改為先評估一般回收與活資料，不再以碰到固定容量即反覆 FULL 為操作規則。
+
+**沒做的事／已知限制**
+
+- #120 P1 的正式每表 Autovacuum 量測／調參、7–14 天容量與 I/O／延遲驗證仍待執行；P2 的有條件縮檔也未實作。不修改正式 DB、啟用開關、刪正式資料或新增 VACUUM FULL 排程。
+- batch／interval 維持程式碼常數；未開放 per-source TTL 或新增入庫預算／摘要策略。收藏與引用永久受保護，所以 TTL 不保證 500 MB 配額一定足夠。
+- TTL 啟用時也拒絕從未入庫但已過期的舊日期歷史，這是避免刪完重抓的期限契約；無日期快取超過 1000 個時，擠出的舊項目可能再入庫。延長天數不自動忘記無日期身份，RUNBOOK 提供停用後人工重設方法。
+- 一般 VACUUM 回收的是可重用空間，刪除不承諾 DB 物理檔案立即下降；預覽是即時快照，不凍結執行結果。
+
+驗證：文件一致性 `scripts/check_docs.py` 與 `git diff --check` 通過；backend／frontend 自動化結果於完成全套檢查後補入。**未驗證**：正式 Supabase 套用與刪除、Docker 容器部署、實機瀏覽器及 7–14 天容量趨勢。
+
+## 階段六十：重新開站的精簡管線——控制面輪詢、評審排程、計數／同步／搜尋／正文保存重新設計（PR #123，2026-12-10）
+
+舊站運行兩三個月後因資源與空間耗盡關站（資料庫 551 MB 超過 Free Plan 500 MB，整個共用專案被切成唯讀），資料已清空。這次以「同樣資源下處理量提升兩個數量級」為目標，從歷史 `pg_stat_statements` 與程式碼重新找瓶頸：**控制面輪詢占 82.7% 的語句數**，DB 時間約 67% 落在 5 個函式，最大的一個（29%）是「每分鐘掃完所有待審候選卻什麼都沒做」；空間則是正文 `search_vector`（5.9 KB／篇，比正文還大）、只寫不讀的表，與從未真正執行的正文縮減。
+
+**做了什麼**
+
+- **API 不阻塞事件迴圈**：沒有 `await` 的路由改為 `def`（FastAPI threadpool），其餘同步 supabase-py 呼叫包進 `asyncio.to_thread`。模擬 20–80 ms DB RTT 時同一份程式從 12–45 req/s 變成 330–670 req/s（15–27×，本機 harness）。刻意維持單一 process：記憶體內限流與 OAuth 驗證名額是 per-process，多 worker 會讓限流放寬。
+- **Worker 控制面**（`20261210000100_scheduler_poll.sql`）：reconcile＋enqueue＋claim 合併成 `poll_background_job` 一次往返，singleton 沒變時不改寫列；閒置時睡到下一個到期工作（1–900 秒），停用 kind 每 30 秒重讀開關。API watchdog 30→60 秒，評審快照／付費回應清理改每 15 分鐘。見 [BACKGROUND_JOBS](../BACKGROUND_JOBS.md#排程輪詢)。
+- **來源評審排程**（`20261210000200_review_scheduling_cost.sql`）：trigger 維護的 `source_review_latest`，便宜條件先篩、`blocked()` 只評估通過的列；prune 只拜訪超過 10 筆評審的候選。本機合成資料：無可評審時 65→2.6 ms、申請 10 筆 57–72→4 ms、prune 16–24→4–5 ms。見 [SOURCE_REVIEW](../SOURCE_REVIEW.md#排程成本)。
+- **抓取管線**（`20261210000300_lean_pipeline.sql`）：
+  - `articles` 的 statement-level trigger（transition table）增量維護 `feeds.article_count`，304 與入庫不再 `count(*)`；`ingest_feed_items` 以 `RETURNING (xmax = 0)` 回報實際新增數，取代「抓取前後篇數差」（也修掉 cap／TTL 交錯時新增數偏低的已知問題）。
+  - `begin_feed_refresh`／`finish_feed_refresh` 各一次 RPC；finish 只接受白名單欄位（其他 key 回 22023），`last_fetch_at`／`last_ok_at` 只前進。
+  - 項目指紋（URL＋內容 hash 排序後 sha256）與上次相同時整個略過入庫，`last_fetch_result.items_unchanged=true`；強制更新、准入檢查、上次入庫失敗與零文章來源不略過。
+  - HTML 外連只在入庫後、且主動發現開啟時解析仍待抽取的文章；比對只查這批外連的 host（`known_discovery_hosts` + SQL `url_host()`，與 `normalize_host` 對齊並有 parity 測試），候選與完成標記批次寫入，不再分頁載入整個 frontier 或逐篇 UPDATE。
+  - `refresh_due` 在 tick 的 80% 內連續消化多批，每個來源每輪最多一次；`FEED_REFRESH_CONCURRENCY` 5→10。
+- **同步改快照 digest**：移除 `sync_changes`、`sync_clock` 與 5 個同步 trigger（含唯一的同步 `SECURITY DEFINER` 例外）。`/me/sync` 每次組出 100 篇有界快照，`md5(items::text)` 不同才回 items；游標 v2 為 `{v,user,digest}`，同帳號 v1 游標視為 reset。所有寫入不再排隊搶全域單列鎖，任何文章寫入也不再讓所有使用者都「有變更」。見 [CONSUMPTION_SURFACES](../CONSUMPTION_SURFACES.md#同步與離線快取的限制)。
+- **空間**：`search_vector` 只含標題＋摘要前 500 字元＋作者（publication 直接沿用，兩種正文政策同一向量）；刪除重複的 `articles_feed_id_idx` 與只寫不讀的 `article_discoveries`。正文縮減改為集合式 UPDATE、只保護收藏／稍後讀、部署關閉主動發現時不等抽取（後台暫停仍等，避免恢復後只剩摘要可探勘），預設 14 天／1000 篇／每 60 分鐘。新增 `schema_storage_bytes()` 與儲存護欄 `DRIFTREAD_STORAGE_LIMIT_MB`（預設 250，0 關閉）：超過就暫停排程抓取，查詢失敗時該輪 fail closed；量的是檔案大小，暫停後要調高門檻或 VACUUM FULL 才恢復。見 [容量上限](../CRAWLER_OPERATIONS.md#容量上限)。
+- 環境變數：`DRIFTREAD_STORAGE_LIMIT_MB` 進 `.env.example`、compose（api／worker）與 `gen_env.py`；`tests/test_deploy_defaults.py` 改為直接比對程式預設，避免 compose 與程式再次漂移。
+- 文件：FEATURES、CRAWLER_OPERATIONS（新增「容量上限」，#117 節標為歷史證據）、CONSUMPTION_SURFACES、PUBLICATION、BACKGROUND_JOBS、SOURCE_REVIEW、SECURITY、RUNBOOK（新增「精簡管線」部署段）、README、TODO。依開頭規則把階段三十一～四十原文歸檔到 `changelog-archive/stages-31-40.md`（寫下階段五十一時就該搬，當時漏了）。
+
+**取捨與沒做的事**
+
+- **搜尋不再命中只出現在正文的詞**。正文向量比正文本身大，而且縮減後本來就查不到；以標題＋摘要換取每篇約 5.9 KB。
+- **已讀與訂閱不再保護正文**。受保護的部分正是無上限成長的部分；閱讀頁會顯示保存期限提示與原文連結。收藏與稍後讀仍永久保護。
+- `article_revisions` 保留：後台入庫活動與版本異常偵測依賴它（每篇上限 10 版不變）。
+- 沒有做來源分層保留（未訂閱來源只留 K 篇）與每來源入庫預算；`article.cap` 1000 篇與可選 TTL 已提供上限，先觀察重新開站後的實際成長。
+- 同步每次都在伺服器組 100 篇快照（舊設計只在有變更時組）；每次是有界的單一查詢，換掉的是所有寫入路徑上的全域鎖。
+- 儲存護欄量的是 `driftread` schema，不是整個專案；同專案其他 schema 的用量要由營運者自己扣掉後設定門檻。刪除與縮減後 PostgreSQL 檔案不一定立刻縮小，護欄的效果是「停止成長」。
+- 舊 API／worker 不能與新版混跑（舊 `/me/sync` 呼叫已刪除的函式簽章）；本版沒有 down migration，回滾需另寫 migration 重建被刪的表。
+
+**`/code-review` 修正（5 項全修）**
+
+- 儲存護欄的文件原本寫「縮減到門檻以下後自動恢復」，但 `pg_total_relation_size` 在刪除／縮減後不會下降，暫停後實際上不會自己恢復。保留「量檔案大小」（Supabase 配額算的就是它；沒有 `pgstattuple`／`pg_freespacemap` 就只能用統計值推估可重用空間，不在共用專案新增擴充），改為在 `.env.example`、CRAWLER_OPERATIONS、RUNBOOK 與 warning log 寫明恢復方式：調高門檻或離峰 `VACUUM (FULL, ANALYZE)`。沒採納「程式預設改 0」：本 PR 以清空重開為前提，沒有已超過 250 MB 的升級部署。
+- `POST /api/admin/feeds/refresh-due` 原本跟 worker 一樣在 240 秒預算內連續消化，外部排程器的請求會撞反向代理逾時；改傳 `budget_seconds=0`，一次請求只跑一批（`limit`），只有 worker 連續消化。
+- 正文縮減在後台**暫停**探索時原本不等外連抽取，暫停期間縮減的正文恢復後只剩摘要可解析、卻被標成已抽取，外連永久遺失；改為只看部署開關 `FEED_DISCOVERY_ENABLED`，暫停期間仍等抽取，長時間暫停的成長由儲存護欄兜底。
+- 外連候選改成一次批次寫入後，另一個來源在查詢與寫入之間搶先建立同一個 URL 會讓整批 23505、整個 chunk 的抽取進度都沒寫；改為 `upsert(on_conflict=url, ignore_duplicates=True)` 再讀回衝突列的 ID（`test_target_inserted_by_a_concurrent_harvest_does_not_fail_the_batch`）。
+- CONTENT_MODEL 的「Discovery provenance」仍描述已刪除的 `article_discoveries`；改寫為移除後的現況與失去的能力（入口歷史不再保存，origin 只驗證不落庫）。RUNBOOK 的 cascade 說明一併修正。
+
+**驗證**
+
+- 本地 PostgreSQL 16、Python 3.12：完整 backend 測試（含真 PostgreSQL fixture）**1803 passed**（review 修正後；retention 的 4 個參數化案例併為 2 個，另新增 1 個 harvest 測試）。frontend 與 extension 沒有改動，未重跑。新增 `tests/test_lean_pipeline_postgres.py`：新增數回報與 trigger 計數一致、4 條連線並發入庫重疊 URL 時計數不遺失、finish 白名單與時間單調、`url_host` 與 `normalize_host` 一致、scoped host 查詢上限、hash 防覆寫的完成標記、無發現時縮減只保留收藏、所有新函式對 anon／authenticated 拒絕。既有 SQL fixture 改為驗證 ledger／clock／trigger 不存在、正文詞不命中、縮減規則與新簽章。
+- `20261210000300` 在同一資料庫連續套用兩次通過（ledger 清空重跑）。
+- `scripts/check_docs.py` 通過。
+- CI 的 backend workflow 通過，含 Docker image build（PR 不推送 image）。
+- **未驗證**：compose 實跑、真 Supabase 套用（含 PostgREST schema reload 與 Data API 權限）、正式流量下的 `pg_stat_statements` 前後對照，以及瀏覽器擴充／PWA 對新游標的端對端同步（只有後端單元測試與既有前端測試）。上述 API 與評審的倍數是本機 harness／合成資料，不是正式環境量測。
