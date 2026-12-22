@@ -219,6 +219,26 @@ def test_recent_order_uses_its_own_function_and_cursor_scope(client):
     assert resp.status_code == 400
 
 
+def test_search_in_one_source_uses_its_own_function_and_cursor_scope(client):
+    c, mock_db = client
+    feed = "22222222-2222-2222-2222-222222222222"
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_article_row()])
+    resp = c.get("/api/search/articles", params={"q": "hello", "feed_id": feed, "limit": 1, "sort": "relevance"})
+    assert resp.status_code == 200
+    name, params = mock_db.rpc.call_args[0]
+    assert name == "search_feed_publications"
+    assert params["p_feed_id"] == feed and params["p_cursor_sort_at"] is None
+    cursor = resp.json()["next_cursor"]
+    resp = c.get("/api/search/articles", params={"q": "hello", "feed_id": feed, "cursor": cursor})
+    assert resp.status_code == 200
+    assert mock_db.rpc.call_args[0][1]["p_cursor_id"] == _article_row()["id"]
+    # Bound to the source: another source or the whole catalogue rejects it.
+    other = "33333333-3333-3333-3333-333333333333"
+    assert c.get("/api/search/articles", params={"q": "hello", "feed_id": other, "cursor": cursor}).status_code == 400
+    assert c.get("/api/search/articles", params={"q": "hello", "cursor": cursor}).status_code == 400
+    assert c.get("/api/search/articles", params={"q": "hello", "feed_id": "nope"}).status_code == 422
+
+
 def test_recent_order_rejects_an_unknown_sort(client):
     c, _ = client
     assert c.get("/api/search/articles", params={"q": "x", "sort": "oldest"}).status_code == 422

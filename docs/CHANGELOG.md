@@ -301,3 +301,28 @@
 
 - backend `pytest`（含真 PostgreSQL，2095 passed，4 skipped）、前端 `ng test`（919 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二一三：信息源頁可以在這個來源裡搜尋（PR #275，2026-12-22）
+
+### 為什麼
+
+想在某一個來源裡找一篇記得的文章時，只能在信息源頁一頁一頁往回翻，或用全站搜尋再從結果裡挑出那個來源
+
+### 做了什麼
+
+- 新 migration `20261222150000_search_feed.sql`：`search_feed_publications()` 用同樣的比對，只看一個來源、依 `timeline_at` 由新到舊，keyset cursor 為 (timeline_at, id)；不排除封存來源（信息源頁本來就看得到）。只新增函式，不動資料表
+- `GET /search/articles` 多一個 `feed_id`：有值時改呼叫上面的函式，忽略 `subscribed_only`、`language` 與 `sort`；cursor 範圍綁定來源與呼叫者，換來源或回到全站搜尋都會被拒絕
+- 信息源頁多一個「在這個來源裡搜尋」，連到 `/search?feed=<id>`；搜尋頁顯示「只搜「來源名稱」的文章，新的在前」與「搜尋全部來源」，輸入框提示改成「在「來源名稱」裡搜尋…」，排序與只搜訂閱在此時不顯示；`feed` 不是 id 時忽略
+- 返回記憶與文章頁上下篇的 key 一併區分來源
+- FEATURES、RUNBOOK（一次升級的 migration 數改為十六支）更新
+- 測試：真 PostgreSQL 驗證只看指定來源、封存來源可搜、翻頁、migration 重跑與權限；端點的函式選擇、cursor 綁定來源、非法 id 422；前端網址讀寫、來源名稱、「搜尋全部來源」與信息源頁的連結
+
+### 沒做的事
+
+- 來源內搜尋只依時間排序
+- 來源名稱由 `GET /feeds/{id}` 取得（會一併帶回最近文章），多一次請求；取不到時顯示「這個來源」
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2098 passed，4 skipped）；前端 `ng test`（922 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫套用與實際瀏覽器畫面

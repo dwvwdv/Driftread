@@ -28,14 +28,17 @@ const PAGE_SIZE = 20;
 /** Same cap as the input's maxlength and the backend's `q` limit. */
 const MAX_QUERY = 200;
 
-/** The part of the search that lives in the URL (`/search?q=&tab=&lang=&mine=&sort=`). */
+/** The part of the search that lives in the URL (`/search?q=&tab=&lang=&mine=&sort=&feed=`). */
 interface SearchParams {
   q: string;
   tab: number;
   lang: string | null;
   mine: boolean;
   sort: ArticleSearchSort;
+  feed: string | null;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Full-text search (TODO.md P2 「全文搜尋」): article and feed matches are two
@@ -98,6 +101,12 @@ export class Search {
   subscribedOnly = signal(false);
   /** Article order: 依相關度 or 最新優先. The feed tab is always by relevance. */
   sort = signal<ArticleSearchSort>('relevance');
+  /** 「在這個來源裡搜尋」 (`?feed=`, from a source page): articles of that one
+   * source, newest first. The scope and order options don't apply then. */
+  feedId = signal<string | null>(null);
+  /** The source's name for the chip; looked up once per source. */
+  feedTitle = signal<string | null>(null);
+  private feedTitleFor: string | null = null;
   signedIn = computed(() => !!this.auth.session()?.user?.id);
 
   articleItems = signal<ArticleSearchResult[]>([]);
@@ -234,7 +243,9 @@ export class Search {
    * results are already loaded is a no-op rather than a wasted request. */
   private get searchKey(): string {
     const scope = this.subscribedOnly() ? 'mine' : 'all';
-    return `${this.activeQuery()}\u0000${this.language() ?? ''}\u0000${scope}\u0000${this.sort()}`;
+    const feed = this.feedId();
+    const base = `${this.activeQuery()}\u0000${this.language() ?? ''}\u0000${scope}\u0000${this.sort()}`;
+    return feed ? `${base}\u0000feed:${feed}` : base;
   }
 
   submit(): void {
@@ -266,6 +277,32 @@ export class Search {
     this.syncUrl(false);
   }
 
+  /** 搜尋全部來源: drops the one-source restriction. */
+  clearFeed(): void {
+    this.setFeed(null);
+    if (this.hasQuery && this.tabIndex() === 0) this.loadActiveTab();
+    this.syncUrl(false);
+  }
+
+  private setFeed(feedId: string | null): void {
+    this.feedId.set(feedId);
+    if (!feedId) {
+      this.feedTitle.set(null);
+      this.feedTitleFor = null;
+      return;
+    }
+    if (this.feedTitleFor === feedId) return;
+    this.feedTitleFor = feedId;
+    this.feedTitle.set(null);
+    this.feedService.getFeed(feedId).subscribe({
+      next: (feed) => {
+        if (this.feedTitleFor === feedId) this.feedTitle.set(feed.title);
+      },
+      // The chip falls back to 「這個來源」; the search itself still works.
+      error: () => undefined,
+    });
+  }
+
   onSort(value: string): void {
     this.sort.set(value === 'recent' ? 'recent' : 'relevance');
     if (this.hasQuery && this.tabIndex() === 0) this.loadActiveTab();
@@ -289,11 +326,12 @@ export class Search {
       lang: this.language(),
       mine: this.subscribedOnly(),
       sort: this.sort(),
+      feed: this.feedId(),
     };
   }
 
   private syncUrl(push: boolean): void {
-    const { q, tab, lang, mine, sort } = this.currentParams;
+    const { q, tab, lang, mine, sort, feed } = this.currentParams;
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: {
@@ -302,6 +340,7 @@ export class Search {
         lang,
         mine: mine && tab === 0 ? '1' : null,
         sort: sort === 'recent' && tab === 0 ? 'recent' : null,
+        feed,
       },
       replaceUrl: !push,
     });
@@ -315,6 +354,7 @@ export class Search {
       lang: params.get('lang') || null,
       mine: params.get('mine') === '1',
       sort: params.get('sort') === 'recent' ? 'recent' : 'relevance',
+      feed: UUID_RE.test(params.get('feed') ?? '') ? params.get('feed') : null,
     };
     // The subscriptions-only scope needs a signed-in caller, and a persisted
     // session restores asynchronously; searching before it lands would go out
@@ -330,7 +370,8 @@ export class Search {
       next.tab === current.tab &&
       next.lang === current.lang &&
       next.mine === current.mine &&
-      next.sort === current.sort
+      next.sort === current.sort &&
+      next.feed === current.feed
     ) {
       return;
     }
@@ -340,6 +381,7 @@ export class Search {
     this.language.set(next.lang);
     this.subscribedOnly.set(next.mine);
     this.sort.set(next.sort);
+    this.setFeed(next.feed);
     if (this.hasQuery) {
       this.loadActiveTab();
       return;
@@ -411,11 +453,12 @@ export class Search {
     const language = this.language();
     const mine = this.subscribedOnly();
     const sort = this.sort();
+    const feed = this.feedId();
     this.results.remember(`articles\u0000${key}`, this.owner, {
       kind: 'articles',
       items: this.articleItems(),
       cursor: this.articleCursor(),
-      more: (cursor) => this.search.searchArticles(q, language, cursor, PAGE_SIZE, mine, sort),
+      more: (cursor) => this.search.searchArticles(q, language, cursor, PAGE_SIZE, mine, sort, feed),
     });
   }
 
@@ -456,7 +499,7 @@ export class Search {
     this.articleLoadingMore.set(false);
     this.articleError.set('');
     const mine = this.subscribedOnly();
-    this.search.searchArticles(q, this.language(), null, PAGE_SIZE, mine, this.sort()).subscribe({
+    this.search.searchArticles(q, this.language(), null, PAGE_SIZE, mine, this.sort(), this.feedId()).subscribe({
       next: (page) => {
         if (generation !== this.articleGeneration) return;
         this.articleItems.set(page.items);
@@ -478,7 +521,7 @@ export class Search {
     this.articleLoadingMore.set(true);
     const q = this.activeQuery();
     const mine = this.subscribedOnly();
-    this.search.searchArticles(q, this.language(), cursor, PAGE_SIZE, mine, this.sort()).subscribe({
+    this.search.searchArticles(q, this.language(), cursor, PAGE_SIZE, mine, this.sort(), this.feedId()).subscribe({
       next: (page) => {
         if (generation !== this.articleGeneration) return;
         this.articleItems.update((items) => [...items, ...page.items]);

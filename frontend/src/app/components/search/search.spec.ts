@@ -375,6 +375,7 @@ describe('Search URL state', () => {
   let feedCalls: string[];
   let navigations: { queryParams: Record<string, string | null>; replaceUrl: boolean }[];
   let sorts: (string | undefined)[];
+  let feeds: (string | null)[];
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
   let resolveReady: () => void;
@@ -384,6 +385,7 @@ describe('Search URL state', () => {
     feedCalls = [];
     navigations = [];
     sorts = [];
+    feeds = [];
     params = new BehaviorSubject(convertToParamMap(initial));
     session = signal(signedIn ? { user: { id: 'user-1' } } : null);
     const ready = new Promise<void>((resolve) => (resolveReady = resolve));
@@ -409,9 +411,10 @@ describe('Search URL state', () => {
         {
           provide: SearchService,
           useValue: {
-                  searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false, sort?: string) => {
+                  searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false, sort?: string, feed?: string | null) => {
               articleCalls.push({ q, language, scope: mine });
               sorts.push(sort);
+              feeds.push(feed ?? null);
               return new Subject<PaginatedArticleSearchResults>();
             },
             searchFeeds: (q: string) => {
@@ -420,7 +423,10 @@ describe('Search URL state', () => {
             },
           },
         },
-        { provide: FeedService, useValue: { getLanguages: () => of([]) } },
+        {
+          provide: FeedService,
+          useValue: { getLanguages: () => of([]), getFeed: (id: string) => of({ id, title: '某部落格' }) },
+        },
         { provide: ToastService, useValue: { danger: () => {} } },
       ],
     });
@@ -459,11 +465,33 @@ describe('Search URL state', () => {
     page.onSort('relevance');
     expect(sorts).toEqual(['recent', 'relevance']);
     expect(navigations.at(-1)).toEqual({
-      queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null },
+      queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null, feed: null },
       replaceUrl: true,
     });
     page.onSort('recent');
     expect(navigations.at(-1)?.queryParams['sort']).toBe('recent');
+  });
+
+  it('searches one source from ?feed= and can widen to all sources', () => {
+    const feed = '22222222-2222-2222-2222-222222222222';
+    const { page, fixture } = setup({ q: 'rust', feed });
+    fixture.detectChanges();
+    expect(feeds).toEqual([feed]);
+    expect(page.feedTitle()).toBe('某部落格');
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.feed-scope')?.textContent).toContain('只搜「某部落格」的文章');
+
+    page.clearFeed();
+    fixture.detectChanges();
+    expect(feeds).toEqual([feed, null]);
+    expect(navigations.at(-1)?.queryParams['feed']).toBeNull();
+    expect(root.querySelector('.feed-scope')).toBeNull();
+  });
+
+  it('ignores a ?feed= that is not an id', () => {
+    const { page } = setup({ q: 'rust', feed: 'not-an-id' });
+    expect(page.feedId()).toBeNull();
+    expect(feeds).toEqual([null]);
   });
 
   it('opens the feeds tab from the URL', () => {
@@ -480,9 +508,9 @@ describe('Search URL state', () => {
     page.onLanguage('zh');
     page.onTab(1);
     expect(navigations).toEqual([
-      { queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null }, replaceUrl: false },
-      { queryParams: { q: 'rust', tab: null, lang: 'zh', mine: null, sort: null }, replaceUrl: true },
-      { queryParams: { q: 'rust', tab: 'feeds', lang: 'zh', mine: null, sort: null }, replaceUrl: true },
+      { queryParams: { q: 'rust', tab: null, lang: null, mine: null, sort: null, feed: null }, replaceUrl: false },
+      { queryParams: { q: 'rust', tab: null, lang: 'zh', mine: null, sort: null, feed: null }, replaceUrl: true },
+      { queryParams: { q: 'rust', tab: 'feeds', lang: 'zh', mine: null, sort: null, feed: null }, replaceUrl: true },
     ]);
     // Re-submitting the same query does not add another entry.
     page.submit();
