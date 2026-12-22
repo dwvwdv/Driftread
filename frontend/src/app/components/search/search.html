@@ -80,7 +80,7 @@
     } @else if (!hasQuery || articleItems().length === 0) {
       <ob-empty [message]="articleEmptyMessage" />
     } @else {
-      <div class="list" appListKeys>
+      <div class="list" appListKeys [listKeys]="['m', 'f']" (listKey)="onListKey($event)">
         @for (row of articleRows(); track row.article.id) {
           <ob-list-row>
             <a
@@ -112,11 +112,31 @@
             </div>
             <div rowMeta>
               <app-read-progress [articleId]="row.article.id" />
-              @if (!row.article.is_read) {
-                <span class="ob-chip">未讀</span>
-              }
-              @if (row.article.is_bookmarked) {
-                <span class="ob-chip">已收藏</span>
+              @if (signedIn()) {
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+                  aria-keyshortcuts="f"
+                  [attr.aria-label]="'收藏：' + row.article.title"
+                  [attr.aria-pressed]="row.article.is_bookmarked"
+                  [title]="row.article.is_bookmarked ? '取消收藏' : '收藏'"
+                  [disabled]="isPending('bookmark', row.article.id)"
+                  (click)="toggleBookmark(row.article)"
+                >
+                  <ob-icon name="bookmark" [size]="14" [filled]="row.article.is_bookmarked" />
+                </button>
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+                  aria-keyshortcuts="m"
+                  [attr.aria-label]="'已讀：' + row.article.title"
+                  [attr.aria-pressed]="row.article.is_read"
+                  [title]="row.article.is_read ? '標為未讀' : '標為已讀'"
+                  [disabled]="isPending('read', row.article.id)"
+                  (click)="toggleRead(row.article)"
+                >
+                  <ob-icon name="check" [size]="14" />
+                </button>
               }
             </div>
           </ob-list-row>

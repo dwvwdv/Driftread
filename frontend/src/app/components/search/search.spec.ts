@@ -12,6 +12,10 @@ import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { ToastService } from '../../ui/toast/toast';
+import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
+import { throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ArticleSearchResult,
   FeedSearchResult,
@@ -75,7 +79,18 @@ describe('Search', () => {
   let detect: () => void;
   let root: HTMLElement;
 
+  let meCalls: string[];
+  let meFails: boolean;
+  let toasts: string[];
+  const write = (call: string) => {
+    meCalls.push(call);
+    return meFails ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(undefined);
+  };
+
   function setup() {
+    meCalls = [];
+    meFails = false;
+    toasts = [];
     articleCalls = [];
     feedCalls = [];
     articleResponses = [];
@@ -128,7 +143,16 @@ describe('Search', () => {
         },
         {
           provide: ToastService,
-          useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} },
+          useValue: { info: () => {}, danger: (t: string) => toasts.push(t), success: () => {}, warning: () => {} },
+        },
+        {
+          provide: MeService,
+          useValue: {
+            markRead: (id: string) => write(`read:${id}`),
+            markUnread: (id: string) => write(`unread:${id}`),
+            addBookmark: (id: string) => write(`fav:${id}`),
+            removeBookmark: (id: string) => write(`unfav:${id}`),
+          },
         },
       ],
     });
@@ -151,6 +175,56 @@ describe('Search', () => {
     // A navigation resets the title to the route's own; the page puts it back.
     await TestBed.inject(Router).navigate([], { queryParams: { q: 'rust' } });
     expect(title.getTitle()).toBe('搜尋「rust」 — 漂流閱讀 Driftread');
+  });
+
+  it('signed in, each result toggles read and 收藏 from its buttons and from m／f', () => {
+    const page = setup();
+    session.set({ user: { id: 'u1' } });
+    detect();
+    const announced: unknown[] = [];
+    TestBed.inject(ReadEvents).changes.subscribe((change) => announced.push(change));
+    page.query = 'rust';
+    page.submit();
+    detect();
+    articleResponses[0].next(resultPage([articleResult(1), articleResult(2, { is_read: true, is_bookmarked: true })]));
+    detect();
+    (root.querySelector('button[aria-keyshortcuts="m"]') as HTMLButtonElement).click();
+    page.onListKey({ key: 'f', index: 1 });
+    page.onListKey({ key: 'm', index: 1 });
+    expect(meCalls).toEqual(['read:article-1', 'unfav:article-2', 'unread:article-2']);
+    expect(page.articleItems().map((a) => [a.is_read, a.is_bookmarked])).toEqual([
+      [true, false],
+      [false, false],
+    ]);
+    expect(announced).toEqual([
+      { articleIds: ['article-1'], isRead: true },
+      { articleIds: ['article-2'], isRead: false },
+    ]);
+  });
+
+  it('puts a result back when the write fails, and shows no buttons signed out', () => {
+    const page = setup();
+    page.query = 'rust';
+    page.submit();
+    detect();
+    articleResponses[0].next(resultPage([articleResult(1)]));
+    detect();
+    expect(root.querySelector('button[aria-keyshortcuts="m"]')).toBeNull();
+    page.onListKey({ key: 'm', index: 0 });
+    expect(meCalls).toEqual([]);
+
+    const again = setup();
+    session.set({ user: { id: 'u1' } });
+    detect();
+    again.query = 'rust';
+    again.submit();
+    detect();
+    articleResponses[0].next(resultPage([articleResult(1)]));
+    detect();
+    meFails = true;
+    again.toggleBookmark(again.articleItems()[0]);
+    expect(again.articleItems()[0].is_bookmarked).toBe(false);
+    expect(toasts).toEqual(['收藏失敗']);
   });
 
   it('explains the query syntax next to the box', () => {
