@@ -341,7 +341,7 @@ Mastodon、Bluesky 橋接、狀態頁等微網誌型 feed 的項目刻意不給 
 - backend `pytest`（含真 PostgreSQL）2102 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實微網誌 feed 的重抓與正式資料庫的標題更新
 
-## 階段二三八：RSS 的作者欄位只顯示名字，不顯示 e-mail 位址（PR_TBD，2026-12-22）
+## 階段二三八：RSS 的作者欄位只顯示名字，不顯示 e-mail 位址（PR #300，2026-12-22）
 
 ### 為什麼
 
