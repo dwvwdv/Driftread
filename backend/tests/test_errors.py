@@ -13,7 +13,7 @@ def _api_error(code: str | None, details: str | None = None) -> APIError:
 def test_unique_violation_maps_to_409():
     status_code, body = map_postgrest_error(_api_error("23505"))
     assert status_code == 409
-    assert body == {"detail": "Resource already exists"}
+    assert body == {"detail": "資料已經存在"}
 
 
 def test_foreign_key_violation_maps_to_409():
@@ -70,7 +70,7 @@ def test_pgrst116_multiple_rows_maps_to_generic_500_not_404(details):
     # multiple discovery_targets rows can share a host (migration 006).
     status_code, body = map_postgrest_error(_api_error("PGRST116", details))
     assert status_code == 500
-    assert body == {"detail": "Internal server error"}
+    assert body == {"detail": "伺服器發生錯誤，請稍後再試"}
 
 
 def test_pgrst116_unparseable_details_falls_back_to_generic_500():
@@ -86,7 +86,7 @@ def test_pgrst116_missing_details_falls_back_to_generic_500():
 def test_unrecognized_code_maps_to_generic_500_without_leaking_detail():
     status_code, body = map_postgrest_error(_api_error("99999"))
     assert status_code == 500
-    assert body == {"detail": "Internal server error"}
+    assert body == {"detail": "伺服器發生錯誤，請稍後再試"}
     # The real message/details must never end up in the response body —
     # only the caller's server-side log gets those.
     assert "boom" not in str(body)

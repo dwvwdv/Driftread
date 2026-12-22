@@ -34,11 +34,11 @@ from typing import Any
 # TODO.md's planned user-JWT-scoped client for user-facing routes lands,
 # at which point a 42501 there would mean a real RLS denial again.
 _STATUS_BY_CODE: dict[str, tuple[int, str]] = {
-    "23505": (409, "Resource already exists"),  # unique_violation
-    "23503": (409, "Referenced resource does not exist"),  # foreign_key_violation
-    "23502": (400, "Missing required field"),  # not_null_violation
-    "23514": (400, "Value violates a data constraint"),  # check_violation
-    "22P02": (400, "Invalid input value"),  # invalid_text_representation
+    "23505": (409, "資料已經存在"),  # unique_violation
+    "23503": (409, "參照的資料不存在"),  # foreign_key_violation
+    "23502": (400, "缺少必要欄位"),  # not_null_violation
+    "23514": (400, "資料不符合限制"),  # check_violation
+    "22P02": (400, "輸入的值格式不正確"),  # invalid_text_representation
 }
 
 # PGRST116 is in PostgREST's own "PGRSTxxx" namespace, not SQLSTATE — it
@@ -64,8 +64,8 @@ _STATUS_BY_CODE: dict[str, tuple[int, str]] = {
 _ROWS_IN_DETAILS = re.compile(r"results?\s+contains?\s+(\d+)\s+rows?", re.IGNORECASE)
 
 _DEFAULT_STATUS_CODE = 500
-_DEFAULT_DETAIL = "Internal server error"
-_NOT_FOUND = (404, "Not found")
+_DEFAULT_DETAIL = "伺服器發生錯誤，請稍後再試"
+_NOT_FOUND = (404, "找不到資料")
 
 
 def map_postgrest_error(exc: Exception) -> tuple[int, dict[str, Any]]:

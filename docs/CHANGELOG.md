@@ -318,3 +318,24 @@
 ### 驗證
 
 - backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
+
+## 階段一五五：錯誤訊息不再顯示 nginx 錯誤頁原文或英文通用訊息（PR #217，2026-12-22）
+
+### 為什麼
+
+前端 `apiMessage()` 會把任何非空的文字回應當成錯誤訊息顯示：API 容器重啟或部署中時 nginx 回 502 的 HTML 頁面，整段 `<html>…` 就出現在 toast 裡；FastAPI 沒處理到的例外回純文字「Internal Server Error」也一樣。沒有可用內容時則退回 HttpClient 的「Http failure response for <網址>: 500 …」，英文而且帶出請求網址。backend 對 PostgREST 錯誤的通用訊息（「Resource already exists」「Internal server error」等）也是英文，會蓋掉頁面自己的中文說明
+
+### 做了什麼
+
+- `apiMessage()`：純文字回應只有在非 5xx、不是 HTML、且不超過 200 字時才顯示，否則用呼叫端給的中文說明（例如「訂閱失敗」）；不再退回 HttpClient 的英文訊息
+- `backend/errors.py` 的通用訊息改成中文：「資料已經存在」「參照的資料不存在」「缺少必要欄位」「資料不符合限制」「輸入的值格式不正確」「伺服器發生錯誤，請稍後再試」「找不到資料」；狀態碼對應不變
+- 測試跟著更新，`http-errors.spec.ts` 新增 nginx HTML、Starlette 純文字、HTML 404 與沒有內容的 500 四種情況
+
+### 沒做的事
+
+- Pydantic 驗證錯誤（422）的欄位訊息仍是英文，前端多半在送出前就先檢查過
+- 後台 API 自己的英文訊息沒有改
+
+### 驗證
+
+- 前端 `ng test` 全數通過（812 項）；backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
