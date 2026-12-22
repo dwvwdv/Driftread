@@ -7,6 +7,8 @@ export interface DigestItem {
   title: string;
   summary: string | null;
   feed_title: string | null;
+  /** The source, for the link on its name; older backends omit it. */
+  feed_id?: string | null;
   /** The stream time the day window is cut by; older backends omit it. */
   timeline_at?: string | null;
   published_at?: string | null;

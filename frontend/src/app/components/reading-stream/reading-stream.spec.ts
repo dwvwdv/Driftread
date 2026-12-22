@@ -150,6 +150,15 @@ describe('ReadingStream', () => {
     expect(root.querySelector('.new-arrivals')).toBeNull();
   });
 
+  it('links each row\'s source name to the source page', () => {
+    setup();
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('ob-list-row a.feed');
+    expect(link.textContent).toBe('Feed One');
+    expect(link.getAttribute('href')).toBe('/feeds/feed-1');
+  });
+
   it('hideRead filters already-read rows out of the rendered list', () => {
     const { page } = setup();
     expect(page.visibleItems().map((a) => a.id)).toEqual(['a', 'b']);

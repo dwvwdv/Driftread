@@ -104,7 +104,12 @@
                 <time class="time" [attr.datetime]="row.datetime">{{ row.time }}</time>
               }
               @if (row.article.feed_title) {
-                <span class="feed">{{ row.article.feed_title }}</span>
+                @if (row.article.feed_id) {
+                  <!-- Third-party name: interpolation only. -->
+                  <a class="feed" [routerLink]="['/feeds', row.article.feed_id]">{{ row.article.feed_title }}</a>
+                } @else {
+                  <span class="feed">{{ row.article.feed_title }}</span>
+                }
               }
               @if (row.preview) {
                 <span class="preview">{{ row.preview }}</span>
