@@ -251,7 +251,7 @@
 - 前端 `ng test`（847 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中返回、前進與捲動位置還原
 
-## 階段一七一：CHANGELOG 歸檔階段一五一～一六〇（PR_TBD，2026-12-22）
+## 階段一七一：CHANGELOG 歸檔階段一五一～一六〇（PR #233，2026-12-22）
 
 ### 為什麼
 
