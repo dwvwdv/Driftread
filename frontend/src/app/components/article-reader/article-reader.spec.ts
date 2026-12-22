@@ -439,6 +439,19 @@ describe('ArticleReader body extras', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('測試標題 — 漂流閱讀 Driftread');
   });
 
+  it('names the source and links to its page, as text', () => {
+    const fixture = render({ feed_title: '<b>某部落格</b>' });
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('.meta a.feed');
+    expect(link.textContent).toBe('<b>某部落格</b>');
+    expect(link.querySelector('b')).toBeNull();
+    expect(link.getAttribute('href')).toBe('/feeds/feed-1');
+  });
+
+  it('leaves the source out when it has no name', () => {
+    const fixture = render({ feed_title: null });
+    expect(fixture.nativeElement.querySelector('.meta a.feed')).toBeNull();
+  });
+
   it('omits the reading time when there is no text', () => {
     const fixture = render({ content: null, summary: null });
     expect(fixture.nativeElement.querySelector('.meta').textContent).not.toContain('分鐘');

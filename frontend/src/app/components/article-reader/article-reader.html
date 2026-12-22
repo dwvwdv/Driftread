@@ -53,6 +53,11 @@
     <header class="head">
       <h1>{{ a.title }}</h1>
       <p class="meta">
+        @if (a.feed_title) {
+          <!-- Third-party name: interpolation only. -->
+          <a class="feed" [routerLink]="['/feeds', a.feed_id]">{{ a.feed_title }}</a>
+          <span class="sep">・</span>
+        }
         @if (a.author) {
           <span>{{ a.author }}</span>
           <span class="sep">・</span>

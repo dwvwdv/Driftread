@@ -59,6 +59,15 @@ h1 {
   color: var(--text-dim);
 }
 
+.feed {
+  font-weight: 700;
+  color: var(--text-dim);
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
 .sep {
   opacity: 0.6;
 }

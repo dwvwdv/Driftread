@@ -166,6 +166,9 @@ class Article(BaseModel):
     published_at: datetime | None = None
     fetched_at: datetime
     content_compacted_at: datetime | None = None
+    # The source's name for the reader's header; the publication projection
+    # already selects it, the response used to drop it.
+    feed_title: str | None = None
     fulltext_allowed: bool = True
     discovered_at: datetime | None = None
     timeline_at: datetime | None = None

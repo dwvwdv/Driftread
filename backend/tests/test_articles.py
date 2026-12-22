@@ -42,6 +42,31 @@ def test_get_article_does_not_wildcard_select(client):
     mock_db.table.assert_called_with("article_publications")
 
 
+def test_get_article_returns_the_source_name(client):
+    c, mock_db = client
+    row = {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "feed_id": "22222222-2222-2222-2222-222222222222",
+        "title": "Some Article",
+        "url": "https://example.com/a",
+        "fetched_at": "2026-08-14T10:05:00+00:00",
+        "feed_title": "Example Blog",
+        "feed_language": "en",
+        "feed_archived_at": None,
+    }
+    chain = mock_db.table.return_value.select.return_value.eq.return_value
+    chain.maybe_single.return_value.execute.return_value = MagicMock(data=row)
+
+    resp = c.get(f"/api/articles/{row['id']}")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["feed_title"] == "Example Blog"
+    # Only the name is exposed, not the rest of the source's projection.
+    assert "feed_language" not in body and "feed_archived_at" not in body
+    mock_db.table.assert_called_once_with("article_publications")
+
+
 def _token() -> str:
     return jwt.encode(
         {

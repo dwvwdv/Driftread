@@ -50,6 +50,8 @@ export interface Article extends ArticleSummary {
   content: string | null;
   fetched_at: string;
   content_compacted_at?: string | null;
+  /** The source's name for the reader's header; null when the source row is gone. */
+  feed_title?: string | null;
 }
 
 export interface FeedWithArticles extends Feed {
