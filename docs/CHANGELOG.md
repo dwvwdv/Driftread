@@ -209,7 +209,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
 
-## 階段一〇一：CHANGELOG 歸檔階段七十一～九十（PR_TBD，2026-12-22）
+## 階段一〇一：CHANGELOG 歸檔階段七十一～九十（PR #163，2026-12-22）
 
 ### 為什麼
 
