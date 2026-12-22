@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { FeedService } from '../../services/feed';
+import { FeedService, FeedSort } from '../../services/feed';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { Feed, PaginatedFeeds } from '../../models';
@@ -43,6 +43,7 @@ export class FeedList implements OnInit {
    * the newer one's page (typing a search, then changing the category). */
   private generation = 0;
   private static readonly PAGE_SIZES = [10, 20, 50];
+  private static readonly SORTS: readonly FeedSort[] = ['newest', 'articles', 'title'];
 
   feeds = signal<Feed[]>([]);
   total = signal(0);
@@ -55,13 +56,15 @@ export class FeedList implements OnInit {
   category = '';
   language = '';
   tag = '';
+  /** Not a filter: 清除條件 leaves it, and it doesn't count towards hasFilters. */
+  sort: FeedSort = 'newest';
   categories = signal<string[]>([]);
   languages = signal<string[]>([]);
 
   ngOnInit(): void {
     this.loadCategories();
     this.loadLanguages();
-    // Filters and page live in the URL (?q=&category=&language=&tag=&page=&size=)
+    // Filters, order and page live in the URL (?q=&category=&language=&tag=&sort=&page=&size=)
     // so coming back from a feed restores the same catalogue page. The first
     // emission (synchronous) always loads; later ones only when the URL says
     // something different from the page, e.g. the nav link to a bare "/".
@@ -83,6 +86,7 @@ export class FeedList implements OnInit {
       category: params.get('category') ?? '',
       language: params.get('language') ?? '',
       tag: params.get('tag') ?? '',
+      sort: FeedList.SORTS.includes(params.get('sort') as FeedSort) ? (params.get('sort') as FeedSort) : 'newest',
       page: Number.isInteger(page) && page >= 1 ? page : 1,
       size: FeedList.PAGE_SIZES.includes(size) ? size : 20,
     };
@@ -91,12 +95,14 @@ export class FeedList implements OnInit {
       next.category !== this.category ||
       next.language !== this.language ||
       next.tag !== this.tag ||
+      next.sort !== this.sort ||
       next.page !== this.page() ||
       next.size !== this.pageSize();
     this.search = next.search;
     this.category = next.category;
     this.language = next.language;
     this.tag = next.tag;
+    this.sort = next.sort;
     this.page.set(next.page);
     this.pageSize.set(next.size);
     return changed;
@@ -111,6 +117,7 @@ export class FeedList implements OnInit {
         category: this.category || null,
         language: this.language || null,
         tag: this.tag || null,
+        sort: this.sort !== 'newest' ? this.sort : null,
         page: this.page() > 1 ? this.page() : null,
         size: this.pageSize() !== 20 ? this.pageSize() : null,
       },
@@ -147,6 +154,7 @@ export class FeedList implements OnInit {
         this.language || undefined,
         this.tag || undefined,
         this.search || undefined,
+        this.sort,
       )
       .subscribe({
         next: (res: PaginatedFeeds) => {

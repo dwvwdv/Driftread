@@ -64,7 +64,7 @@ def test_list_feeds_does_not_wildcard_select(client):
     # wasted transfer scales with page size.
     c, mock_db = client
     chain = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
-    chain.range.return_value.order.return_value.execute.return_value = MagicMock(data=[], count=0)
+    chain.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(data=[], count=0)
 
     c.get("/api/feeds")
 
@@ -99,7 +99,7 @@ def test_list_feeds_filters_by_language(client):
     # somewhere real to land.
     c, mock_db = client
     chain = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
-    chain.eq.return_value.range.return_value.order.return_value.execute.return_value = MagicMock(
+    chain.eq.return_value.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(
         data=[], count=0
     )
 
@@ -136,7 +136,7 @@ def test_list_feeds_filters_by_category_tag_and_escaped_search(client):
     base = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
     after_category = base.eq.return_value
     after_tag = after_category.contains.return_value
-    after_tag.or_.return_value.range.return_value.order.return_value.execute.return_value = MagicMock(
+    after_tag.or_.return_value.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(
         data=[], count=0
     )
 
@@ -149,9 +149,29 @@ def test_list_feeds_filters_by_category_tag_and_escaped_search(client):
     after_category.contains.assert_called_once_with("tags", ["security"])
     pattern = escape_postgrest_literal(f"%{search}%")
     after_tag.or_.assert_called_once_with(f"title.ilike.{pattern},description.ilike.{pattern}")
-    after_tag.or_.return_value.range.assert_called_once_with(10, 19)
+    after_tag.or_.return_value.order.return_value.order.return_value.range.assert_called_once_with(10, 19)
 
 
 def test_list_feeds_rejects_an_overlong_search(client):
     c, _ = client
     assert c.get("/api/feeds", params={"search": "x" * 201}).status_code == 422
+
+
+@pytest.mark.parametrize("sort,first", [
+    (None, ("created_at",)),
+    ("articles", ("article_count",)),
+    ("title", ("title",)),
+])
+def test_list_feeds_sort_orders_and_breaks_ties_on_id(client, sort, first):
+    c, mock_db = client
+    chain = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
+    chain.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(data=[], count=0)
+    resp = c.get("/api/feeds", params={"sort": sort} if sort else {})
+    assert resp.status_code == 200
+    assert chain.order.call_args.args == first
+    chain.order.return_value.order.assert_called_once_with("id")
+
+
+def test_list_feeds_rejects_an_unknown_sort(client):
+    c, _ = client
+    assert c.get("/api/feeds", params={"sort": "random"}).status_code == 422
