@@ -251,7 +251,7 @@ RSS 1.0（`rdf:RDF` 根元素）仍是許多老牌網站、日本的部落格與
 - backend `pytest`（含真 PostgreSQL）2109 passed、4 skipped；`node --test extension/tests/*.test.js`（58 passed）；`scripts/check_docs.py` 通過
 - 未驗證：真實 RSS 1.0 來源的匯入與排程抓取、瀏覽器中的擴充偵測
 
-## 階段二四三：支援 JSON Feed（PR_TBD，2026-12-22）
+## 階段二四三：支援 JSON Feed（PR #305，2026-12-22）
 
 ### 為什麼
 
