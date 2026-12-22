@@ -392,7 +392,7 @@
 - backend `pytest`（含真 PostgreSQL，2088 passed，4 skipped）；前端 `ng test`（913 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫套用與實際瀏覽器畫面
 
-## 階段二〇七：每日閱讀用 [ 與 ] 切換前一天與後一天（PR_TBD，2026-12-22）
+## 階段二〇七：每日閱讀用 [ 與 ] 切換前一天與後一天（PR #269，2026-12-22）
 
 ### 為什麼
 
