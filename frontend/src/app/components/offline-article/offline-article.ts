@@ -10,6 +10,7 @@ import { ObEmpty, ObLoading } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { toggleOffline } from '../../offline/offline-toggle';
 import { ObContentLinks } from '../../shared/content-links';
+import { LazyImagesPipe } from '../../shared/lazy-images';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { TextSize } from '../text-size/text-size';
 import { ignoreShortcut } from '../../shared/shortcuts';
@@ -23,7 +24,7 @@ import { ignoreShortcut } from '../../shared/shortcuts';
 @Component({
   selector: 'app-offline-article',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading, ObContentLinks, TextSize],
+  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading, ObContentLinks, LazyImagesPipe, TextSize],
   templateUrl: './offline-article.html',
   styleUrl: './offline-article.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },

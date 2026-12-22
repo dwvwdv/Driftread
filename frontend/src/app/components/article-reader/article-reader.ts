@@ -31,6 +31,7 @@ import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { isWebUrl, looksLikeHtml } from '../../shared/html';
 import { ObContentLinks } from '../../shared/content-links';
+import { LazyImagesPipe } from '../../shared/lazy-images';
 import { readingMinutes } from '../../shared/reading-time';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ToastService } from '../../ui/toast/toast';
@@ -47,7 +48,7 @@ import { apiMessage, isMissing } from '../../shared/http-errors';
 @Component({
   selector: 'app-article-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, DecimalPipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, TextSize],
+  imports: [RouterLink, DatePipe, DecimalPipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, LazyImagesPipe, TextSize],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
   providers: [ReaderWalk],

@@ -378,3 +378,20 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 
 - 前端 `ng test`（960 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實文章的圖片顯示
+
+## 階段二五〇：延遲載入網站的文章圖片可以顯示（PR #312，2026-12-22）
+
+### 為什麼
+
+許多網站用 JavaScript 延遲載入圖片：真正的網址放在 `data-src`（或 `data-original`、`data-lazy-src`、`data-actualsrc`），`src` 是透明佔位圖或乾脆沒有。feed 正文原樣帶著這種寫法，沒有網站的腳本，圖片永遠是空白；Angular 的 sanitizer 還會把 `data-*` 屬性整個拿掉
+
+### 做了什麼
+
+- 新增 `shared/lazy-images.ts`：`promoteLazyImages()` 與 `lazyImages` pipe。正文同時含 `<img` 與這幾個屬性時，才用 `DOMParser` 解析成惰性文件（不執行腳本、不載入資源），把 `src` 缺少或看起來是佔位圖（`data:`、placeholder、blank、spacer、1x1 等）的圖片換成真正的網址；已有正常 `src` 的不動；其他正文原樣通過
+- 文章頁的正文與摘要、離線文章頁的摘要在 `[innerHTML]` 綁定前先經過這個 pipe，之後仍由 sanitizer 檢查網址，並由上一輪的相對網址補全處理
+- frontend README 的文章內容渲染與 FEATURES 的 `/articles/:id` 補上；spec 覆蓋四種屬性與佔位圖判斷、保留正常 `src`、一般正文原樣通過，以及解析過程不會執行任何腳本
+
+### 驗證
+
+- 前端 `ng test`（963 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中真實延遲載入網站的文章
