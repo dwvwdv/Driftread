@@ -128,8 +128,9 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
-                  [attr.aria-label]="article.is_bookmarked ? '取消收藏' : '收藏'"
+                  [attr.aria-label]="'收藏：' + article.title"
                   [attr.aria-pressed]="article.is_bookmarked"
+                  [title]="article.is_bookmarked ? '取消收藏' : '收藏'"
                   [disabled]="isBookmarkPending(article.id)"
                   (click)="toggleBookmark(article)"
                 >
@@ -138,8 +139,9 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
-                  [attr.aria-label]="article.is_read ? '標為未讀' : '標為已讀'"
+                  [attr.aria-label]="'已讀：' + article.title"
                   [attr.aria-pressed]="article.is_read"
+                  [title]="article.is_read ? '標為未讀' : '標為已讀'"
                   [disabled]="isReadPending(article.id)"
                   (click)="toggleRead(article)"
                 >
