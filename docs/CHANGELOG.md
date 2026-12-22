@@ -605,3 +605,17 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 ### 驗證
 
 - backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
+
+## 階段九十九：來源目錄篩選的測試補齊（PR_TBD，2026-12-22）
+
+### 為什麼
+
+`GET /feeds` 的語言篩選有測試，但分類、標籤與文字搜尋三條路徑沒有（`routers/feeds.py` 覆蓋率 90%，缺的正是這三段）。文字搜尋是公開、免登入的端點，使用者字串會進 PostgREST 的 `.or_()`，只靠 `escape_postgrest_literal` 擋住逗號與括號；這正是 docs/SECURITY.md 要守的地方，應該有測試釘住。
+
+### 做了什麼
+
+- `tests/test_feeds.py` 新增兩項：分類走 `eq`、標籤走陣列 `contains`、帶逗號與括號的搜尋字串必須以跳脫後的 literal 進 `.or_()`，以及分頁換算成 `range(10, 19)`；超過 200 字的搜尋回 422。沒有改程式碼。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。

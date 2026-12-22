@@ -123,3 +123,35 @@ def test_list_languages_uses_db_side_dedup(client):
     assert resp.json() == ["en", "zh-TW"]
     mock_db.rpc.assert_called_once_with("list_feed_languages", {})
     mock_db.table.assert_not_called()
+
+
+def test_list_feeds_filters_by_category_tag_and_escaped_search(client):
+    # The other half of the catalogue filters: category (eq), tag (array
+    # contains) and the free-text search, whose user string reaches .or_()
+    # only through escape_postgrest_literal so a comma or parenthesis in it
+    # cannot add or close a filter.
+    from utils import escape_postgrest_literal
+
+    c, mock_db = client
+    base = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
+    after_category = base.eq.return_value
+    after_tag = after_category.contains.return_value
+    after_tag.or_.return_value.range.return_value.order.return_value.execute.return_value = MagicMock(
+        data=[], count=0
+    )
+
+    search = "a,b)or(title.eq.x"
+    resp = c.get("/api/feeds", params={"category": "News", "tag": "security", "search": search, "page": 2, "page_size": 10})
+
+    assert resp.status_code == 200
+    assert resp.json() == {"items": [], "total": 0, "page": 2, "page_size": 10}
+    base.eq.assert_called_once_with("category", "News")
+    after_category.contains.assert_called_once_with("tags", ["security"])
+    pattern = escape_postgrest_literal(f"%{search}%")
+    after_tag.or_.assert_called_once_with(f"title.ilike.{pattern},description.ilike.{pattern}")
+    after_tag.or_.return_value.range.assert_called_once_with(10, 19)
+
+
+def test_list_feeds_rejects_an_overlong_search(client):
+    c, _ = client
+    assert c.get("/api/feeds", params={"search": "x" * 201}).status_code == 422
