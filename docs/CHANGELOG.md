@@ -233,7 +233,7 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 
 - 與 master 上的原文 diff 只差結尾空行；`scripts/check_docs.py` 通過
 
-## 階段二四二：支援 RSS 1.0（RDF）feed（PR_TBD，2026-12-22）
+## 階段二四二：支援 RSS 1.0（RDF）feed（PR #304，2026-12-22）
 
 ### 為什麼
 
