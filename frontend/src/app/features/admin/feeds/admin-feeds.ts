@@ -1,6 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  inject,
+  signal,
+} from '@angular/core';
 import { AdminService } from '../../../services/admin';
 import { Feed, FeedHealthSummary } from '../../../models';
 import { ObIcon } from '../../../ui/icon/icon';
@@ -31,6 +40,8 @@ export class AdminFeeds implements OnInit {
   private admin = inject(AdminService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
 
   protected readonly tabs = ['使用中', '已封存', '健康度偏低'] as const;
   protected tab = signal(0);
@@ -55,13 +66,34 @@ export class AdminFeeds implements OnInit {
   /** Empty means "use the global article.cap setting". */
   protected articleCap: number | null = null;
 
+  /** The form opens at the top of the page, far from a row near the bottom of
+   * a long list: it is scrolled to and focused, and cancelling returns focus
+   * to the row's own button. */
   protected editSource(feed: Feed): void {
     this.editing.set(feed);
+    this.focusAfterRender('#source-form-heading', true);
     this.sourceRole = feed.participation_mode ?? 'normal';
     this.fulltextPolicy = feed.fulltext_policy ?? 'rss';
     this.signalGroup = feed.signal_group ?? '';
     this.firstParty = feed.first_party ?? false;
     this.articleCap = feed.article_cap ?? null;
+  }
+
+  protected cancelSource(): void {
+    const feed = this.editing();
+    this.editing.set(null);
+    if (feed) this.focusAfterRender(`button[data-source-for="${feed.id}"]`);
+  }
+
+  private focusAfterRender(selector: string, scroll = false): void {
+    afterNextRender(
+      () => {
+        const el = this.host.nativeElement.querySelector<HTMLElement>(selector);
+        if (scroll) el?.scrollIntoView?.({ block: 'start' });
+        el?.focus({ preventScroll: scroll });
+      },
+      { injector: this.injector },
+    );
   }
 
   protected async saveSource(): Promise<void> {
