@@ -358,3 +358,20 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 
 - backend `pytest`（含真 PostgreSQL）2103 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 Blogger 等來源的重抓結果
+
+## 階段二三九：feed 標題裡的 &amp;、&#8217; 等轉義不再原樣顯示（PR_TBD，2026-12-22）
+
+### 為什麼
+
+很多 feed 把標題放在 CDATA 裡並且先做 HTML 轉義（`<![CDATA[Tom &amp; Jerry]]>`），Atom 的 `type="html"` 標題也是轉義過的 HTML；XML 解析後轉義仍在，解析器直接存，畫面上就出現「Tom &amp; Jerry」「It&#8217;s」或殘留的 `<em>`
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_title_text()`，來源標題與 RSS／Atom 項目標題都改用它：沿用摘要的 `_plain_text()`，確定是 HTML 時才去掉標籤，再解碼實體、收斂空白；本來就是文字的標題（例如 `Use <p> for paragraphs`）照舊
+- 已入庫的文章在下次重抓時更新標題，依版本規則每篇新增一次版本
+- `docs/CRAWLER_OPERATIONS.md` 的段落改為「標題與作者欄位」並補上說明；測試覆蓋 CDATA 轉義、實體與標籤、本來就是文字的角括號，以及 Atom `type="html"` 的雙重轉義
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2104 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實來源的重抓結果

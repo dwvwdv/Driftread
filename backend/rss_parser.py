@@ -212,6 +212,19 @@ def _clean_author(author: str | None) -> str | None:
     return author
 
 
+def _title_text(el: ET.Element | None) -> str | None:
+    """A title as plain text.
+
+    Titles are shown as text, but many feeds send them HTML-escaped inside
+    CDATA (`<![CDATA[Tom &amp; Jerry]]>`) or as Atom `type="html"`, where the
+    XML parser leaves the escaping in place — so "&amp;", "&#8217;" or a
+    stray `<em>` appeared on screen verbatim. Run through the same flattening
+    as summaries: tags dropped only when the title really is markup,
+    entities decoded, whitespace collapsed.
+    """
+    return _plain_text(_text(el))
+
+
 def _fallback_title(summary: str | None) -> str:
     """A title for an item that sent none: the start of its text.
 
@@ -280,7 +293,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         raise ValueError("No <channel> element found")
 
     feed = ParsedFeed(
-        title=_text(channel.find("title")) or "Untitled",
+        title=_title_text(channel.find("title")) or "Untitled",
         url=_text(channel.find("link")) or "",
         description=_text(channel.find("description")),
         website_url=_text(channel.find("link")),
@@ -288,7 +301,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
     )
 
     for item in channel.findall("item"):
-        title = _text(item.find("title"))
+        title = _title_text(item.find("title"))
         link = _text(item.find("link")) or _text(item.find("guid")) or ""
         desc_html = _inner_html(item.find("description"))
         content = _inner_html(item.find(_tag(CONTENT_NS, "encoded")))
@@ -318,7 +331,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
 
 def _parse_atom(root: ET.Element) -> ParsedFeed:
     ns = ATOM_NS
-    title = _text(root.find(_tag(ns, "title"))) or "Untitled"
+    title = _title_text(root.find(_tag(ns, "title"))) or "Untitled"
     website_url = None
     for link_el in root.findall(_tag(ns, "link")):
         rel = link_el.get("rel", "alternate")
@@ -335,7 +348,7 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
     )
 
     for entry in root.findall(_tag(ns, "entry")):
-        etitle = _text(entry.find(_tag(ns, "title")))
+        etitle = _title_text(entry.find(_tag(ns, "title")))
         elink = None
         for link_el in entry.findall(_tag(ns, "link")):
             rel = link_el.get("rel", "alternate")

@@ -655,3 +655,22 @@ def test_rss_author_shows_the_name_not_the_address():
     authors = [a.author for a in parse_feed(xml).articles]
 
     assert authors == ["王小明", None, "Jane Doe", "Alice (editor)"]
+
+
+def test_titles_are_plain_text_even_when_sent_escaped():
+    """CDATA-wrapped or Atom type="html" titles keep their escaping through
+    the XML parser; "&amp;" and "&#8217;" used to show up on screen."""
+    rss = """<rss version="2.0"><channel><title><![CDATA[Tom &amp; Jerry]]></title><link>https://x.com</link>
+      <item><title><![CDATA[It&#8217;s <em>here</em>]]></title><link>https://x.com/1</link></item>
+      <item><title>Use &lt;p&gt; for paragraphs</title><link>https://x.com/2</link></item>
+    </channel></rss>"""
+    feed = parse_feed(rss)
+    assert feed.title == "Tom & Jerry"
+    assert [a.title for a in feed.articles] == ["It’s here", "Use <p> for paragraphs"]
+
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><title type="html">A &amp;amp; B</title>
+      <entry><title type="html">5 &amp;lt; 6 &amp;amp; more</title><id>https://a.example/1</id><link href="https://a.example/1"/></entry>
+    </feed>"""
+    feed = parse_feed(atom)
+    assert feed.title == "A & B"
+    assert feed.articles[0].title == "5 < 6 & more"

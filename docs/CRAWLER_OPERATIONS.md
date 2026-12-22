@@ -40,7 +40,10 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 候選會排除明確的留言 RSS，並合併慣用 `/feed`、`/rss`、`/atom` 尾端斜線別名；不會把同一 host 的所有 feed 合成一個。hold／reject 也會約束別名，保留審核決策。
 
-## 沒有標題的項目與作者欄位
+## 標題與作者欄位
+
+來源與項目的標題都經 `_title_text()` 轉成純文字：CDATA 裡被 HTML 轉義的標題（`Tom &amp; Jerry`）或 Atom `type="html"` 的標題，XML 解析後仍帶著轉義，現在與摘要相同處理——確定是 HTML 時才去掉標籤、解碼實體、空白收成一格；`Use <p> for paragraphs` 這類本來就是文字的標題不受影響。
+
 
 Mastodon、Bluesky 橋接等微網誌型 feed 的項目常常刻意不給 `<title>`。`rss_parser.py` 的 `_fallback_title()` 改用該項目純文字摘要的開頭（空白收成一格，超過 80 字元截斷並加「…」）當標題；連摘要都沒有時才是 `Untitled`。已入庫的項目在下次重抓時由入庫 RPC 以新標題更新：標題改變照 [CONTENT_MODEL](CONTENT_MODEL.md) 的規則每篇新增一筆版本（一次性），正文雜湊不變所以不重做外連抽取。
 
