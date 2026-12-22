@@ -71,6 +71,42 @@ describe('ReadingStreamService', () => {
     return TestBed.inject(ReadingStreamService);
   }
 
+  it('reads the unread counts again every five minutes and when the tab returns after a while', () => {
+    vi.useFakeTimers();
+    try {
+      const svc = setup();
+      let calls = 0;
+      me.getUnreadCounts = () => {
+        calls++;
+        return of(unreadSummary);
+      };
+      TestBed.flushEffects();
+      expect(calls).toBe(1);
+
+      vi.advanceTimersByTime(30_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(calls).toBe(1); // read 30 seconds ago: still fresh
+
+      vi.advanceTimersByTime(31_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(calls).toBe(2);
+
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      expect(calls).toBe(2); // four minutes old: still fresh
+      vi.advanceTimersByTime(2 * 60 * 1000);
+      expect(calls).toBe(3); // the next minute's check after it turned five minutes old
+
+      session.set(null);
+      TestBed.flushEffects();
+      vi.advanceTimersByTime(5 * 60 * 1000);
+      expect(calls).toBe(3); // nobody signed in
+      expect(svc.totalUnread()).toBe(0);
+    } finally {
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
+  });
+
   it('shows reads written elsewhere on its rows and reads the counts again', () => {
     const svc = setup();
     TestBed.flushEffects();
