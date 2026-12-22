@@ -12,6 +12,7 @@ from models import (
     PaginatedFeedSearchResults,
 )
 from rate_limit import rate_limit
+from services.search_text import websearch_query
 from utils import (decode_rank_cursor, encode_rank_cursor, cursor_scope,
                    decode_scoped_cursor, encode_scoped_cursor)
 
@@ -66,7 +67,7 @@ def search_articles(
             raise HTTPException(status_code=400, detail="Invalid cursor") from exc
 
     params = {
-        "p_query": q,
+        "p_query": websearch_query(q),
         "p_user_id": user.id if user else None,
         "p_language": language,
         "p_cursor_rank": cursor_rank,
@@ -118,7 +119,7 @@ def search_feeds(
     result = db.rpc(
         "search_feeds",
         {
-            "p_query": q,
+            "p_query": websearch_query(q),
             "p_language": language,
             "p_cursor_rank": cursor_rank,
             "p_cursor_created_at": cursor_created_at,

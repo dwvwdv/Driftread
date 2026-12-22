@@ -354,3 +354,29 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - 前端 `ng test`（895 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際在 Windows 等環境的字型呈現
+
+## 階段一九六：中文與日文搜尋找得到詞中的片段（PR_TBD，2026-12-22）
+
+### 為什麼
+
+全文搜尋一律用 PostgreSQL 的 `simple` 設定，它的 parser 把一整段沒有空白的漢字當成一個詞：「台灣半導體產業發展」只產生一個 token，搜「半導體」、「產業」都找不到，只有輸入整段一模一樣的文字才會命中。Driftread 收錄大量中文來源，這等於中文讀者的搜尋幾乎不能用（在本機 PostgreSQL 重現）
+
+### 做了什麼
+
+- 新 migration `20261222120000_cjk_search.sql`：`driftread.cjk_bigram_text()` 把連續的漢字與假名切成重疊的二元詞（「半導體」→「半導 導體」），`driftread.search_document()` 另外把每個 CJK 字各接一份在後面，讓單字查詢也找得到；`articles` 與 `feeds` 的 `search_vector` 改用它重建，`article_publications` view 照原樣重建。搜尋 RPC 都只比對 `search_vector`，所以不用改
+- 查詢端 `services/search_text.py::websearch_query()` 用同一套規則改寫，含 CJK 的詞包成片語，要求二元詞相鄰；`-`、引號片語與 `or` 照舊。文章搜尋、來源搜尋與 MCP `search` 都經過它；沒有 CJK 的查詢原樣送出
+- 沒有選中文斷詞 extension：Supabase 不保證能裝 zhparser／pg_jieba，二元切詞不依賴詞典，日文也適用
+- 測試：`tests/test_cjk_search_postgres.py` 在真 PostgreSQL 比對 Python 與 SQL 的切詞結果，並驗證詞中片段、單字、否定、片語相鄰、日文、來源搜尋、`search_publications` RPC、migration 重跑與權限；`tests/test_search_text.py` 覆蓋查詢改寫；`tests/test_search.py` 確認兩個端點送出改寫後的查詢
+- FEATURES 的「全文搜尋」、RUNBOOK（新段落，一次升級的 migration 數改為十三支）與 TODO 一併更新
+
+### 沒做的事
+
+- 命中摘要的 `ts_headline` 不認得二元詞，中文結果顯示摘要開頭、沒有粗體標示
+- 相鄰二元詞就算命中，跨詞邊界的組合（「灣半」）也會命中；排序仍是 `ts_rank_cd`
+- 韓文本來以空白分詞，不切二元詞
+- 切詞用 plpgsql 逐字處理，本機量測一篇約 520 字的中文文字多約 0.8 ms 寫入時間；沒有改成 C extension
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2076 passed，4 skipped）；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫套用（重寫 `articles`／`feeds` 兩張表，部署由使用者執行）

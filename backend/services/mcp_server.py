@@ -16,6 +16,7 @@ from starlette.responses import JSONResponse
 from auth import get_current_user
 from database import get_client
 from services.consumption import daily_digest, excerpt, publications
+from services.search_text import websearch_query
 
 # The deployment's reverse proxy owns Host trust. Origin is checked below;
 # stateless requests are authenticated independently and never share sessions.
@@ -55,7 +56,7 @@ def search(ctx: Context, query: Annotated[str, Field(min_length=1, max_length=20
            limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict:
     """Search published articles in your active subscriptions using web search syntax."""
     user, db = _identity(ctx)
-    rows = db.rpc("personal_publication_search",{"p_user_id":user.id,"p_query":query,"p_limit":limit}).execute().data
+    rows = db.rpc("personal_publication_search",{"p_user_id":user.id,"p_query":websearch_query(query),"p_limit":limit}).execute().data
     return {"items":[excerpt(r) for r in rows]}
 
 
