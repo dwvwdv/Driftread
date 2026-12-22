@@ -140,7 +140,7 @@
       @if (visibleArticles().length === 0) {
         <p class="all-read" role="status">已載入的文章都讀過了。</p>
       }
-      <div class="list" appListKeys>
+      <div class="list" appListKeys [listKeys]="['m', 'f']" (listKey)="onListKey($event)">
         @for (article of visibleArticles(); track article.id) {
           <ob-list-row>
             <a
@@ -166,6 +166,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+                  aria-keyshortcuts="f"
                   [attr.aria-label]="'收藏：' + article.title"
                   [attr.aria-pressed]="article.is_bookmarked"
                   [title]="article.is_bookmarked ? '取消收藏' : '收藏'"
@@ -177,6 +178,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+                  aria-keyshortcuts="m"
                   [attr.aria-label]="'已讀：' + article.title"
                   [attr.aria-pressed]="article.is_read"
                   [title]="article.is_read ? '標為未讀' : '標為已讀'"
