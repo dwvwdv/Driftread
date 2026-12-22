@@ -15,6 +15,7 @@ import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestItem, DigestService } from '../../services/digest';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
 import { ToastService } from '../../ui/toast/toast';
 import { apiMessage } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
@@ -65,6 +66,7 @@ export class DailyDigest implements OnDestroy {
   private memory = inject(DigestMemory);
   private me = inject(MeService);
   private toast = inject(ToastService);
+  private readEvents = inject(ReadEvents);
   /** Built for a back/forward step: the remembered day may be shown. */
   private readonly fromHistory = isHistoryNavigation(this.router);
   /** The day and zone the result on screen was asked for. */
@@ -149,6 +151,7 @@ export class DailyDigest implements OnDestroy {
     this.me.markAllRead({ article_ids: ids }).subscribe({
       next: (result) => {
         this.markingAll.set(false);
+        this.readEvents.announce(ids, true);
         if (generation === this.generation) this.toast.info(`已標記 ${result.marked} 篇為已讀`);
       },
       error: (e: unknown) => {

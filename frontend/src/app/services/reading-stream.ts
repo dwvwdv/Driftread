@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { AuthService } from './auth';
 import { MeService } from './me';
+import { ReadEvents } from './read-events';
 import { FeedUnreadCount, MarkAllReadRequest, StreamArticle, PersonalHeatSnapshot, UNFILED_FOLDER } from '../models';
 
 /** Matches backend/models.py MarkAllReadRequest.article_ids' `max_length`
@@ -249,6 +250,25 @@ export class ReadingStreamService {
       this._countsLatestIssuedAsOf = -1;
       if (userId) this.loadCounts();
     });
+
+    inject(ReadEvents).changes.subscribe((change) => this.readElsewhere(change.articleIds, change.isRead));
+  }
+
+  /**
+   * A read or unread the server confirmed for a write made elsewhere: shown on
+   * the rows the stream keeps (a row with its own write in flight keeps that
+   * one), and the unread counts are read again rather than adjusted, since
+   * the stream can't tell which of those articles it had counted.
+   */
+  private readElsewhere(articleIds: readonly string[], isRead: boolean): void {
+    if (!this.loadedFor) return;
+    const readAt = isRead ? new Date().toISOString() : null;
+    for (const id of articleIds) {
+      if (this.isPending(id)) continue;
+      this.confirmReadState(id, isRead, readAt);
+      this.patchItem(id, { is_read: isRead, read_at: readAt });
+    }
+    this.loadCounts();
   }
 
   isPending(articleId: string): boolean {

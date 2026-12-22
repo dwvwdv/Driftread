@@ -9,6 +9,7 @@ import { FeedDetail } from './feed-detail';
 import { ArticleService, FeedPageMemory } from '../../services/article';
 import { FeedService } from '../../services/feed';
 import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
@@ -271,11 +272,15 @@ describe('FeedDetail article list', () => {
       return of(undefined);
     };
 
+    const announced: unknown[] = [];
+    TestBed.inject(ReadEvents).changes.subscribe((change) => announced.push(change));
+
     page.toggleRead(page.articles()[0]);
 
     expect(page.articles()[0].is_read).toBe(true);
     expect(seenId).toBe('article-1');
     expect(page.isReadPending('article-1')).toBe(false);
+    expect(announced).toEqual([{ articleIds: ['article-1'], isRead: true }]);
   });
 
   it('rolls back the optimistic is_read flip on failure', () => {

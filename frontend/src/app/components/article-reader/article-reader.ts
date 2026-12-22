@@ -21,6 +21,7 @@ import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { DigestMemory } from '../../services/digest-memory';
+import { ReadEvents } from '../../services/read-events';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { ReadingProgressService } from '../../services/reading-progress';
 import { TextSize } from '../text-size/text-size';
@@ -81,6 +82,7 @@ export class ArticleReader implements OnInit {
   private bookmarkLists = inject(BookmarkListMemory);
   private searchResults = inject(SearchResultsMemory);
   private digests = inject(DigestMemory);
+  private readEvents = inject(ReadEvents);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
   protected textSize = inject(ReaderTextSizeService);
@@ -302,6 +304,7 @@ export class ArticleReader implements OnInit {
       } else {
         this.setFeedPageRead(article, true);
         this.me.markRead(article.id).subscribe({
+          next: () => this.readEvents.announce([article.id], true),
           error: () => {
             if (this.article()?.id === article.id) this.isRead.set(false);
             this.setFeedPageRead(article, false);
@@ -365,7 +368,10 @@ export class ArticleReader implements OnInit {
     this.readPending = true;
     this.setFeedPageRead(a, next);
     (next ? this.me.markRead(a.id) : this.me.markUnread(a.id)).subscribe({
-      next: () => (this.readPending = false),
+      next: () => {
+        this.readPending = false;
+        this.readEvents.announce([a.id], next);
+      },
       error: (err: unknown) => {
         this.readPending = false;
         this.setFeedPageRead(a, !next);
