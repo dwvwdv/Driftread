@@ -722,6 +722,36 @@ describe('ReadingStream day headings', () => {
     );
     expect(headings).toEqual(['今天', '昨天']);
   });
+
+  it('marks a day and everything older as read from its heading, after confirming', async () => {
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    const fixture = setup([
+      article('a', { published_at: today.toISOString() }),
+      article('c', { published_at: yesterday.toISOString(), timeline_at: '2026-08-14T10:00:00Z' }),
+    ]);
+    const stream = TestBed.inject(ReadingStreamService);
+    const calls: unknown[] = [];
+    vi.spyOn(stream, 'markAllReadInScope').mockImplementation((scope) => void calls.push(scope));
+    const buttons = fixture.nativeElement.querySelectorAll('button.day-read') as NodeListOf<HTMLButtonElement>;
+    expect(buttons.length).toBe(2);
+    expect(buttons[1].getAttribute('aria-label')).toBe('把「昨天」與更早的文章標為已讀');
+
+    buttons[1].click();
+    await fixture.whenStable();
+
+    expect(calls).toEqual([{ feedId: null, folder: null, before: '2026-08-14T10:00:00.000Z' }]);
+  });
+
+  it('leaves the stream alone when the confirmation is declined', async () => {
+    const fixture = setup([article('a', { published_at: new Date().toISOString() })]);
+    const confirm = TestBed.inject(ConfirmService);
+    vi.spyOn(confirm, 'ask').mockResolvedValue(false);
+    const stream = TestBed.inject(ReadingStreamService);
+    const mark = vi.spyOn(stream, 'markAllReadInScope');
+    await fixture.componentInstance.markDayAndOlderRead(fixture.componentInstance.rows()[0].article, '今天');
+    expect(mark).not.toHaveBeenCalled();
+  });
 });
 
 @Component({ selector: 'ob-overlay-probe', template: '' })

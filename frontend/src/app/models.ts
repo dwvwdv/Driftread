@@ -183,6 +183,8 @@ export interface StreamArticle {
   author: string | null;
   published_at: string | null;
   fetched_at: string;
+  /** The stream's own sort key; the server's `before` scope compares it. */
+  timeline_at?: string | null;
   is_read: boolean;
   read_at: string | null;
   why?: string | null;
