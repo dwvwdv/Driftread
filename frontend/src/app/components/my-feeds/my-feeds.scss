@@ -188,10 +188,18 @@
   margin-left: var(--sp-2);
 }
 
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
 .name-filter {
   display: block;
+  flex: 1 1 240px;
   max-width: 360px;
-  margin-bottom: var(--sp-4);
 
   .ob-input {
     width: 100%;

@@ -38,6 +38,12 @@ export interface FolderGroup {
 }
 
 /** Subscriptions, plus OPML interchange with other readers. */
+export type FeedSort = 'added' | 'name' | 'unread';
+
+function asFeedSort(value: string | null): FeedSort {
+  return value === 'name' || value === 'unread' ? value : 'added';
+}
+
 @Component({
   selector: 'app-my-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,6 +64,22 @@ export class MyFeeds {
   private router = inject(Router);
   /** ?only=attention|duplicates, so returning from a source page keeps the filter. */
   private readonly linkedOnly = this.route.snapshot.queryParamMap.get('only');
+
+  /** Order inside each folder: as subscribed (the list's own order), by the
+   * name the reader sees, or most unread first. In the URL as `?sort=` so the
+   * way back from a source keeps it. */
+  sort = signal<FeedSort>(asFeedSort(this.route.snapshot.queryParamMap.get('sort')));
+
+  setSort(value: string): void {
+    const sort = asFeedSort(value);
+    this.sort.set(sort);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { sort: sort === 'added' ? null : sort },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
   private loadedOnce = false;
 
   feeds = signal<SubscribedFeed[]>([]);
@@ -125,6 +147,7 @@ export class MyFeeds {
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { only },
+      queryParamsHandling: 'merge',
       replaceUrl: true,
     });
   }
@@ -223,6 +246,13 @@ export class MyFeeds {
         (f.custom_title || f.title || '').toLowerCase().includes(needle) ||
         (f.url || '').toLowerCase().includes(needle),
     );
+    const sort = this.sort();
+    if (sort === 'name') {
+      feeds.sort((a, b) => this.feedName(a).localeCompare(this.feedName(b), 'zh-Hant'));
+    } else if (sort === 'unread') {
+      // Stable: equal counts keep the subscribed order.
+      feeds.sort((a, b) => this.unreadFor(b.id) - this.unreadFor(a.id));
+    }
     const known = new Set(folders.map((f) => f.id));
     return {
       folders: folders.map((folder): FolderGroup => ({
