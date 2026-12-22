@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
@@ -30,6 +30,12 @@ function shiftDate(day: string, delta: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
+/** A real calendar day written YYYY-MM-DD, as the date input and the URL carry it. */
+function isCalendarDay(value: string | null): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  return shiftDate(value, 0) === value;
+}
+
 /**
  * One day of the reader's subscriptions, from GET /me/digest.
  *
@@ -47,12 +53,18 @@ function shiftDate(day: string, delta: number): string {
 export class DailyDigest implements OnDestroy {
   readonly auth = inject(AuthService);
   private api = inject(DigestService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
   readonly result = signal<DailyDigestResult | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly today = localDate(new Date());
-  timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  readonly day = signal(this.today);
+  private readonly browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** The day and zone come back from the URL (?day=&tz=), so returning from an
+   * article lands on the day the reader was on, not on today. */
+  private readonly linked = this.route.snapshot.queryParamMap;
+  timezone = this.linked.get('tz')?.trim() || this.browserZone;
+  readonly day = signal(this.linkedDay());
   readonly isToday = computed(() => this.day() >= this.today);
 
   /** Preview text derived once per result, never markup in a list row. */
@@ -92,10 +104,36 @@ export class DailyDigest implements OnDestroy {
     });
   }
 
+  private linkedDay(): string {
+    const day = this.linked.get('day');
+    return isCalendarDay(day) && day < this.today ? day : this.today;
+  }
+
   setDay(value: string): void {
     if (!value) return;
     this.day.set(value > this.today ? this.today : value);
+    this.syncUrl();
     this.load();
+  }
+
+  /** The form's 重新整理: also keeps a changed time zone in the URL. */
+  submit(): void {
+    this.syncUrl();
+    this.load();
+  }
+
+  /** Today and the browser's own zone stay out of the URL. */
+  private syncUrl(): void {
+    const day = this.day();
+    const zone = this.timezone.trim();
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        day: day === this.today ? null : day,
+        tz: zone && zone !== this.browserZone ? zone : null,
+      },
+      replaceUrl: true,
+    });
   }
 
   shiftDay(delta: -1 | 1): void {
