@@ -112,6 +112,31 @@ class DiscoveryError(Exception):
     pass
 
 
+# DiscoveryError messages are written for logs and tests (English, with the
+# host or limit in them). What a reader sees (/discover, OPML import results)
+# is this instead, matched on the message's fixed prefix; anything
+# unrecognised falls back to a generic line rather than echoing the text.
+_DISCOVERY_MESSAGES: tuple[tuple[str, str], ...] = (
+    ("Empty URL", "請輸入網址"),
+    ("Unsupported scheme", "只支援 http 與 https 網址"),
+    ("URL missing host", "網址缺少網域"),
+    ("Refusing to", "這個網址指向內部網路，不能抓取"),
+    ("DNS resolution", "找不到這個網域，請確認網址是否正確"),
+    ("Blocked by crawl policy", "這個網站不允許抓取"),
+    ("Response exceeds", "網頁太大，無法分析"),
+    ("Too many redirects", "網址轉址太多次，無法分析"),
+    ("Redirect", "網址轉址不完整，無法分析"),
+)
+
+
+def reader_message(error: DiscoveryError) -> str:
+    text = str(error)
+    for prefix, message in _DISCOVERY_MESSAGES:
+        if text.startswith(prefix):
+            return message
+    return "無法分析這個網址"
+
+
 class _CommentFeedExcluded(DiscoveryError):
     """A terminal discovery exclusion, not a transient fetch failure."""
 

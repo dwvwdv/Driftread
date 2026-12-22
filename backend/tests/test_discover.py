@@ -332,7 +332,7 @@ def test_discover_import_stores_the_resolved_language(client):
     ],
 )
 def test_discovery_errors_are_shown_in_the_readers_words(internal, shown):
-    from routers.discover import _reader_message
+    from services.feed_discovery import reader_message as _reader_message
     from services.feed_discovery import DiscoveryError
 
     assert _reader_message(DiscoveryError(internal)) == shown
