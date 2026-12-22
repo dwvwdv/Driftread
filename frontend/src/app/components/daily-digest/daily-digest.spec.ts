@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
@@ -103,5 +103,54 @@ describe('DailyDigest', () => {
     const times = Array.from(fixture.nativeElement.querySelectorAll('ob-list-row time') as NodeListOf<HTMLTimeElement>);
     expect(times.map((t) => t.textContent?.trim())).toEqual(['09:05', '07:30']);
     expect(times[0].getAttribute('datetime')).toBe('2026-10-09T01:05:00Z');
+  });
+
+  describe('day and zone in the URL', () => {
+    function linked(query: Record<string, string>) {
+      const session = signal<null | { user: { id: string } }>({ user: { id: 'a' } });
+      const api = {
+        get: vi.fn().mockReturnValue(of({ date: '2026-10-01', timezone: 'UTC', items: [], truncated: false })),
+        rss: vi.fn(),
+      };
+      TestBed.configureTestingModule({
+        imports: [DailyDigest],
+        providers: [
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+          { provide: AuthService, useValue: { session } },
+          { provide: DigestService, useValue: api },
+        ],
+      });
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = TestBed.createComponent(DailyDigest);
+      fixture.detectChanges();
+      return { api, navigate, component: fixture.componentInstance };
+    }
+
+    it('opens on the linked day and zone, so returning from an article keeps them', () => {
+      const { api, component } = linked({ day: '2026-10-01', tz: 'Asia/Tokyo' });
+      expect(component.day()).toBe('2026-10-01');
+      expect(api.get).toHaveBeenCalledWith('2026-10-01', 'Asia/Tokyo');
+    });
+
+    it('ignores a malformed, impossible or future day', () => {
+      for (const day of ['2026-02-30', 'yesterday', '9999-01-01']) {
+        TestBed.resetTestingModule();
+        const { component } = linked({ day });
+        expect(component.day()).toBe(component.today);
+      }
+    });
+
+    it('writes the chosen day and a changed zone back, leaving defaults out', () => {
+      const { navigate, component } = linked({});
+      component.setDay('2026-09-30');
+      expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ day: '2026-09-30', tz: null });
+      component.timezone = 'Pacific/Chatham';
+      component.submit();
+      expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ day: '2026-09-30', tz: 'Pacific/Chatham' });
+      component.setDay(component.today);
+      expect(navigate.mock.calls.at(-1)?.[1]?.queryParams?.['day']).toBeNull();
+      expect(navigate.mock.calls.at(-1)?.[1]?.replaceUrl).toBe(true);
+    });
   });
 });
