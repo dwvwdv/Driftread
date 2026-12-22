@@ -260,3 +260,23 @@
 - `scripts/check_docs.py` 通過。
 - 歸檔內容與 master 原文逐字比對一致。
 
+## 階段一二二：每日閱讀標出每篇文章的時間（PR #184，2026-12-22）
+
+### 為什麼
+
+每日閱讀列出某一天的文章，但每列只有標題、來源與摘要，看不出一篇是早上還是晚上進來的。後端的日報每筆其實帶著 `timeline_at`（日報就是用它切出那一天），前端的型別沒有宣告，也沒有顯示。
+
+### 做了什麼
+
+- 每列前面顯示 `HH:mm`，以日報所選的 IANA 時區計算（用 `Intl.DateTimeFormat` 的 `timeZone`），所以和那一天的切法一致，不會因為瀏覽器所在時區不同而錯一天。沒有 `timeline_at` 時退回 `published_at`，兩者都沒有就不顯示；瀏覽器不認得那個時區時也不顯示。
+- 用 `<time datetime>` 標記原始時間；`DigestItem` 補上 `timeline_at`／`published_at`；`docs/FEATURES.md` 同步。
+
+### 沒做的事
+
+- 沒有加已讀狀態或依來源分組。
+
+### 驗證
+
+- 前端 `ng test` 全部通過（新增一項：Asia/Taipei 時區下 `01:05Z` 顯示 `09:05`、退回 `published_at`、`datetime` 屬性；原本的測試確認沒有時間時不顯示）；`ng build` 通過（initial total 412.54 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器操作。
+

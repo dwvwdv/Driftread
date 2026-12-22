@@ -2,7 +2,15 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 
-export interface DigestItem { id: string; title: string; summary: string | null; feed_title: string | null; }
+export interface DigestItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  feed_title: string | null;
+  /** The stream time the day window is cut by; older backends omit it. */
+  timeline_at?: string | null;
+  published_at?: string | null;
+}
 export interface DailyDigestResult { date: string; timezone: string; items: DigestItem[]; truncated: boolean; }
 @Injectable({ providedIn: 'root' })
 export class DigestService {

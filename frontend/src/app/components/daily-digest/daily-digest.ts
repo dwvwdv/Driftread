@@ -56,9 +56,21 @@ export class DailyDigest implements OnDestroy {
   readonly isToday = computed(() => this.day() >= this.today);
 
   /** Preview text derived once per result, never markup in a list row. */
-  readonly rows = computed(() =>
-    (this.result()?.items ?? []).map((article) => ({ article, preview: stripHtml(article.summary) })),
-  );
+  readonly rows = computed(() => {
+    const digest = this.result();
+    if (!digest) return [];
+    const clock = digestClock(digest.timezone);
+    return digest.items.map((article) => {
+      const stamp = article.timeline_at ?? article.published_at;
+      return {
+        article,
+        preview: stripHtml(article.summary),
+        // In the digest's own time zone, which is how the day was cut.
+        time: stamp && clock ? clock.format(new Date(stamp)) : null,
+        datetime: stamp ?? null,
+      };
+    });
+  });
 
   private request?: Subscription;
   private generation = 0;
@@ -135,5 +147,14 @@ export class DailyDigest implements OnDestroy {
     this.generation++;
     this.request?.unsubscribe();
     this.rssRequest?.unsubscribe();
+  }
+}
+
+/** HH:mm in the digest's IANA zone; null if the browser does not know it. */
+function digestClock(timeZone: string): Intl.DateTimeFormat | null {
+  try {
+    return new Intl.DateTimeFormat('zh-TW', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
+  } catch {
+    return null;
   }
 }
