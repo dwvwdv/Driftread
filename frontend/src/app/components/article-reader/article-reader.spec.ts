@@ -1,12 +1,13 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { ArticleReader } from './article-reader';
 import { ArticleService } from '../../services/article';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
-import { Article, BookmarkType } from '../../models';
+import { Article, BookmarkState, BookmarkType } from '../../models';
+import { ToastService } from '../../ui/toast/toast';
 
 const ARTICLE = {
   id: 'article-1',
@@ -26,7 +27,7 @@ describe('ArticleReader session restore race', () => {
     // is a public request, so the article routinely wins. Sampling session()
     // once in the article callback missed it and never retried.
     const session = signal<{ user: { id: string } } | null>(null);
-    const favorites = new Subject<Article[]>();
+    const state = new Subject<BookmarkState>();
     const marked: string[] = [];
 
     TestBed.resetTestingModule();
@@ -42,8 +43,7 @@ describe('ArticleReader session restore race', () => {
               marked.push(id);
               return of(undefined);
             },
-            listBookmarks: (type: BookmarkType) =>
-              type === 'favorite' ? favorites : of([] as Article[]),
+            bookmarkState: () => state,
             addBookmark: () => of(undefined),
             removeBookmark: () => of(undefined),
           },
@@ -67,30 +67,37 @@ describe('ArticleReader session restore race', () => {
 
     expect(marked).toEqual(['article-1']);
 
-    favorites.next([ARTICLE]);
+    state.next({ favorite: true, read_later: false });
     expect(fixture.componentInstance.favorited()).toBe(true);
   });
 });
 
 describe('ArticleReader bookmark state', () => {
-  /** Membership reads are held open so the race window can be driven by hand. */
-  let favoriteRead: Subject<Article[]>;
-  let readLaterRead: Subject<Article[]>;
+  /** The membership read is held open so the race window can be driven by hand. */
+  let stateRead: Subject<BookmarkState>;
   let added: BookmarkType[];
+  let removed: BookmarkType[];
+  let addResult: () => Observable<undefined>;
+  let toasts: string[];
 
   function setup() {
-    favoriteRead = new Subject<Article[]>();
-    readLaterRead = new Subject<Article[]>();
+    stateRead = new Subject<BookmarkState>();
     added = [];
+    removed = [];
+    toasts = [];
+    addResult = () => of(undefined);
 
     const me = {
       markRead: () => of(undefined),
-      listBookmarks: (type: BookmarkType) => (type === 'favorite' ? favoriteRead : readLaterRead),
+      bookmarkState: () => stateRead,
       addBookmark: (_id: string, type: BookmarkType) => {
         added.push(type);
+        return addResult();
+      },
+      removeBookmark: (_id: string, type: BookmarkType) => {
+        removed.push(type);
         return of(undefined);
       },
-      removeBookmark: () => of(undefined),
     };
 
     TestBed.resetTestingModule();
@@ -100,6 +107,7 @@ describe('ArticleReader bookmark state', () => {
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => ({ user: {} }) } },
         { provide: MeService, useValue: me },
+        { provide: ToastService, useValue: { danger: (t: string) => toasts.push(t) } },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) } },
@@ -115,8 +123,7 @@ describe('ArticleReader bookmark state', () => {
   it('applies the membership read when the reader has not touched anything', () => {
     const fixture = setup();
 
-    favoriteRead.next([ARTICLE]);
-    readLaterRead.next([]);
+    stateRead.next({ favorite: true, read_later: false });
 
     expect(fixture.componentInstance.favorited()).toBe(true);
     expect(fixture.componentInstance.readLater()).toBe(false);
@@ -126,7 +133,7 @@ describe('ArticleReader bookmark state', () => {
     const fixture = setup();
     const reader = fixture.componentInstance;
 
-    // The buttons are live before the reads land: the user favourites now.
+    // The buttons are live before the read lands: the user favourites now.
     reader.toggle('favorite');
     expect(added).toEqual(['favorite']);
     expect(reader.favorited()).toBe(true);
@@ -134,20 +141,67 @@ describe('ArticleReader bookmark state', () => {
     // The read that started *before* the click now resolves, still reporting the
     // old state. Without the guard this reset the star to empty and left the UI
     // disagreeing with the server until a reload.
-    favoriteRead.next([]);
+    stateRead.next({ favorite: false, read_later: false });
 
     expect(reader.favorited()).toBe(true);
   });
 
-  it('still applies reads for the type that was not touched', () => {
+  it('still applies the read for the type that was not touched', () => {
     const fixture = setup();
     const reader = fixture.componentInstance;
 
     reader.toggle('favorite');
-    favoriteRead.next([]);
-    readLaterRead.next([ARTICLE]);
+    stateRead.next({ favorite: false, read_later: true });
 
     expect(reader.favorited()).toBe(true);
     expect(reader.readLater()).toBe(true);
+  });
+
+  it('shows the toggle at once and rolls back with a message when the write fails', () => {
+    const fixture = setup();
+    const reader = fixture.componentInstance;
+    const failure = new Subject<undefined>();
+    addResult = () => failure;
+
+    reader.toggle('read_later');
+    expect(reader.readLater()).toBe(true);
+
+    failure.error(new Error('offline'));
+
+    expect(reader.readLater()).toBe(false);
+    expect(toasts).toEqual(['無法加入稍後讀，請稍後再試。']);
+  });
+
+  it('ignores a second click while that type is still being written', () => {
+    const fixture = setup();
+    const reader = fixture.componentInstance;
+    const write = new Subject<undefined>();
+    addResult = () => write;
+
+    reader.toggle('favorite');
+    reader.toggle('favorite');
+    expect(added).toEqual(['favorite']);
+    expect(removed).toEqual([]);
+    expect(reader.favorited()).toBe(true);
+
+    write.next(undefined);
+    write.complete();
+    reader.toggle('favorite');
+    expect(removed).toEqual(['favorite']);
+    expect(reader.favorited()).toBe(false);
+  });
+
+  it('a failed write does not leave the type locked', () => {
+    const fixture = setup();
+    const reader = fixture.componentInstance;
+    addResult = () => throwError(() => new Error('500'));
+
+    reader.toggle('favorite');
+    expect(reader.favorited()).toBe(false);
+
+    addResult = () => of(undefined);
+    reader.toggle('favorite');
+    expect(reader.favorited()).toBe(true);
+    expect(added).toEqual(['favorite', 'favorite']);
   });
 });

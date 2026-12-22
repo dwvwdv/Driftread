@@ -253,6 +253,39 @@ def test_list_bookmarks_omits_article_content(client):
     assert mock_db.rpc.call_args[0] == ("list_bookmark_publications", {"p_user_id": "user-abc", "p_bookmark_type": "favorite"})
 
 
+def test_bookmark_state_reports_each_type(client):
+    c, mock_db = client
+    chain = mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value
+    chain.execute.return_value = MagicMock(data=[{"bookmark_type": "read_later"}])
+    resp = c.get(
+        "/api/me/articles/11111111-1111-1111-1111-111111111111/bookmarks",
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert resp.status_code == 200
+    assert resp.json() == {"favorite": False, "read_later": True}
+    mock_db.table.assert_called_with("user_bookmarks")
+    mock_db.table.return_value.select.assert_called_with("bookmark_type")
+    assert mock_db.table.return_value.select.return_value.eq.call_args[0] == ("user_id", "user-abc")
+    assert chain_eq_args(mock_db) == ("article_id", "11111111-1111-1111-1111-111111111111")
+    # Never the whole list RPC the reader used to call.
+    mock_db.rpc.assert_not_called()
+
+
+def chain_eq_args(mock_db):
+    return mock_db.table.return_value.select.return_value.eq.return_value.eq.call_args[0]
+
+
+def test_bookmark_state_empty_and_validation(client):
+    c, mock_db = client
+    chain = mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value
+    chain.execute.return_value = MagicMock(data=[])
+    headers = {"Authorization": f"Bearer {_token()}"}
+    resp = c.get("/api/me/articles/11111111-1111-1111-1111-111111111111/bookmarks", headers=headers)
+    assert resp.json() == {"favorite": False, "read_later": False}
+    assert c.get("/api/me/articles/not-a-uuid/bookmarks", headers=headers).status_code == 422
+    assert c.get("/api/me/articles/11111111-1111-1111-1111-111111111111/bookmarks").status_code == 401
+
+
 def test_list_bookmarks_rejects_invalid_type(client):
     c, _ = client
     resp = c.get(

@@ -17,6 +17,7 @@ import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError } from '../../ui/state/state';
 import { looksLikeHtml } from '../../shared/html';
+import { ToastService } from '../../ui/toast/toast';
 
 /**
  * Full-text reader.
@@ -38,6 +39,7 @@ export class ArticleReader implements OnInit {
   private articleService = inject(ArticleService);
   private me = inject(MeService);
   protected auth = inject(AuthService);
+  private toast = inject(ToastService);
 
   article = signal<Article | null>(null);
   loading = signal(true);
@@ -58,6 +60,9 @@ export class ArticleReader implements OnInit {
 
   /** Bookmark types the reader has toggled — see applyBookmarkState. */
   private touched = new Set<BookmarkType>();
+
+  /** Bookmark types with a write still in flight — see toggle. */
+  private pending = new Set<BookmarkType>();
 
   /** Article id the signed-in extras have already been run for. */
   private syncedFor: string | null = null;
@@ -117,30 +122,28 @@ export class ArticleReader implements OnInit {
    * article showed an empty star and clicking it looked like it did nothing (the
    * write is an upsert, so the state never actually changed).
    *
-   * Two whole-list fetches is more than this needs, but GET /api/me/bookmarks only
-   * takes a bookmark_type — there is no per-article membership check to call.
+   * One per-article lookup rather than both whole bookmark lists: the lists grow
+   * with every saved article, and past the API's row cap an older bookmark read
+   * back as missing.
    */
   private loadBookmarkState(articleId: string): void {
-    for (const type of ['favorite', 'read_later'] as const) {
-      this.me.listBookmarks(type).subscribe({
-        next: (list) =>
-          this.applyBookmarkState(
-            type,
-            list.some((a) => a.id === articleId),
-          ),
-        error: () => undefined,
-      });
-    }
+    this.me.bookmarkState(articleId).subscribe({
+      next: (state) => {
+        this.applyBookmarkState('favorite', state.favorite);
+        this.applyBookmarkState('read_later', state.read_later);
+      },
+      error: () => undefined,
+    });
   }
 
   /**
    * Applies a membership read, unless the reader has already toggled that type.
    *
-   * The buttons are live as soon as the article renders, which is before these
-   * reads land. Without the guard a click in that window races: the write
-   * succeeds and sets the signal true, then the older read — which observed the
-   * state from before the write — resolves and sets it back to false, leaving the
-   * UI disagreeing with the server until a reload.
+   * The buttons are live as soon as the article renders, which is before this
+   * read lands. Without the guard a click in that window races: the write
+   * flips the signal, then the older read — which observed the state from
+   * before the write — resolves and sets it back, leaving the UI disagreeing
+   * with the server until a reload.
    *
    * Guarding the read is better than disabling the buttons: nothing has to be
    * greyed out, and the user's expressed intent always wins over a snapshot taken
@@ -151,18 +154,35 @@ export class ArticleReader implements OnInit {
     this.flagFor(type).set(isMember);
   }
 
+  /**
+   * Optimistic toggle with rollback. A second click while that type's write is
+   * still in flight is ignored, so the request order can never disagree with
+   * what the button shows.
+   */
   toggle(type: BookmarkType): void {
     const a = this.article();
-    if (!a || !this.auth.session()) return;
+    if (!a || !this.auth.session() || this.pending.has(type)) return;
 
     // Recorded on intent, not on success — an in-flight read must lose to a click
     // that has already happened, whatever the write goes on to do.
     this.touched.add(type);
+    this.pending.add(type);
 
     const flag = this.flagFor(type);
-    const next = !flag();
+    const previous = flag();
+    const next = !previous;
+    flag.set(next);
     const request = next ? this.me.addBookmark(a.id, type) : this.me.removeBookmark(a.id, type);
-    request.subscribe({ next: () => flag.set(next) });
+    request.subscribe({
+      next: () => this.pending.delete(type),
+      error: () => {
+        this.pending.delete(type);
+        // Only roll back if this article is still the one on screen.
+        if (this.article()?.id === a.id) flag.set(previous);
+        const label = type === 'favorite' ? '收藏' : '稍後讀';
+        this.toast.danger(next ? `無法加入${label}，請稍後再試。` : `無法移除${label}，請稍後再試。`);
+      },
+    });
   }
 
   private flagFor(type: BookmarkType): WritableSignal<boolean> {

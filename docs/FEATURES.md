@@ -329,6 +329,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，`folder_id` 只看自己某個資料夾、`unfiled=true` 只看未分類（兩者同時給回 422，別人的資料夾 id 只會得到空結果），每筆帶 `is_read`／`read_at` |
 | GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
 | GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`） |
+| GET | `/me/articles/{article_id}/bookmarks` | 呼叫者自己對單篇文章的收藏狀態 `{favorite, read_later}`；閱讀頁用它取代讀兩份完整清單，文章不存在時回兩個 false |
 | POST | `/me/bookmarks` | 加入收藏（204） |
 | DELETE | `/me/bookmarks/{article_id}` | 移除收藏（204） |
 | GET | `/me/feed-feedback` | 猜你喜歡的持久化回饋清單（`feed_id`／`feedback_type`／`created_at`） |

@@ -248,6 +248,12 @@ export interface DiscoverResponse {
 
 export type BookmarkType = 'favorite' | 'read_later';
 
+/** GET /me/articles/{id}/bookmarks: the caller's membership for one article. */
+export interface BookmarkState {
+  favorite: boolean;
+  read_later: boolean;
+}
+
 /** One row of GET /recommendations — a Feed plus a short explanation of why
  * it was picked (TODO.md 推薦回饋持久化 "顯示推薦理由"), null when nothing
  * about the caller's signals drove the pick. */
