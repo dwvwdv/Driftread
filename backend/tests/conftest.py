@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "test-key")
 os.environ.setdefault("ADMIN_API_KEY", "test-admin-key")
-os.environ.setdefault("SUPABASE_JWT_SECRET", "test-jwt-secret-please-change")
+os.environ.setdefault("SUPABASE_JWT_SECRET", "test-jwt-secret-please-change-and-make-32-bytes-long")
 
 
 # Tests must not reach the internet: a resolver or a site being down would

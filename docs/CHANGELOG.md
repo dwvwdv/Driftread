@@ -401,3 +401,19 @@
 
 - 前端 `ng test`（948 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二三〇：backend 測試不再產生 550 筆警告（PR #292，2026-12-22）
+
+### 為什麼
+
+`pytest -W default` 跑一次有 551 筆警告，幾乎全是同兩種：`conftest.py` 的測試 JWT 金鑰只有 29 bytes，PyJWT 每次簽發／驗證都提醒低於 HS256 建議的 32 bytes；pytest-asyncio 提醒 `asyncio_default_fixture_loop_scope` 沒設定。真正需要注意的新警告會被這些淹沒
+
+### 做了什麼
+
+- `tests/conftest.py` 的預設測試金鑰改成其他測試檔早已使用的 32 bytes 以上版本（`conftest` 先載入，原本的 `setdefault` 讓那些檔案的長金鑰從未生效）
+- `pytest.ini` 設 `asyncio_default_fixture_loop_scope = function`，與 pytest-asyncio 未來的預設相同，行為不變
+- 剩下一筆是 Starlette 對 `httpx` 的 deprecation，來自套件本身，不在這次範圍
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2098 passed、4 skipped，`-W default` 下警告從 551 筆降到 1 筆
