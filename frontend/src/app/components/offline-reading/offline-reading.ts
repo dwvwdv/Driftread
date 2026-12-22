@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth';
 import { OfflineReadingService } from '../../offline/offline-reading';
@@ -10,7 +10,8 @@ import { stripHtml } from '../../shared/html';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ListKeys } from '../../shared/list-keys';
+import { ListKey, ListKeys } from '../../shared/list-keys';
+import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObEmpty, ObLoading } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
@@ -23,7 +24,7 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-offline-reading',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ListKeys, DatePipe, RouterLink, ObCallout, ObIcon, ObListRow, ObPageHeader, ObEmpty, ObLoading],
+  imports: [ShortcutHelp, ListKeys, DatePipe, RouterLink, ObCallout, ObIcon, ObListRow, ObPageHeader, ObEmpty, ObLoading],
   templateUrl: './offline-reading.html',
   styleUrl: './offline-reading.scss',
 })
@@ -58,4 +59,26 @@ export class OfflineReading {
   protected toggle(view: OfflineView, kind: OfflineKind): Promise<void> {
     return toggleOffline(this.offline, this.toast, view, kind);
   }
+
+  /** `m`／`f`／`s` on the focused title, the same letters 我的閱讀 uses; only
+   * while the row buttons are there (a signed-in session on this device). */
+  protected onListKey({ key, index }: ListKey): void {
+    const view = this.rows()[index]?.view;
+    if (!view || this.offline.mode() !== 'session') return;
+    const kind: OfflineKind | null = key === 'm' ? 'read' : key === 'f' ? 'favorite' : key === 's' ? 'read_later' : null;
+    if (kind) void this.toggle(view, kind);
+  }
+
+  /** 快捷鍵 panel (shared/shortcut-help.ts): what this page handles. */
+  protected showShortcuts = signal(false);
+  protected readonly shortcuts: readonly Shortcut[] = [
+    { keys: 'j／k', label: '下一篇／上一篇文章' },
+    { keys: 'Enter', label: '開啟焦點所在的文章' },
+    { keys: 'm', label: '切換已讀／未讀（登入中）' },
+    { keys: 'f', label: '收藏／取消收藏（登入中）' },
+    { keys: 's', label: '加入／移出稍後讀（登入中）' },
+    { keys: '/', label: '搜尋' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '關閉快捷鍵說明' },
+  ];
 }

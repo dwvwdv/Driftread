@@ -158,6 +158,7 @@ export class DailyDigest implements OnDestroy {
     { keys: 'Enter', label: '開啟焦點所在的文章' },
     { keys: 'm', label: '切換已讀／未讀' },
     { keys: '[／]', label: '前一天／後一天' },
+    { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '關閉快捷鍵說明' },
   ];

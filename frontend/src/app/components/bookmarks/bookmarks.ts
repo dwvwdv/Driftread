@@ -67,6 +67,7 @@ export class Bookmarks {
     { keys: 'j／k', label: '下一篇／上一篇文章' },
     { keys: 'Enter', label: '開啟焦點所在的文章' },
     { keys: 'm', label: '切換已讀／未讀' },
+    { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '關閉快捷鍵說明' },
   ];

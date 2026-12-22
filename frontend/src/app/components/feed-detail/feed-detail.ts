@@ -83,6 +83,7 @@ export class FeedDetail implements OnInit {
     { keys: 'Enter', label: '開啟焦點所在的文章' },
     { keys: 'm', label: '切換已讀／未讀（登入後）' },
     { keys: 'f', label: '收藏／取消收藏（登入後）' },
+    { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '關閉快捷鍵說明' },
   ];
