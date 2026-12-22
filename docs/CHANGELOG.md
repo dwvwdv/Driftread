@@ -620,7 +620,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
 
-## 階段一百：人工事件 API 的錯誤對應與列表測試補齊（PR_TBD，2026-12-22）
+## 階段一百：人工事件 API 的錯誤對應與列表測試補齊（PR #162，2026-12-22）
 
 ### 為什麼
 
