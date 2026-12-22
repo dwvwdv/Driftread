@@ -133,6 +133,23 @@ describe('ReadingStream', () => {
     expect(title.getTitle()).toBe('我的閱讀 — 漂流閱讀 Driftread');
   });
 
+  it('offers a reload when new articles arrived in the background', () => {
+    const { stream } = setup();
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.new-arrivals')).toBeNull();
+    (stream as unknown as { _newArrivals: { set(v: boolean): void } })._newArrivals.set(true);
+    fixture.detectChanges();
+    const banner = root.querySelector('.new-arrivals');
+    expect(banner?.textContent).toContain('有新文章進來');
+    getStreamCalls = [];
+    (banner?.querySelector('button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(getStreamCalls.length).toBe(1);
+    expect(root.querySelector('.new-arrivals')).toBeNull();
+  });
+
   it('hideRead filters already-read rows out of the rendered list', () => {
     const { page } = setup();
     expect(page.visibleItems().map((a) => a.id)).toEqual(['a', 'b']);

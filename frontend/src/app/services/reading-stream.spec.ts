@@ -107,6 +107,36 @@ describe('ReadingStreamService', () => {
     }
   });
 
+  it('flags new arrivals only when a background refresh finds more unread, until the list reloads', () => {
+    vi.useFakeTimers();
+    try {
+      const svc = setup();
+      TestBed.flushEffects();
+      svc.load({});
+      expect(svc.newArrivals()).toBe(false);
+
+      unreadSummary = { total_unread: 3, feeds: [{ feed_id: 'feed-1', feed_title: 'Feed One', unread_count: 3 }] };
+      svc.loadCounts(); // the reader's own refresh: no banner
+      expect(svc.totalUnread()).toBe(3);
+      expect(svc.newArrivals()).toBe(false);
+
+      unreadSummary = { total_unread: 5, feeds: [{ feed_id: 'feed-1', feed_title: 'Feed One', unread_count: 5 }] };
+      vi.advanceTimersByTime(6 * 60 * 1000);
+      expect(svc.totalUnread()).toBe(5);
+      expect(svc.newArrivals()).toBe(true);
+
+      svc.load({});
+      expect(svc.newArrivals()).toBe(false);
+
+      unreadSummary = { total_unread: 4, feeds: [{ feed_id: 'feed-1', feed_title: 'Feed One', unread_count: 4 }] };
+      vi.advanceTimersByTime(6 * 60 * 1000);
+      expect(svc.newArrivals()).toBe(false); // fewer: read somewhere else
+    } finally {
+      TestBed.resetTestingModule();
+      vi.useRealTimers();
+    }
+  });
+
   it('shows reads written elsewhere on its rows and reads the counts again', () => {
     const svc = setup();
     TestBed.flushEffects();

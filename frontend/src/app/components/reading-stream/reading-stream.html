@@ -126,6 +126,13 @@
     </p>
   }
 
+  @if (stream.newArrivals() && !stream.loading()) {
+    <div class="new-arrivals" role="status">
+      <span>有新文章進來</span>
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="reload()">重新整理</button>
+    </div>
+  }
+
   @if (stream.loading()) {
     <ob-loading label="讀取閱讀流中" />
   } @else if (error()) {
