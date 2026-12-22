@@ -83,7 +83,8 @@ test('successful connection displays feedback and stores the account snapshot', 
 test('request failure displays an actionable message', async () => {
   const h = optionsHarness({ request: async () => { throw new Error('無法連線，請稍後再試'); } });
   await h.handlers.save();
-  assert.equal(h.visibleMessage(), '無法連線，請稍後再試');
+  // A thrown fetch (network down) is reworded into what the reader can check.
+  assert.equal(h.visibleMessage(), '無法連線到 Driftread，請確認網路與 API 網址');
   assert.equal(h.local.readingCache, undefined);
 });
 
@@ -252,7 +253,7 @@ test('a newer failed candidate invalidates the old in-flight cache commit withou
   await Promise.all([first, second]);
   assert.deepEqual(Object.fromEntries(Object.entries(h.session).filter(([key]) => key !== 'connectionIntent')), oldSession);
   assert.deepEqual(h.local.readingCache, oldCache);
-  assert.equal(h.visibleMessage(), 'candidate failed');
+  assert.equal(h.visibleMessage(), '無法連線到 Driftread，請確認網路與 API 網址');
 });
 
 test('the latest successful connection wins when an older session write is still in flight', async () => {

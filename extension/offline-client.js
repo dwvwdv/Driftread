@@ -15,17 +15,35 @@ async function personalRequest(path, options = {}, expected = null, { candidate 
   // Candidate credentials are checked without replacing or clearing the active account.
   if (expected && !candidate && (await connection()).connectionId !== expected.connectionId) throw new Error('帳號已切換');
   if (!cfg.accessToken) throw new Error('請先連線帳號');
-  const response = await fetch(cfg.apiUrl.replace(/\/$/, '') + path, {
-    ...options, headers: { 'Content-Type': 'application/json',
-      Authorization: `Bearer ${cfg.accessToken}`, ...(options.headers || {}) },
-  });
+  let response;
+  try {
+    response = await fetch(cfg.apiUrl.replace(/\/$/, '') + path, {
+      ...options, headers: { 'Content-Type': 'application/json',
+        Authorization: `Bearer ${cfg.accessToken}`, ...(options.headers || {}) },
+    });
+  } catch {
+    // fetch's own TypeError ("Failed to fetch") says nothing a reader can act on.
+    throw new Error('無法連線到 Driftread，請確認網路與 API 網址');
+  }
   if (response.status === 401 || response.status === 403) {
     // Only erase the failing account; a new account may have connected in flight.
     if (!candidate) await clearConnection(cfg);
     throw new Error('登入已失效，請重新連線');
   }
-  if (!response.ok) { const error = new Error(`請求失敗 (${response.status})`); error.status = response.status; throw error; }
+  if (!response.ok) {
+    const reason = await readableDetail(response);
+    const error = new Error(reason ? `請求失敗 (${response.status})：${reason}` : `請求失敗 (${response.status})`);
+    error.status = response.status; throw error;
+  }
   return response.status === 204 ? null : response.json();
+}
+// The API's own short `detail` (e.g. why a feed can't be imported); a proxy's
+// HTML page or a validation array is left out.
+async function readableDetail(response) {
+  try {
+    const body = await response.json();
+    return typeof body?.detail === 'string' && body.detail.length <= 200 ? body.detail : '';
+  } catch { return ''; }
 }
 async function syncReading() {
   const cfg = await connection();
