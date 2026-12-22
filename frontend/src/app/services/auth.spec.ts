@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authClientOptions } from './auth';
+import { authClientOptions, signInMessage } from './auth';
 
 describe('authClientOptions', () => {
   it('matches the endpoint, headers and storage key supabase-js used', () => {
@@ -25,3 +25,13 @@ describe('authClientOptions', () => {
     expect(() => authClientOptions('ftp://example.com', 'k')).toThrow(/HTTP or HTTPS/);
   });
 });
+
+describe('signInMessage', () => {
+  it('says the failures a reader can hit in their language', () => {
+    expect(signInMessage({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe('Email 或密碼不正確');
+    expect(signInMessage({ code: 'email_not_confirmed' })).toBe('這個帳號的 Email 尚未驗證');
+    expect(signInMessage({ status: 429, message: 'Request rate limit reached' })).toBe('嘗試次數太多，請稍後再試');
+    expect(signInMessage({ message: 'Something internal' })).toBe('登入失敗，請稍後再試');
+  });
+});
+
