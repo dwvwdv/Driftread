@@ -62,6 +62,7 @@ describe('FeedDetail subscribe action', () => {
     unsubscribe: (id: string) => void;
   };
   let navCalls: unknown[][];
+  let lastFixture: ReturnType<typeof TestBed.createComponent<FeedDetail>>;
 
   beforeEach(() => {
     session = { user: { id: 'user-1' } };
@@ -102,6 +103,7 @@ describe('FeedDetail subscribe action', () => {
 
     const fixture = TestBed.createComponent(FeedDetail);
     fixture.detectChanges();
+    lastFixture = fixture;
 
     navCalls = [];
     const router = TestBed.inject(Router);
@@ -132,6 +134,20 @@ describe('FeedDetail subscribe action', () => {
 
     expect(subs.subscribeCalls).toEqual(['feed-1']);
     expect(navCalls).toEqual([]);
+  });
+
+  it('links a subscribed source to its own reading stream', () => {
+    setup();
+    const link = () =>
+      Array.from(lastFixture.nativeElement.querySelectorAll('a') as NodeListOf<HTMLAnchorElement>).find(
+        (a) => a.textContent?.trim() === '在我的閱讀中看',
+      );
+    expect(link()).toBeUndefined();
+
+    subs.subscribed.add('feed-1');
+    lastFixture = TestBed.createComponent(FeedDetail);
+    lastFixture.detectChanges();
+    expect(link()?.getAttribute('href')).toBe('/me/stream?feed=feed-1');
   });
 
   it('unsubscribes when already subscribed', () => {

@@ -429,7 +429,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | 路徑 | 元件 |
 |------|------|
 | `/` | `feed-list` |
-| `/feeds/:id` | `feed-detail` |
+| `/feeds/:id` | `feed-detail`（已訂閱時多一個「在我的閱讀中看」，連到只看這個來源的我的閱讀）|
 | `/articles/:id` | `article-reader`（從站內其他頁面進來時，「返回」回到上一頁並保留列表與捲動位置；直接開啟時仍是「返回信息源」。文章在「我的閱讀」已載入的列表裡時，底部顯示上一篇／下一篇，`j`／`k` 也能切換，切換時取代瀏覽紀錄，所以返回仍回到我的閱讀；已讀也經由閱讀流標記，列表與未讀數同步更新）|
 | `/recommendations` | `recommendations` |
 | `/discover` | `discover` |
