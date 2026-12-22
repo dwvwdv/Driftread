@@ -312,7 +312,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16，1982 項）；新測試連跑三次結果一致；`services/watchdog.py` 覆蓋率 86% → 97%（本機 `coverage`）；`scripts/check_docs.py` 通過。
 
-## 階段一〇六：閱讀頁標出文章的來源名稱（PR_TBD，2026-12-22）
+## 階段一〇六：閱讀頁標出文章的來源名稱（PR #168，2026-12-22）
 
 ### 為什麼
 
