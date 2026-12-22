@@ -86,7 +86,7 @@
         <a class="ob-btn ob-btn--ghost" routerLink="/me/stream">前往我的閱讀</a>
       </ob-empty>
     } @else {
-      <div class="list" appListKeys>
+      <div class="list" appListKeys [listKeys]="['m']" (listKey)="onListKey($event)">
         @for (row of rows(); track row.article.id) {
           <ob-list-row>
             <!-- Third-party title/summary: interpolation only. -->
@@ -117,6 +117,20 @@
             </div>
             <div rowMeta>
               <app-read-progress [articleId]="row.article.id" />
+              @if (row.article.is_read !== undefined) {
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+                  aria-keyshortcuts="m"
+                  [attr.aria-label]="'已讀：' + row.article.title"
+                  [attr.aria-pressed]="row.article.is_read"
+                  [title]="row.article.is_read ? '標為未讀' : '標為已讀'"
+                  [disabled]="isReadPending(row.article.id)"
+                  (click)="toggleRead(row.article)"
+                >
+                  <ob-icon name="check" [size]="14" />
+                </button>
+              }
             </div>
           </ob-list-row>
         }

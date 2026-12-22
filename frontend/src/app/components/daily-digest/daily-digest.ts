@@ -23,7 +23,8 @@ import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ListKeys } from '../../shared/list-keys';
+import { ListKey, ListKeys } from '../../shared/list-keys';
+import { ObIcon } from '../../ui/icon/icon';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObEmpty, ObError, ObLoading } from '../../ui/state/state';
@@ -57,7 +58,7 @@ function isCalendarDay(value: string | null): value is string {
 @Component({
   selector: 'app-daily-digest',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, ListKeys, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
+  imports: [ReadProgressChip, ListKeys, ObIcon, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
   templateUrl: './daily-digest.html',
   styleUrl: './daily-digest.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -168,6 +169,54 @@ export class DailyDigest implements OnDestroy {
         this.toast.danger(apiMessage(e, '標記已讀失敗'));
       },
     });
+  }
+
+  private readonly pendingRead = signal<ReadonlySet<string>>(new Set());
+  isReadPending = (id: string) => this.pendingRead().has(id);
+
+  /** One row's read state, from its button or `m` on its focused title: shown
+   * straight away and put back if the write fails. Rows carry a read state
+   * only signed in. */
+  toggleRead(article: DigestItem): void {
+    if (article.is_read === undefined || this.isReadPending(article.id)) return;
+    const wasRead = article.is_read;
+    const generation = this.generation;
+    const setRead = (value: boolean) => {
+      this.result.update((day) =>
+        day ? { ...day, items: day.items.map((a) => (a.id === article.id ? { ...a, is_read: value } : a)) } : day,
+      );
+      // Keep the day kept for the way back in step, as opened() does.
+      const key = this.loadedKey;
+      const owner = this.loadedFor;
+      const result = this.result();
+      if (key && owner && result) this.memory.remember(key, owner, result);
+    };
+    const setPending = (on: boolean) =>
+      this.pendingRead.update((ids) => {
+        const next = new Set(ids);
+        if (on) next.add(article.id);
+        else next.delete(article.id);
+        return next;
+      });
+    setPending(true);
+    setRead(!wasRead);
+    (wasRead ? this.me.markUnread(article.id) : this.me.markRead(article.id)).subscribe({
+      next: () => {
+        setPending(false);
+        this.readEvents.announce([article.id], !wasRead);
+      },
+      error: (e: unknown) => {
+        setPending(false);
+        if (generation !== this.generation) return;
+        setRead(wasRead);
+        this.toast.danger(apiMessage(e, wasRead ? '標為未讀失敗' : '標為已讀失敗'));
+      },
+    });
+  }
+
+  onListKey({ key, index }: ListKey): void {
+    const article = this.rows()[index]?.article;
+    if (key === 'm' && article) this.toggleRead(article);
   }
 
   /** Opening an article marks it read (the reader does that), so the row kept
