@@ -403,3 +403,27 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - backend `pytest`（含真 PostgreSQL，2083 passed，4 skipped）與 `scripts/check_docs.py` 通過；新增 `tests/test_search.py` 兩個端點案例與 `tests/test_search_text.py` 的切片、標示、跳脫案例
 - 未驗證：實際瀏覽器畫面
+
+## 階段一九八：我的閱讀可以選擇捲過的文章自動標為已讀（PR_TBD，2026-12-22）
+
+### 為什麼
+
+在「我的閱讀」一路往下瀏覽標題時，看過但不想點開的文章只能逐篇按已讀，或用「本頁全部已讀」連還沒看到的也一起標掉。RSS 閱讀器常見的「捲過即已讀」可以讓未讀數反映讀者真的看過的範圍
+
+### 做了什麼
+
+- 控制列多一個「捲過自動已讀」勾選框，預設關閉，選擇存在瀏覽器的 localStorage
+- 新的 `shared/scroll-past.ts`（`ScrollPast` 指令）：列先出現在畫面上、再從頂端離開才算捲過；從未出現的列（例如回到頁面時位置已在中段）與往回捲時從底部離開的列都不算。不支援 IntersectionObserver 的瀏覽器等同關閉
+- 捲過的未讀列先收集，約一秒後由 `ReadingStreamService.markIdsRead()` 合併成一次 `POST /me/reads/mark-all`；這是從 `markAllReadInView()` 抽出的同一套流程（樂觀更新、未讀數 delta、分批與部分失敗回滾），所以沒有新的競跑規則。離開頁面時立即送出佇列，換帳號或關閉選項時清掉
+- 「隱藏已讀」開著時不自動標記，勾選框也停用：已讀的列會立刻消失，畫面上方的列消失會把清單往上拉，接著的列又被判定為捲過，一路連鎖標掉
+- FEATURES 的 `/me/stream` 補上；spec 覆蓋指令的觸發條件、服務只送指定的未讀列，以及頁面的預設關閉、合併送出、記憶、隱藏已讀與離開時送出
+
+### 沒做的事
+
+- 只有「我的閱讀」；來源頁、每日閱讀等其他清單沒有這個選項
+- 設定依瀏覽器保存，不同步到帳號
+
+### 驗證
+
+- 前端 `ng test`（903 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器捲動（測試用假的 IntersectionObserver）

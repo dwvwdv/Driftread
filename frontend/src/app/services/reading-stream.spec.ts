@@ -381,6 +381,26 @@ describe('ReadingStreamService', () => {
     expect(svc.totalUnread()).toBe(1); // one unread row (a) cleared out of 2
   });
 
+  it('markIdsRead sends only the given unread, loaded ids', () => {
+    const svc = setup();
+    TestBed.flushEffects();
+    streamPage = {
+      items: [article('a'), article('b'), article('c', { is_read: true })],
+      next_cursor: null,
+    };
+    svc.load({});
+    const bodies: unknown[] = [];
+    me.markAllRead = (body: unknown) => {
+      bodies.push(body);
+      return of({ marked: 1 });
+    };
+
+    svc.markIdsRead(['b', 'c', 'not-loaded']);
+
+    expect(bodies).toEqual([{ article_ids: ['b'] }]);
+    expect(svc.items().map((a) => a.is_read)).toEqual([false, true, true]);
+  });
+
   it('markAllReadInView is a no-op when nothing is unread', () => {
     const svc = setup();
     streamPage = { items: [article('a', { is_read: true })], next_cursor: null };

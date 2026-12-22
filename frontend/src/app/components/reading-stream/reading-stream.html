@@ -61,6 +61,15 @@
         />
         隱藏已讀
       </label>
+      <label class="ob-checkbox" [title]="hideRead() ? '隱藏已讀時不會自動標記' : '往下捲過的文章自動標為已讀'">
+        <input
+          type="checkbox"
+          [checked]="autoRead()"
+          [disabled]="hideRead()"
+          (change)="onAutoRead($any($event.target).checked)"
+        />
+        捲過自動已讀
+      </label>
     </div>
 
     @if (mode() === 'timeline' && folderOptions().length > 0) {
@@ -148,6 +157,9 @@
           </div>
         }
         <ob-list-row
+          appScrollPast
+          [scrollPastEnabled]="autoRead() && !hideRead()"
+          (scrolledPast)="onScrolledPast(row.article)"
           [attr.id]="'stream-row-' + row.article.id"
           [class.is-selected]="row.article.id === selectedId()"
           [attr.aria-current]="row.article.id === selectedId() ? 'true' : null"

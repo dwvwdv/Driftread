@@ -662,7 +662,22 @@ export class ReadingStreamService {
    * count deltas for what is, server-side, the same single change.
    */
   markAllReadInView(onSuccess?: (marked: number) => void, onError?: (err: unknown) => void): void {
-    const targets = this._items().filter((a) => !a.is_read && !this.isPending(a.id));
+    this.markIdsRead(this._items().map((a) => a.id), onSuccess, onError);
+  }
+
+  /**
+   * markAllReadInView() narrowed to the given loaded articles: the rows
+   * 「捲過自動已讀」 collected as the reader scrolled past them, sent as one
+   * batch. Ids that aren't loaded, are already read, or have a write in
+   * flight are skipped, the same as there.
+   */
+  markIdsRead(
+    articleIds: readonly string[],
+    onSuccess?: (marked: number) => void,
+    onError?: (err: unknown) => void,
+  ): void {
+    const wanted = new Set(articleIds);
+    const targets = this._items().filter((a) => wanted.has(a.id) && !a.is_read && !this.isPending(a.id));
     if (!targets.length) {
       onSuccess?.(0);
       return;
