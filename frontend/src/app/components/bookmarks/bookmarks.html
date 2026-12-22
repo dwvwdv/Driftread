@@ -20,7 +20,13 @@
       <div class="list" appListKeys>
         @for (row of rows(); track row.article.id) {
           <ob-list-row>
-            <a rowTitle [routerLink]="['/articles', row.article.id]" [state]="{ walk: tab }">{{
+            <a
+              rowTitle
+              [class.is-read]="row.article.is_read"
+              [routerLink]="['/articles', row.article.id]"
+              [state]="{ walk: tab }"
+              (click)="opened(row.article)"
+              >{{
               row.article.title
             }}</a>
             <div rowLines>

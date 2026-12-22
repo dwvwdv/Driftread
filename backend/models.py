@@ -195,6 +195,8 @@ class ArticleSummary(BaseModel):
 class BookmarkedArticle(ArticleSummary):
     # The source's name for the saved list; None when the source row is gone.
     feed_title: str | None = None
+    # Whether the caller has read it (their own user_article_reads row).
+    is_read: bool = False
 
 
 class PaginatedBookmarks(BaseModel):
