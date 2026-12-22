@@ -383,3 +383,26 @@
 
 - 前端 `ng test`（886 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際手機上的分享選單與桌面瀏覽器的剪貼簿權限
+
+## 階段一八七：JWKS 端點連不上時回 503 而非 401，錯誤不再帶出外連訊息（PR_TBD，2026-12-22）
+
+### 為什麼
+
+ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點連不上時，`auth.py` 把 PyJWT 的例外訊息（含外連網址與 socket 錯誤）原樣放進 401 的回應，違反 AGENTS 的「錯誤回應不得帶出原始外連例外文字」；而且那是暫時中斷，回 401 會讓 MCP 用戶端與前端當成需要重新登入
+
+### 做了什麼
+
+- `PyJWKClientConnectionError` 改回 503「暫時無法驗證登入，請稍後再試」與 `Retry-After: 5`，log 只記例外類型
+- 其他 `PyJWKClientError`（例如找不到對應的 `kid`）維持 401，訊息固定，不帶程式庫原文
+- MCP 端點只在 401／403 附 `WWW-Authenticate: Bearer`；503 改帶原本的 `Retry-After`，不讓用戶端為一次中斷重新授權
+- SECURITY.md 新增 #40；測試覆蓋 503、回應與 log 不含錯誤原文、未知 `kid` 的固定訊息，以及 MCP 的 503 不附 challenge
+
+### 沒做的事
+
+- token 本身的驗證錯誤（過期、簽章不符）仍帶 PyJWT 的訊息，那段文字不含外連內容
+- 公開端點的選擇性登入（`get_optional_user`）在 503 時照舊當成未登入
+
+### 驗證
+
+- 後端 pytest（含 PostgreSQL，2044 passed、4 skipped）與 pyflakes 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式 Supabase JWKS 端點的實際中斷情境
