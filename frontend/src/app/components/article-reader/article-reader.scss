@@ -68,6 +68,14 @@ h1 {
   }
 }
 
+.author {
+  color: var(--text-dim);
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
 .sep {
   opacity: 0.6;
 }

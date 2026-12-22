@@ -538,6 +538,17 @@ describe('ArticleReader body extras', () => {
     expect(link.getAttribute('href')).toBe('/feeds/feed-1');
   });
 
+  it('links the author to a search of this source for the name, as text', () => {
+    const fixture = render({ author: 'Jane "JD" <i>Doe</i>' });
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('.meta a.author');
+    expect(link.textContent).toBe('Jane "JD" <i>Doe</i>');
+    expect(link.querySelector('i')).toBeNull();
+    const url = new URL(link.getAttribute('href') ?? '', 'https://x.example');
+    expect(url.pathname).toBe('/search');
+    expect(url.searchParams.get('q')).toBe('"Jane JD <i>Doe</i>"');
+    expect(url.searchParams.get('feed')).toBe('feed-1');
+  });
+
   it('leaves the source out when it has no name', () => {
     const fixture = render({ feed_title: null });
     expect(fixture.nativeElement.querySelector('.meta a.feed')).toBeNull();
