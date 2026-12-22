@@ -214,7 +214,18 @@ describe('OfflineReadingService', () => {
     const result = await svc.setState('a1', 'read', true);
     expect(result.queued).toBe(false);
     expect(svc.items()[0]).toMatchObject({ read: false, pending: [] });
-    expect(svc.error()).toContain('QuotaExceededError');
+    // IndexedDB's English internals stay out of the page.
+    expect(svc.error()).toBe('離線操作儲存失敗');
+  });
+
+  it('shows its own queueing refusal as written', async () => {
+    const svc = setup();
+    await initialSync(svc);
+    online.set(false);
+    TestBed.flushEffects();
+    const result = await svc.setState('not-cached', 'read', true);
+    expect(result.queued).toBe(false);
+    expect(svc.error()).toBe('這篇文章不在離線快取中');
   });
 
   it('switching account deletes A cache and queue; B never sends A operations', async () => {

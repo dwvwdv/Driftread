@@ -359,3 +359,22 @@
 ### 驗證
 
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段一五七：離線閱讀不再顯示 IndexedDB 的英文錯誤（PR #219，2026-12-22）
+
+### 為什麼
+
+延續階段一五五～一五六的錯誤訊息整理：離線閱讀排入操作失敗時，頁面直接顯示例外的 `message`。排隊本身的拒絕（文章不在快取、待同步已達上限）是寫給讀者的中文，但瀏覽器儲存失敗時拿到的是 IndexedDB 的英文內部訊息，例如「QuotaExceededError」「IndexedDB transaction aborted」
+
+### 做了什麼
+
+- 排隊的拒絕改用 `OfflineQueueError`，只有這類錯誤顯示原文；其他儲存錯誤一律顯示「離線操作儲存失敗」或「無法排入離線操作」
+- 原本斷言會顯示「QuotaExceededError」的測試改為斷言中文訊息，另外新增排隊拒絕仍顯示原文的測試
+
+### 沒做的事
+
+- 同步失敗的訊息本來就是中文，沒有改
+
+### 驗證
+
+- 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
