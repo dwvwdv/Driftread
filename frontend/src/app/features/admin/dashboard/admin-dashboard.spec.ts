@@ -141,6 +141,23 @@ describe('AdminDashboard operational snapshots', () => {
     expect(text).toContain('+2.0 MiB');
   });
 
+  it('says the health and discovery figures are unknown when they fail, not all clear', () => {
+    const fixture = dashboard({
+      stats: () => throwError(() => new Error('down')),
+      listUnhealthy: () => throwError(() => new Error('down')),
+    });
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('健康度狀態未知');
+    expect(text).not.toContain('沒有健康度偏低的信息源');
+    expect(text).toContain('發現統計未知');
+  });
+
+  it('still reports all clear when the health list loads empty', () => {
+    const text = dashboard().nativeElement.textContent;
+    expect(text).toContain('沒有健康度偏低的信息源');
+    expect(text).not.toContain('發現統計未知');
+  });
+
   it('keeps current storage usable if history cannot be loaded', () => {
     const fixture = dashboard({
       storageHistory: () => throwError(() => new Error('missing migration')),
