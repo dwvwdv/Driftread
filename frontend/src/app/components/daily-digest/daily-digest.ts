@@ -14,6 +14,9 @@ import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestItem, DigestService } from '../../services/digest';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
+import { MeService } from '../../services/me';
+import { ToastService } from '../../ui/toast/toast';
+import { apiMessage } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
@@ -60,6 +63,8 @@ export class DailyDigest implements OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private memory = inject(DigestMemory);
+  private me = inject(MeService);
+  private toast = inject(ToastService);
   /** Built for a back/forward step: the remembered day may be shown. */
   private readonly fromHistory = isHistoryNavigation(this.router);
   /** The day and zone the result on screen was asked for. */
@@ -121,6 +126,39 @@ export class DailyDigest implements OnDestroy {
         const key = this.loadedKey;
         untracked(() => this.memory.remember(key, owner, result));
       }
+    });
+  }
+
+  /** Articles of the day on screen still unread (known only from backends
+   * that send the read state). */
+  readonly unreadIds = computed(() =>
+    (this.result()?.items ?? []).filter((a) => a.is_read === false).map((a) => a.id),
+  );
+  readonly markingAll = signal(false);
+
+  /** 這天全部已讀: marks the day's unread articles read at once, shown read
+   * straight away and put back if the write fails. */
+  markDayRead(): void {
+    const ids = this.unreadIds();
+    const before = this.result();
+    if (!ids.length || !before || this.markingAll()) return;
+    const generation = this.generation;
+    const marked = new Set(ids);
+    this.markingAll.set(true);
+    this.result.set({ ...before, items: before.items.map((a) => (marked.has(a.id) ? { ...a, is_read: true } : a)) });
+    this.me.markAllRead({ article_ids: ids }).subscribe({
+      next: (result) => {
+        this.markingAll.set(false);
+        if (generation === this.generation) this.toast.info(`已標記 ${result.marked} 篇為已讀`);
+      },
+      error: (e: unknown) => {
+        this.markingAll.set(false);
+        if (generation !== this.generation) return;
+        this.result.update((day) =>
+          day ? { ...day, items: day.items.map((a) => (marked.has(a.id) ? { ...a, is_read: false } : a)) } : day,
+        );
+        this.toast.danger(apiMessage(e, '標記已讀失敗'));
+      },
     });
   }
 
