@@ -9,6 +9,7 @@ from database import get_client
 from models import (
     ArticleSummary,
     Bookmark,
+    BookmarkedArticle,
     BookmarkCreate,
     BookmarkLookup,
     BookmarkMembership,
@@ -434,7 +435,15 @@ def list_bookmarks_page(
     if position:
         params["p_cursor_created_at"], params["p_cursor_article_id"] = position
     rows = db.rpc("list_bookmark_publications_page", params).execute().data or []
-    items = [ArticleSummary(**row) for row in rows]
+    # Saved articles come from many sources; name them with one lookup per
+    # page (at most 100 ids) rather than changing the RPC's return type,
+    # which would need a DROP FUNCTION migration.
+    feed_ids = sorted({str(row["feed_id"]) for row in rows})
+    titles = {}
+    if feed_ids:
+        feeds = db.table("feeds").select("id,title").in_("id", feed_ids).execute().data or []
+        titles = {str(feed["id"]): feed["title"] for feed in feeds}
+    items = [BookmarkedArticle(**row, feed_title=titles.get(str(row["feed_id"]))) for row in rows]
     next_cursor = (
         encode_scoped_cursor(
             encode_keyset_cursor(

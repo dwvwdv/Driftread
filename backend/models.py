@@ -192,9 +192,14 @@ class ArticleSummary(BaseModel):
     current_revision_id: UUID | None = None
 
 
+class BookmarkedArticle(ArticleSummary):
+    # The source's name for the saved list; None when the source row is gone.
+    feed_title: str | None = None
+
+
 class PaginatedBookmarks(BaseModel):
     """GET /me/bookmarks/page: newest bookmark first, keyset paged."""
-    items: list[ArticleSummary]
+    items: list[BookmarkedArticle]
     next_cursor: str | None = None
 
 

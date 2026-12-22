@@ -128,6 +128,22 @@ describe('Bookmarks paging', () => {
     expect(fixture.nativeElement.textContent).not.toContain('載入更多');
   });
 
+  it('names each saved article\'s source and the article each 移除 is for', () => {
+    const { fixture } = setup();
+    requests[0].reply.next({
+      items: [{ ...article(1), feed_title: '<i>某部落格</i>' }, { ...article(2), feed_title: null }],
+      next_cursor: null,
+    });
+    fixture.detectChanges();
+    const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('a.feed'));
+    expect(links.length).toBe(1);
+    expect(links[0].textContent).toBe('<i>某部落格</i>');
+    expect(links[0].querySelector('i')).toBeNull();
+    expect(links[0].getAttribute('href')).toBe(`/feeds/${article(1).feed_id}`);
+    const remove: HTMLButtonElement = fixture.nativeElement.querySelector('[rowMeta] button');
+    expect(remove.getAttribute('aria-label')).toBe(`移除「${article(1).title}」`);
+  });
+
   it('drops a page that lands after a tab switch', () => {
     const { page } = setup();
     requests[0].reply.next({ items: [article(1)], next_cursor: 'c1' });

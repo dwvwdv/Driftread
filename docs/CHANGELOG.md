@@ -403,3 +403,27 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - 前端 `ng test` 全部通過（755 項，新增兩項：來源連結顯示未讀數且跟著後續變化更新、資料夾加總與 aria-label）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
+## 階段一一〇：收藏清單標出每篇文章的來源（PR_TBD，2026-12-22）
+
+### 為什麼
+
+收藏與稍後讀通常來自許多不同來源，但清單每列只有標題、作者、日期與摘要，看不出是哪個來源的。每列的「移除」按鈕也都叫「移除」，螢幕閱讀器使用者分不出要移除的是哪一篇。
+
+### 做了什麼
+
+- `GET /me/bookmarks/page` 的每筆多一個 `feed_title`：依這一頁出現的來源 id 查一次 `feeds`（一頁最多 100 筆，所以最多 100 個 id），不改 `list_bookmark_publications_page` 的回傳型別。改 RPC 的 `RETURNS TABLE` 需要 `DROP FUNCTION` 的新 migration，正式環境已經落後 12 支，不值得為一個欄位再加一支。
+- 收藏頁每列最前面顯示來源名稱並連到來源頁（第三方文字，只用插值）。
+- 「移除」按鈕加上 `aria-label`「移除「文章標題」」。
+- `docs/FEATURES.md` 的 API 表同步。
+
+### 沒做的事
+
+- 舊的 `GET /me/bookmarks`（只給還被 service worker 快取的舊前端用）沒有加來源名稱。
+- 空頁不查 `feeds`。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16），新增兩項：一頁只查一次 `feeds`、id 去重、找不到的來源回 `null`；空頁不查。
+- 前端 `ng test` 全部通過（新增一項：名稱以文字顯示並連到來源頁、沒有名稱時不顯示、移除按鈕帶文章標題）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器操作。
+

@@ -295,6 +295,37 @@ def test_bookmark_page_returns_cursor_only_when_full(client):
     assert params["p_cursor_created_at"] == "2026-12-10T10:00:00+00:00"
 
 
+def test_bookmark_page_names_each_source_with_one_lookup(client):
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    other = "44444444-4444-4444-4444-444444444444"
+    rows = [
+        _bookmark_row("11111111-1111-1111-1111-111111111111", "2026-12-11T10:00:00+00:00"),
+        _bookmark_row("33333333-3333-3333-3333-333333333333", "2026-12-10T10:00:00+00:00"),
+        dict(_bookmark_row("55555555-5555-5555-5555-555555555555", "2026-12-09T10:00:00+00:00"), feed_id=other),
+    ]
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=rows)
+    feeds = mock_db.table.return_value.select.return_value.in_
+    feeds.return_value.execute.return_value = MagicMock(
+        data=[{"id": "22222222-2222-2222-2222-222222222222", "title": "Example Blog"}])
+
+    resp = c.get("/api/me/bookmarks/page", headers=headers)
+
+    assert resp.status_code == 200
+    assert [item["feed_title"] for item in resp.json()["items"]] == ["Example Blog", "Example Blog", None]
+    mock_db.table.assert_called_once_with("feeds")
+    mock_db.table.return_value.select.assert_called_once_with("id,title")
+    feeds.assert_called_once_with("id", sorted(["22222222-2222-2222-2222-222222222222", other]))
+
+
+def test_bookmark_page_without_rows_skips_the_source_lookup(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+    resp = c.get("/api/me/bookmarks/page", headers={"Authorization": f"Bearer {_token()}"})
+    assert resp.status_code == 200
+    mock_db.table.assert_not_called()
+
+
 def test_bookmark_page_cursor_is_bound_to_type(client):
     c, mock_db = client
     headers = {"Authorization": f"Bearer {_token()}"}
