@@ -21,7 +21,7 @@ function optionsHarness({ granted = true, request, status = 200, initialSession 
   const requests = [];
   let connectionId = 0;
   const context = vm.createContext({
-    document: { getElementById: id => elements[id] }, URL, URLSearchParams,
+    document: { getElementById: id => elements[id] }, URL, URLSearchParams, atob,
     crypto: { randomUUID: () => `connection-${++connectionId}` },
     DriftreadOffline: Offline,
     chrome: {
@@ -310,3 +310,18 @@ test('a later candidate response still commits after an older session write fini
   assert.equal(h.session.accessToken, 'token-b');
   assert.equal(h.local.readingCache.account, 'b');
 });
+
+test('a server key pasted as the token is refused before it is stored or sent', async () => {
+  const h = optionsHarness();
+  const payload = Buffer.from(JSON.stringify({ iss: 'supabase', role: 'service_role' })).toString('base64url');
+  for (const key of ['sb_secret_abc', `eyJhbGciOiJIUzI1NiJ9.${payload}.sig`]) {
+    h.elements.accessToken.value = key;
+    await h.handlers.save();
+    assert.match(h.visibleMessage(), /伺服器金鑰/);
+    assert.equal(h.elements.accessToken.value, '');
+  }
+  assert.deepEqual(h.requests, []);
+  assert.equal(h.session.accessToken, undefined);
+  assert.equal(h.session.account, undefined);
+});
+
