@@ -36,6 +36,8 @@
       <ob-stat label="已拒絕" [value]="s.targets_rejected" />
     </div>
   </section>
+} @else {
+  <ob-empty message="發現統計未知：目前無法取得統計資料。" />
 }
 
 <section class="block">
@@ -328,7 +330,9 @@
 
 <section class="block">
   <ob-card heading="健康度警示" meta="HEALTH < 50" [flush]="true">
-    @if (unhealthy().length === 0) {
+    @if (unhealthyFailed()) {
+      <ob-empty message="健康度狀態未知：目前無法取得信息源健康度。" />
+    } @else if (unhealthy().length === 0) {
       <ob-empty message="沒有健康度偏低的信息源。" />
     } @else {
       <ul class="health">

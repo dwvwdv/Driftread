@@ -67,6 +67,8 @@ export class AdminDashboard implements OnInit {
 
   protected stats = signal<DiscoveryStats | null>(null);
   protected unhealthy = signal<FeedHealthSummary[]>([]);
+  /** The health list didn't load: the panel says so rather than reporting all clear. */
+  protected unhealthyFailed = signal(false);
   protected loading = signal(true);
   protected running = signal(false);
   protected discoveryAllowed = signal(false);
@@ -163,11 +165,15 @@ export class AdminDashboard implements OnInit {
       error: () => this.loading.set(false),
     });
 
+    this.unhealthyFailed.set(false);
     this.admin.listUnhealthy(50, 10).subscribe({
       next: (feeds) => this.unhealthy.set(feeds),
-      // Reported by AdminService; an empty warning list is a survivable state for
-      // this panel, so it does not block the page.
-      error: () => this.unhealthy.set([]),
+      // Reported by AdminService and kept to this panel, so it does not block the
+      // page — but it must not read as "no unhealthy sources".
+      error: () => {
+        this.unhealthy.set([]);
+        this.unhealthyFailed.set(true);
+      },
     });
   }
 
