@@ -354,7 +354,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不改寫查詢，搭配新的索引時中文詞查不到（英文與其他有空白的語言照常），不會報錯；需要回到舊行為時回滾 image 後再新增一支 migration 改回 `to_tsvector('simple', …)`，不要改這支檔案。
 
-## 文章搜尋依時間排序（PR #268）
+## 文章搜尋依時間排序與來源內搜尋（PR #268、#275）
 
 `20261222140000_search_recent.sql` 與 `20261222150000_search_feed.sql` 由 API 的 migration runner 套用，只新增 service-only 函式 `search_publications_recent`、`search_feed_publications`，不動資料表。舊版前端不帶 `sort`，行為不變。沒有新的環境變數或 Dashboard 設定。
 
