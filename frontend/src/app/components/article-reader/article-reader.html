@@ -156,6 +156,12 @@
             <span class="title">{{ p.title }}</span>
           </button>
         }
+        @if (nextUnreadInStream(); as u) {
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm next-unread" aria-keyshortcuts="n" (click)="goTo(u.id)">
+            <span class="label">下一篇未讀 <kbd>n</kbd></span>
+            <span class="title">{{ u.title }}</span>
+          </button>
+        }
         @if (nextInStream(); as n) {
           <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm next" aria-keyshortcuts="j" (click)="goTo(n.id)">
             <span class="label">下一篇 <kbd>j</kbd></span>

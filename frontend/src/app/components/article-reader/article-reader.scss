@@ -133,9 +133,19 @@ h1 {
     text-align: left;
   }
 
-  .next {
+  .next,
+  .next-unread {
     margin-left: auto;
     text-align: right;
+  }
+
+  .next-unread + .next {
+    margin-left: 0;
+  }
+
+  // Three across when 下一篇未讀 is offered.
+  &:has(.next-unread) button {
+    max-width: 32%;
   }
 
   .label {
