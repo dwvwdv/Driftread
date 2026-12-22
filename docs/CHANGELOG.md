@@ -345,7 +345,7 @@
 - backend `pytest`（含真 PostgreSQL，2084 passed，4 skipped）；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫套用（重寫 `articles`／`feeds` 兩張表，部署由使用者執行）
 
-## 階段二〇五：背景發現新文章時，我的閱讀提示重新整理（PR_TBD，2026-12-22）
+## 階段二〇五：背景發現新文章時，我的閱讀提示重新整理（PR #267，2026-12-22）
 
 ### 為什麼
 
