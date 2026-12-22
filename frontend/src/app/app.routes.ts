@@ -27,11 +27,15 @@ export const routes: Routes = [
       },
       {
         path: 'feeds/:id',
+        // Replaced by the feed's own name once it loads.
+        title: '信息源 — 漂流閱讀 Driftread',
         loadComponent: () =>
           import('./components/feed-detail/feed-detail').then((m) => m.FeedDetail),
       },
       {
         path: 'articles/:id',
+        // Replaced by the article's own title once it loads.
+        title: '文章 — 漂流閱讀 Driftread',
         loadComponent: () =>
           import('./components/article-reader/article-reader').then((m) => m.ArticleReader),
       },
