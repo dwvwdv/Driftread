@@ -392,3 +392,22 @@
 ### 驗證
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；pyflakes 只剩刻意保留的那一項；`scripts/check_docs.py` 通過
+
+## 階段一四八：前端開啟 `noUnusedLocals`，移除沒用到的 import 與變數（PR #210，2026-12-22）
+
+### 為什麼
+
+延續階段一四七在 backend 清掉沒用到的 import：前端以 `noUnusedLocals` 檢查時找到五處（`services/feed.ts` 的 `Feed`、`services/me.ts` 的 `ArticleSummary` 與 `Feed`、一個 spec 裡沒用到的解構變數，以及 `App` 只為了建立 `ThemeService` 而存在的私有欄位）。前端已經是 `strict`，把這項也交給編譯器檢查，之後不必再靠人工掃
+
+### 做了什麼
+
+- `tsconfig.json` 開啟 `noUnusedLocals`，`ng build` 與 `ng test` 都會檢查，app 與 spec 共用這份設定
+- 移除上面的 import 與變數；`App` 改在 constructor 呼叫 `inject(ThemeService)`，仍在啟動時套用儲存的主題
+
+### 沒做的事
+
+- 沒有開 `noUnusedParameters`：callback 的位置參數常常只用到後面幾個，開了要大量改名，收益不大
+
+### 驗證
+
+- `tsc -p tsconfig.app.json` 與 `tsconfig.spec.json` 無錯誤；前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過

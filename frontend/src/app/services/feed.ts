@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Feed, FeedWithArticles, PaginatedFeeds } from '../models';
+import { FeedWithArticles, PaginatedFeeds } from '../models';
 
 @Injectable({ providedIn: 'root' })
 export class FeedService {
