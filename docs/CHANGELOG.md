@@ -302,3 +302,27 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - 前端 `ng test` 全部通過（新增一項：第一頁與只改查詢參數時焦點不動，換到另一個路徑時焦點在 `<main>`）；`ng build` 通過（initial total 412.54 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際螢幕閱讀器與各瀏覽器的焦點框表現。
 
+## 階段一二四：frontend 容器拒絕公開 service_role／secret key（PR_TBD，2026-12-22）
+
+### 為什麼
+
+`frontend` 容器把 `SUPABASE_ANON_KEY` 原樣寫進每位訪客都能下載的 `env.js`。`.env` 裡 backend 用的 `SUPABASE_KEY`（service_role）就在旁邊，兩者一填錯，可以繞過 RLS 的金鑰就公開在網路上，而網站照常運作，完全沒有提示（見 `docs/SECURITY.md` #39）。TODO 的「檢查 public client 僅使用 publishable key」也還沒有任何自動檢查。
+
+### 做了什麼
+
+- `frontend/docker-entrypoint.d/15-render-driftread-env.sh` 產生 `env.js` 前檢查 key：`sb_secret_` 開頭，或舊式 JWT payload 的 `role` 是 `service_role`，就印出原因（不印 key）並結束，nginx 不啟動、不產生 `env.js`。輸出與範本路徑可用 `DRIFTREAD_ENV_OUT`／`DRIFTREAD_ENV_TEMPLATE` 覆寫，只為了測試；容器內預設不變。
+- `scripts/gen_env.py` 對同樣的情況與「和 `SUPABASE_KEY` 相同」提出警告。
+- 新增 `backend/tests/test_frontend_env_guard.py`，實際執行這支 sh：兩種伺服器 key 都拒絕、錯誤輸出不含 key、不產生檔案；anon JWT、publishable key、無法解析的值與空值照常輸出。
+- `docs/SECURITY.md` #39 與防線總覽、`docs/RUNBOOK.md` 部署說明、`TODO.md` 對應項目（部分完成）同步。
+
+### 沒做的事
+
+- 瀏覽器擴充的 key 由使用者自己填，不經過這個容器，沒有檢查；TODO 項目維持未完成。
+- JWT 只解 payload、不驗簽，目的只是認出填錯的 key。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）。本機沒有 `envsubst`，四個「照常輸出」的案例在沙箱裡被 skip；另用一個暫時的 `envsubst` 替身跑過六個案例全部通過，CI 的 runner 有真的 `envsubst`。
+- `scripts/check_docs.py` 通過。
+- 未驗證：實際 build 的 nginx 映像（busybox `sh`／`base64`）中執行；腳本只用 POSIX sh 與 `cut`／`tr`／`sed`／`base64 -d`。
+

@@ -20,6 +20,8 @@
 - `frontend` 的 Supabase 設定（`SUPABASE_URL` / `SUPABASE_ANON_KEY`）是容器啟動時由
   `frontend/docker-entrypoint.d` 寫進 `env.js`，不是 build time 編進 JS bundle——換帳號、
   換 project 只需要改 `.env` 再 `docker compose up -d frontend`，不必重新 build image。
+  `SUPABASE_ANON_KEY` 若是 `sb_secret_` 開頭或 role 為 `service_role` 的 JWT，`frontend` 容器會
+  拒絕啟動（`docker compose logs frontend` 會看到 `refusing to publish`），請改填 anon／publishable key。
 
 ## 一般部署（沒有動 DB schema／RLS／Supabase Dashboard 設定）
 
