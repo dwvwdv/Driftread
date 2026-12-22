@@ -6,9 +6,9 @@
   </ob-error>
 } @else if (article(); as a) {
   <div class="bar">
-    <a class="back" [routerLink]="['/feeds', a.feed_id]">
+    <a class="back" [routerLink]="['/feeds', a.feed_id]" (click)="back($event)">
       <ob-icon name="arrow-left" [size]="14" />
-      返回信息源
+      {{ canGoBack ? '返回' : '返回信息源' }}
     </a>
 
     @if (auth.session()) {

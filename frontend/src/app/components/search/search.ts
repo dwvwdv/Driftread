@@ -1,7 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
@@ -15,6 +16,16 @@ import { ObTabs } from '../../ui/tabs/tabs';
 import { ToastService } from '../../ui/toast/toast';
 
 const PAGE_SIZE = 20;
+/** Same cap as the input's maxlength and the backend's `q` limit. */
+const MAX_QUERY = 200;
+
+/** The part of the search that lives in the URL (`/search?q=&tab=&lang=&mine=`). */
+interface SearchParams {
+  q: string;
+  tab: number;
+  lang: string | null;
+  mine: boolean;
+}
 
 /**
  * Full-text search (TODO.md P2 「全文搜尋」): article and feed matches are two
@@ -51,6 +62,12 @@ export class Search {
   private search = inject(SearchService);
   private feedService = inject(FeedService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
+
+  /** Bumped per URL change so an older one still waiting on the session
+   * restore can't apply after a newer one. */
+  private paramsToken = 0;
 
   protected readonly tabs = ['文章', '來源'] as const;
   tabIndex = signal(0);
@@ -100,6 +117,15 @@ export class Search {
   private feedLoadedForKey: string | null = null;
 
   constructor() {
+    // The search lives in the URL so that coming back from an article (or
+    // reloading, or sharing the link) shows the same results instead of an
+    // empty page. User actions update state directly and then the URL; this
+    // subscription only acts when the URL says something different, i.e. on
+    // the first visit and on browser back/forward between two searches.
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed())
+      .subscribe((params) => void this.applyParams(params));
+
     // The language filter is a convenience narrowing, not a required part of
     // the page — leaving it unpopulated on failure still leaves search itself
     // usable, so this fetch has no error handler of its own.
@@ -121,8 +147,12 @@ export class Search {
     effect(() => {
       const userId = this.auth.session()?.user?.id ?? null;
       if (this.articlesIdentity === userId) return;
+      // The first run only records who is asking: a search the URL started
+      // before it already went out as that same identity.
+      const first = this.articlesIdentity === undefined;
       this.articlesIdentity = userId;
       if (!userId) this.subscribedOnly.set(false);
+      if (first) return;
       this.articleLoadedForKey = null;
       if (this.hasQuery && this.tabIndex() === 0) this.loadArticles();
     });
@@ -152,23 +182,102 @@ export class Search {
   submit(): void {
     const q = this.query.trim();
     if (!q) return;
+    const isNew = q !== this.activeQuery();
     this.activeQuery.set(q);
     this.loadActiveTab();
+    // A new query gets its own history entry, so back returns to the previous search.
+    this.syncUrl(isNew);
   }
 
   onTab(index: number): void {
     this.tabIndex.set(index);
     if (this.hasQuery) this.loadActiveTab();
+    this.syncUrl(false);
   }
 
   onLanguage(value: string): void {
     this.language.set(value || null);
     if (this.hasQuery) this.loadActiveTab();
+    this.syncUrl(false);
   }
 
   onSubscribedOnly(checked: boolean): void {
     this.subscribedOnly.set(checked);
     if (this.hasQuery && this.tabIndex() === 0) this.loadActiveTab();
+    this.syncUrl(false);
+  }
+
+  private get currentParams(): SearchParams {
+    return {
+      q: this.activeQuery(),
+      tab: this.tabIndex(),
+      lang: this.language(),
+      mine: this.subscribedOnly(),
+    };
+  }
+
+  private syncUrl(push: boolean): void {
+    const { q, tab, lang, mine } = this.currentParams;
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        q: q || null,
+        tab: tab === 1 ? 'feeds' : null,
+        lang,
+        mine: mine && tab === 0 ? '1' : null,
+      },
+      replaceUrl: !push,
+    });
+  }
+
+  private async applyParams(params: ParamMap): Promise<void> {
+    const token = ++this.paramsToken;
+    const next: SearchParams = {
+      q: (params.get('q') ?? '').trim().slice(0, MAX_QUERY),
+      tab: params.get('tab') === 'feeds' ? 1 : 0,
+      lang: params.get('lang') || null,
+      mine: params.get('mine') === '1',
+    };
+    // The subscriptions-only scope needs a signed-in caller, and a persisted
+    // session restores asynchronously; searching before it lands would go out
+    // anonymous and fail. An anonymous visitor simply gets the full catalogue.
+    if (next.mine && !this.signedIn()) {
+      await this.auth.ready;
+      if (token !== this.paramsToken) return;
+      next.mine = this.signedIn();
+    }
+    const current = this.currentParams;
+    if (
+      next.q === current.q &&
+      next.tab === current.tab &&
+      next.lang === current.lang &&
+      next.mine === current.mine
+    ) {
+      return;
+    }
+    this.query = next.q;
+    this.activeQuery.set(next.q);
+    this.tabIndex.set(next.tab);
+    this.language.set(next.lang);
+    this.subscribedOnly.set(next.mine);
+    if (this.hasQuery) {
+      this.loadActiveTab();
+      return;
+    }
+    // Back to a bare /search: drop the previous results and anything in flight.
+    this.articleGeneration++;
+    this.feedGeneration++;
+    this.articleLoadedForKey = this.feedLoadedForKey = null;
+    this.articleItems.set([]);
+    this.feedItems.set([]);
+    this.articleCursor.set(null);
+    this.feedCursor.set(null);
+    this.articleLoading.set(false);
+    this.feedLoading.set(false);
+    this.articleLoadingMore.set(false);
+    this.feedLoadingMore.set(false);
+    this.articleError.set('');
+    this.feedError.set('');
   }
 
   private loadActiveTab(): void {

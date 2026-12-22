@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { Search } from './search';
 import { AuthService } from '../../services/auth';
@@ -306,5 +307,132 @@ describe('Search', () => {
     p.submit();
     p.onSubscribedOnly(true);
     expect(p.articleEmptyMessage).toBe('你訂閱的來源裡沒有符合的文章。');
+  });
+});
+
+describe('Search URL state', () => {
+  let articleCalls: { q: string; language: string | null | undefined; scope: boolean }[];
+  let feedCalls: string[];
+  let navigations: { queryParams: Record<string, string | null>; replaceUrl: boolean }[];
+  let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+  let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
+  let resolveReady: () => void;
+
+  function setup(initial: Record<string, string> = {}, signedIn = false) {
+    articleCalls = [];
+    feedCalls = [];
+    navigations = [];
+    params = new BehaviorSubject(convertToParamMap(initial));
+    session = signal(signedIn ? { user: { id: 'user-1' } } : null);
+    const ready = new Promise<void>((resolve) => (resolveReady = resolve));
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Search],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
+        {
+          provide: Router,
+          useValue: {
+            navigate: (_c: unknown[], extras: { queryParams: Record<string, string | null>; replaceUrl: boolean }) => {
+              navigations.push({ queryParams: extras.queryParams, replaceUrl: extras.replaceUrl });
+              return Promise.resolve(true);
+            },
+          },
+        },
+        { provide: AuthService, useValue: { session, ready } },
+        {
+          provide: SearchService,
+          useValue: {
+            searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false) => {
+              articleCalls.push({ q, language, scope: mine });
+              return new Subject<PaginatedArticleSearchResults>();
+            },
+            searchFeeds: (q: string) => {
+              feedCalls.push(q);
+              return new Subject<PaginatedFeedSearchResults>();
+            },
+          },
+        },
+        { provide: FeedService, useValue: { getLanguages: () => of([]) } },
+        { provide: ToastService, useValue: { danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Search);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, fixture };
+  }
+
+  it('runs the search named in the URL on a direct visit', () => {
+    const { page } = setup({ q: ' rust ', lang: 'en' });
+    expect(page.query).toBe('rust');
+    expect(articleCalls).toEqual([{ q: 'rust', language: 'en', scope: false }]);
+    expect(navigations).toEqual([]);
+  });
+
+  it('opens the feeds tab from the URL', () => {
+    const { page } = setup({ q: 'go', tab: 'feeds' });
+    expect(page.tabIndex()).toBe(1);
+    expect(feedCalls).toEqual(['go']);
+    expect(articleCalls).toEqual([]);
+  });
+
+  it('pushes a history entry for a new query and replaces it for filters', () => {
+    const { page } = setup();
+    page.query = 'rust';
+    page.submit();
+    page.onLanguage('zh');
+    page.onTab(1);
+    expect(navigations).toEqual([
+      { queryParams: { q: 'rust', tab: null, lang: null, mine: null }, replaceUrl: false },
+      { queryParams: { q: 'rust', tab: null, lang: 'zh', mine: null }, replaceUrl: true },
+      { queryParams: { q: 'rust', tab: 'feeds', lang: 'zh', mine: null }, replaceUrl: true },
+    ]);
+    // Re-submitting the same query does not add another entry.
+    page.submit();
+    expect(navigations[3].replaceUrl).toBe(true);
+  });
+
+  it('does not search again when the URL catches up with the state', () => {
+    const { page } = setup();
+    page.query = 'rust';
+    page.submit();
+    params.next(convertToParamMap({ q: 'rust' }));
+    expect(articleCalls).toHaveLength(1);
+  });
+
+  it('follows back/forward to an earlier search and to a bare page', () => {
+    const { page } = setup({ q: 'rust' });
+    params.next(convertToParamMap({ q: 'go' }));
+    expect(page.query).toBe('go');
+    expect(articleCalls.map((c) => c.q)).toEqual(['rust', 'go']);
+
+    params.next(convertToParamMap({}));
+    expect(page.hasQuery).toBe(false);
+    expect(page.articleItems()).toEqual([]);
+  });
+
+  it('waits for the session restore before a subscriptions-only search', async () => {
+    const { page } = setup({ q: 'rust', mine: '1' });
+    expect(articleCalls).toEqual([]);
+
+    session.set({ user: { id: 'user-1' } });
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(page.subscribedOnly()).toBe(true);
+    expect(articleCalls[0]).toEqual({ q: 'rust', language: null, scope: true });
+  });
+
+  it('falls back to the whole catalogue when nobody is signed in', async () => {
+    const { page } = setup({ q: 'rust', mine: '1' });
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(page.subscribedOnly()).toBe(false);
+    expect(articleCalls).toEqual([{ q: 'rust', language: null, scope: false }]);
   });
 });

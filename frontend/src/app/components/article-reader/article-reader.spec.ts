@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ArticleReader } from './article-reader';
@@ -203,5 +204,75 @@ describe('ArticleReader bookmark state', () => {
     reader.toggle('favorite');
     expect(reader.favorited()).toBe(true);
     expect(added).toEqual(['favorite', 'favorite']);
+  });
+});
+
+describe('ArticleReader back link', () => {
+  function setup(navigationId: number | undefined) {
+    const backs: number[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        {
+          provide: Location,
+          useValue: {
+            getState: () => (navigationId === undefined ? null : { navigationId }),
+            back: () => backs.push(1),
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) } },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { fixture, backs };
+  }
+
+  function click(init: MouseEventInit = {}): MouseEvent {
+    return new MouseEvent('click', { button: 0, cancelable: true, ...init });
+  }
+
+  it('goes back in history when the reader came from inside the app', () => {
+    const { fixture, backs } = setup(3);
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('a.back');
+    expect(link.textContent?.trim()).toBe('返回');
+
+    const event = click();
+    fixture.componentInstance.back(event);
+    expect(backs).toEqual([1]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('keeps the source link for a direct visit', () => {
+    const { fixture, backs } = setup(1);
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('a.back');
+    expect(link.textContent?.trim()).toBe('返回信息源');
+
+    const event = click();
+    fixture.componentInstance.back(event);
+    expect(backs).toEqual([]);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('treats missing history state as a direct visit', () => {
+    const { fixture } = setup(undefined);
+    expect(fixture.componentInstance.canGoBack).toBe(false);
+  });
+
+  it('lets modified clicks open the source page', () => {
+    const { fixture, backs } = setup(2);
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
+      const event = click(init);
+      fixture.componentInstance.back(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(backs).toEqual([]);
   });
 });
