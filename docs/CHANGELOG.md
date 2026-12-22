@@ -570,7 +570,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - 前端 `ng test` 全部通過（新增 `pageTitle` 兩項、閱讀頁與來源頁各一項）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
 
-## 階段九十七：我的閱讀的時間流依日期分段（PR_TBD，2026-12-22）
+## 階段九十七：我的閱讀的時間流依日期分段（PR #159，2026-12-22）
 
 ### 為什麼
 
