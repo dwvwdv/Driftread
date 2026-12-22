@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FeedDetail } from './feed-detail';
-import { ArticleService } from '../../services/article';
+import { ArticleService, FeedPageMemory } from '../../services/article';
 import { FeedService } from '../../services/feed';
 import { MeService } from '../../services/me';
 import { RecommendationService } from '../../services/recommendation';
@@ -33,6 +33,9 @@ const feed: FeedWithArticles = {
 };
 
 const noArticles: PaginatedFeedArticles = { items: [], next_cursor: null };
+
+/** ArticleService's page memory, for tests that don't exercise it. */
+const noMemory = { rememberFeedPage: () => {}, restoreFeedPage: () => null };
 
 function makeArticle(overrides: Partial<FeedArticle> = {}): FeedArticle {
   return {
@@ -92,7 +95,7 @@ describe('FeedDetail subscribe action', () => {
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
         },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
-        { provide: ArticleService, useValue: { getArticles: () => of(noArticles) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(noArticles) } },
         { provide: MeService, useValue: {} },
         { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
         { provide: SubscriptionService, useValue: subs },
@@ -196,6 +199,7 @@ describe('FeedDetail article list', () => {
     firstPage = { items: [makeArticle()], next_cursor: 'cursor-1' };
     secondPage = { items: [makeArticle({ id: 'article-2' })], next_cursor: null };
     articleService = {
+      ...noMemory,
       calls: [],
       getArticles: (_feedId: string, cursor: string | null = null) => {
         articleService.calls.push(cursor);
@@ -343,6 +347,7 @@ describe('FeedDetail article list', () => {
     // authenticated is_read/is_bookmarked flags it just applied.
     const requests: Subject<PaginatedFeedArticles>[] = [];
     const controlledArticleService = {
+      ...noMemory,
       getArticles: () => {
         const subject = new Subject<PaginatedFeedArticles>();
         requests.push(subject);
@@ -412,6 +417,7 @@ describe('FeedDetail article list', () => {
     // must not leave it stuck "pending" forever either.
     const requests: Subject<PaginatedFeedArticles>[] = [];
     const controlledArticleService = {
+      ...noMemory,
       getArticles: () => {
         const subject = new Subject<PaginatedFeedArticles>();
         requests.push(subject);
@@ -492,7 +498,7 @@ describe('FeedDetail back link', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
         { provide: FeedService, useValue: { getFeed: () => of(feed) } },
-        { provide: ArticleService, useValue: { getArticles: () => of({ items: [], next_cursor: null }) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of({ items: [], next_cursor: null }) } },
         { provide: MeService, useValue: {} },
         { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
         { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
@@ -547,7 +553,7 @@ describe('FeedDetail missing source', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'gone' }) } } },
         { provide: FeedService, useValue: { getFeed: () => throwError(() => new HttpErrorResponse({ status })) } },
-        { provide: ArticleService, useValue: { getArticles: () => throwError(() => new HttpErrorResponse({ status })) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => throwError(() => new HttpErrorResponse({ status })) } },
         { provide: MeService, useValue: {} },
         { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
         { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
@@ -577,3 +583,106 @@ describe('FeedDetail missing source', () => {
   });
 });
 
+
+describe('FeedDetail back from an article', () => {
+  let stored: FeedPageMemory | null;
+  let calls: (string | null)[];
+  let feedCalls: number;
+  let feedResult: () => Observable<FeedWithArticles>;
+  let session: { user: { id: string } } | null;
+
+  beforeEach(() => {
+    stored = null;
+    session = { user: { id: 'user-1' } };
+    feedResult = () => of(feed);
+  });
+
+  function render() {
+    calls = [];
+    feedCalls = 0;
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
+        {
+          provide: FeedService,
+          useValue: {
+            getFeed: () => {
+              feedCalls++;
+              return feedResult();
+            },
+          },
+        },
+        {
+          provide: ArticleService,
+          useValue: {
+            rememberFeedPage: (m: FeedPageMemory) => (stored = m),
+            restoreFeedPage: (id: string, owner: string | null) =>
+              stored && stored.feedId === id && stored.owner === owner ? stored : null,
+            getArticles: (_id: string, cursor: string | null = null) => {
+              calls.push(cursor);
+              return of(
+                cursor
+                  ? { items: [makeArticle({ id: 'article-2', title: 'Article Two' })], next_cursor: null }
+                  : { items: [makeArticle()], next_cursor: 'cursor-1' },
+              );
+            },
+          },
+        },
+        { provide: MeService, useValue: {} },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: signal(session) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const titles = (fixture: ReturnType<typeof render>) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[rowTitle]')).map((a) =>
+      a.textContent?.trim(),
+    );
+
+  it('shows every loaded page again without fetching them', () => {
+    const first = render();
+    first.componentInstance.loadMoreArticles();
+    first.detectChanges();
+    expect(titles(first)).toEqual(['Article One', 'Article Two']);
+    first.destroy();
+
+    const back = render();
+    expect(calls).toEqual([]);
+    expect(titles(back)).toEqual(['Article One', 'Article Two']);
+    // The details still refresh in place.
+    expect(feedCalls).toBe(1);
+  });
+
+  it('shows the article that was opened as read', () => {
+    const first = render();
+    first.componentInstance.opened(first.componentInstance.articles()[0]);
+    first.destroy();
+
+    const back = render();
+    expect(back.componentInstance.articles()[0].is_read).toBe(true);
+  });
+
+  it('keeps the restored details when their refresh fails', () => {
+    render().destroy();
+    feedResult = () => throwError(() => new HttpErrorResponse({ status: 503 }));
+    const back = render();
+    expect((back.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Feed One');
+    expect(back.componentInstance.error()).toBe('');
+  });
+
+  it('starts over for another reader', () => {
+    render().destroy();
+    session = { user: { id: 'user-2' } };
+    render();
+    expect(calls).toEqual([null]);
+  });
+});

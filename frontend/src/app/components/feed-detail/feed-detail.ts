@@ -1,7 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
 import { DatePipe, Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArticleService } from '../../services/article';
 import { FeedService } from '../../services/feed';
@@ -91,7 +91,31 @@ export class FeedDetail implements OnInit {
    * the effect below still fires the very first load. */
   private articlesLoadedFor: string | null | undefined = undefined;
 
+  /** The page was rebuilt from what this tab last showed for this source. */
+  private restored = false;
+
   constructor() {
+    // Coming back from an article: show the rows (and loaded pages) that were
+    // on screen right away, before the router restores the scroll position.
+    const owner = this.auth.session()?.user?.id ?? null;
+    const memo = this.articleService.restoreFeedPage(this.feedId, owner);
+    if (memo) {
+      this.restored = true;
+      this.feed.set(memo.feed);
+      this.title.setTitle(pageTitle(memo.feed.title, '信息源'));
+      this.loading.set(false);
+      this.articles.set(memo.articles);
+      this.nextCursor.set(memo.nextCursor);
+      this.articlesLoading.set(false);
+      this.articlesLoadedFor = owner;
+    }
+    effect(() => {
+      this.feed();
+      this.articles();
+      this.nextCursor();
+      if (this.articlesLoading() || this.articlesError()) return;
+      untracked(() => this.rememberPage());
+    });
     // AuthService restores a persisted session asynchronously — `session()`
     // starts null even for an already-signed-in reader on a direct visit —
     // so a one-shot load in ngOnInit can go out anonymous, get back
@@ -130,11 +154,13 @@ export class FeedDetail implements OnInit {
   }
 
   ngOnInit(): void {
-    this.load();
+    this.load(this.restored);
   }
 
-  load(): void {
-    this.loading.set(true);
+  /** `quiet` refreshes a restored page's details in place: the restored
+   * header stays on screen meanwhile, and a failed refresh keeps it. */
+  load(quiet = false): void {
+    if (!quiet) this.loading.set(true);
     this.error.set('');
     this.notFound.set(false);
     this.feedService.getFeed(this.feedId).subscribe({
@@ -144,6 +170,7 @@ export class FeedDetail implements OnInit {
         this.loading.set(false);
       },
       error: (e: unknown) => {
+        if (quiet && !isMissing(e)) return;
         if (isMissing(e)) {
           this.notFound.set(true);
           this.title.setTitle(pageTitle(null, '找不到信息源'));
@@ -206,6 +233,27 @@ export class FeedDetail implements OnInit {
         this.articlesLoadingMore.set(false);
         this.toast.danger(apiMessage(err, '載入更多文章失敗'));
       },
+    });
+  }
+
+  /** Opening an article signed in marks it read (the reader does that), so the
+   * row this page keeps for the way back already shows it read. */
+  opened(article: FeedArticle): void {
+    if (!this.auth.session() || article.is_read) return;
+    this.patchArticle(article.id, { is_read: true });
+    // The page may be torn down before the effect above runs again.
+    this.rememberPage();
+  }
+
+  private rememberPage(): void {
+    const feed = this.feed();
+    if (!feed || this.articlesLoading() || this.articlesError()) return;
+    this.articleService.rememberFeedPage({
+      feedId: this.feedId,
+      owner: this.articlesLoadedFor ?? null,
+      feed,
+      articles: this.articles(),
+      nextCursor: this.nextCursor(),
     });
   }
 
