@@ -21,6 +21,7 @@ import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
+import { PlainTextPipe } from '../../shared/plain-text';
 
 /**
  * 猜你喜歡 — one card at a time: skip, like, or subscribe.
@@ -51,7 +52,7 @@ interface LastAnswer {
 @Component({
   selector: 'app-recommendations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
+  imports: [PlainTextPipe, RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
   templateUrl: './recommendations.html',
   styleUrl: './recommendations.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },

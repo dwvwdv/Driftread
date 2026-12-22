@@ -12,12 +12,14 @@ import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObPaginator } from '../../ui/paginator/paginator';
 import { ToastService } from '../../ui/toast/toast';
+import { PlainTextPipe } from '../../shared/plain-text';
 
 /** The feed catalogue. */
 @Component({
   selector: 'app-feed-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    PlainTextPipe,
     RouterLink,
     FormsModule,
     ObIcon,

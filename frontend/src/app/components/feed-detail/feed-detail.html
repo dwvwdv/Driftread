@@ -26,7 +26,7 @@
       <h1>{{ f.title }}</h1>
 
       @if (f.description) {
-        <p class="desc">{{ f.description }}</p>
+        <p class="desc">{{ f.description | plainText }}</p>
       }
 
       <div class="meta">

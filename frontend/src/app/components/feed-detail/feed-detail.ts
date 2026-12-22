@@ -22,6 +22,7 @@ import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
+import { PlainTextPipe } from '../../shared/plain-text';
 
 const ARTICLES_PAGE_SIZE = 20;
 
@@ -30,7 +31,7 @@ const ARTICLES_PAGE_SIZE = 20;
 @Component({
   selector: 'app-feed-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
+  imports: [PlainTextPipe, ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
   templateUrl: './feed-detail.html',
   styleUrl: './feed-detail.scss',
 })

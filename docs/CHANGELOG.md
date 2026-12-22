@@ -361,3 +361,20 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2129 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫的實際補值
+
+## 階段二五九：來源描述裡的標籤與 &amp; 不再原樣顯示（PR #321，2026-12-22）
+
+### 為什麼
+
+來源描述在匯入時直接存 feed 給的文字，不少 feed 在描述裡放 HTML 或轉義過的實體；目錄卡片、猜你喜歡與信息源頁以插值顯示，畫面上出現 `<p>`、`&amp;` 等字樣
+
+### 做了什麼
+
+- 新增 `shared/plain-text.ts` 的 `plainText` pipe：沿用既有的 `stripHtml()`（確定是 HTML 才去掉標籤、解碼實體、收斂空白），結果仍以插值顯示
+- 信息源目錄、猜你喜歡卡片與信息源頁的來源描述都經過這個 pipe；搜尋的來源結果原本就用 `stripHtml`
+- spec 覆蓋標籤、實體與本來就是文字的角括號
+
+### 驗證
+
+- 前端 `ng test`（966 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面
