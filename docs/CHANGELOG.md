@@ -347,7 +347,7 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - `node --test extension/tests/*.test.js` 全部通過（50 項，新增兩項：`serverKeyKind` 的各種輸入；設定頁對兩種伺服器金鑰都拒絕、沒有任何請求、session 沒有寫入）；`scripts/check_docs.py` 通過。
 - 未驗證：實際在瀏覽器載入擴充。
 
-## 階段一二六：frontend README 補上文字大小與快捷鍵的規則（PR_TBD，2026-12-22）
+## 階段一二六：frontend README 補上文字大小與快捷鍵的規則（PR #188，2026-12-22）
 
 ### 為什麼
 
