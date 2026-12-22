@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, Navigation, RouterLink, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { of, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
@@ -152,5 +154,54 @@ describe('DailyDigest', () => {
       expect(navigate.mock.calls.at(-1)?.[1]?.queryParams?.['day']).toBeNull();
       expect(navigate.mock.calls.at(-1)?.[1]?.replaceUrl).toBe(true);
     });
+  });
+});
+
+describe('DailyDigest back from an article', () => {
+  const item = (id: string) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed' });
+  const result: DailyDigestResult = { date: '2026-10-09', timezone: 'UTC', items: [item('a'), item('b')], truncated: false };
+
+  function render(memory: DigestMemory, history: boolean) {
+    const api = { get: vi.fn().mockReturnValue(of(result)), rss: vi.fn() };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DailyDigest],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: signal({ user: { id: 'a' } }) } },
+        { provide: DigestService, useValue: api },
+        { provide: DigestMemory, useValue: memory },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ day: '2026-10-09', tz: 'UTC' }) } },
+        },
+      ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue(
+      history ? ({ trigger: 'popstate', extras: {} } as Navigation) : null,
+    );
+    const fixture = TestBed.createComponent(DailyDigest);
+    fixture.detectChanges();
+    return { fixture, api };
+  }
+
+  it('shows the same day again without asking for it', () => {
+    const memory = new DigestMemory();
+    render(memory, false).fixture.destroy();
+    const { fixture, api } = render(memory, true);
+    expect(api.get).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.result()?.items.map((a) => a.id)).toEqual(['a', 'b']);
+  });
+
+  it('asks again when opened from a link', () => {
+    const memory = new DigestMemory();
+    render(memory, false).fixture.destroy();
+    expect(render(memory, false).api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the reader which day an article was opened from', () => {
+    const { fixture } = render(new DigestMemory(), false);
+    const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);
+    expect(link.state).toEqual({ walk: 'digest', key: digestKey('2026-10-09', 'UTC') });
   });
 });
