@@ -299,7 +299,7 @@
 
 - backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
 
-## 階段一五四：OPML 匯入結果的逐筆失敗原因改成中文（PR_TBD，2026-12-22）
+## 階段一五四：OPML 匯入結果的逐筆失敗原因改成中文（PR #216，2026-12-22）
 
 ### 為什麼
 
