@@ -359,7 +359,7 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 - backend `pytest`（含真 PostgreSQL）2103 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 Blogger 等來源的重抓結果
 
-## 階段二三九：feed 標題裡的 &amp;、&#8217; 等轉義不再原樣顯示（PR_TBD，2026-12-22）
+## 階段二三九：feed 標題裡的 &amp;、&#8217; 等轉義不再原樣顯示（PR #301，2026-12-22）
 
 ### 為什麼
 
