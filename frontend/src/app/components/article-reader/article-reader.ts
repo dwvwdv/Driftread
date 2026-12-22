@@ -111,6 +111,15 @@ export class ArticleReader implements OnInit {
     const items = this.stream.items();
     return i >= 0 && i < items.length - 1 ? items[i + 1] : null;
   });
+  /** The next article down the stream that is still unread — `n` skips the
+   * ones already read, which j would walk through one by one. Only offered
+   * when it is not simply the next article. */
+  nextUnreadInStream = computed(() => {
+    const i = this.streamIndex();
+    if (i < 0) return null;
+    const found = this.stream.items().slice(i + 1).find((a) => !a.is_read) ?? null;
+    return found && found.id !== this.nextInStream()?.id ? found : null;
+  });
 
   /** Rough minutes to read the body shown (content, else the summary). */
   readingTime = computed(() => {
@@ -226,7 +235,7 @@ export class ArticleReader implements OnInit {
   }
 
   /**
-   * j/k walk the stream; v opens the original in a new tab; +/- change the
+   * j/k walk the stream, n jumps to the next unread; v opens the original in a new tab; +/- change the
    * text size; m toggles read,
    * s toggles 稍後讀 and f toggles 收藏 (those three signed in only) — the
    * same letters the reading stream uses.
@@ -251,10 +260,23 @@ export class ArticleReader implements OnInit {
       else this.toggle(event.key === 's' ? 'read_later' : 'favorite');
       return;
     }
-    const next = event.key === 'j' ? this.nextInStream() : event.key === 'k' ? this.prevInStream() : null;
+    const next =
+      event.key === 'j'
+        ? this.nextInStream()
+        : event.key === 'k'
+          ? this.prevInStream()
+          : event.key === 'n'
+            ? (this.nextUnreadInStream() ?? this.nextUnreadOrNext())
+            : null;
     if (!next) return;
     event.preventDefault();
     this.goTo(next.id);
+  }
+
+  /** `n` when the next article is itself unread: that one. */
+  private nextUnreadOrNext() {
+    const next = this.nextInStream();
+    return next && !next.is_read ? next : null;
   }
 
   load(id: string = this.currentId): void {

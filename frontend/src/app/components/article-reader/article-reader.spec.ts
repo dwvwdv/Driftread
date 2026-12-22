@@ -374,6 +374,37 @@ describe('ArticleReader stream navigation', () => {
     expect(navigations.map((n) => n.commands[1])).toEqual(['c', 'a']);
   });
 
+  it('offers and jumps with n to the next unread article, skipping read ones', () => {
+    const { reader, land, navigations, fixture } = setup([
+      streamItem('a'),
+      streamItem('b'),
+      streamItem('c', true),
+      streamItem('d'),
+    ]);
+    land('b');
+    fixture.detectChanges();
+    expect(reader.nextInStream()?.id).toBe('c');
+    expect(reader.nextUnreadInStream()?.id).toBe('d');
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('nav.stream-nav .next-unread');
+    expect(button.textContent).toContain('標題 d');
+
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'n' }));
+    expect(navigations.map((n) => n.commands[1])).toEqual(['d']);
+  });
+
+  it('n goes to the next article when that one is unread, and does nothing past the last unread', () => {
+    const next = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+    next.land('b');
+    expect(next.reader.nextUnreadInStream()).toBeNull();
+    next.reader.onKeydown(new KeyboardEvent('keydown', { key: 'n' }));
+    expect(next.navigations.map((n) => n.commands[1])).toEqual(['c']);
+
+    const none = setup([streamItem('a'), streamItem('b'), streamItem('c', true)]);
+    none.land('b');
+    none.reader.onKeydown(new KeyboardEvent('keydown', { key: 'n' }));
+    expect(none.navigations).toEqual([]);
+  });
+
   it('shows nothing for an article outside the stream or when signed out', () => {
     const outside = setup([streamItem('a')]);
     outside.land('b');
