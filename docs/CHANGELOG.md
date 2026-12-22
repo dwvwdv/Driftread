@@ -432,7 +432,7 @@
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
 
-## 階段一五〇：導覽列的目前頁面標上 `aria-current="page"`（PR_TBD，2026-12-22）
+## 階段一五〇：導覽列的目前頁面標上 `aria-current="page"`（PR #212，2026-12-22）
 
 ### 為什麼
 
