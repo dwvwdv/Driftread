@@ -58,6 +58,10 @@
 
     @if (loadingSources()) {
       <ob-loading label="讀取目錄來源中" />
+    } @else if (sourcesFailed() && sources().length === 0) {
+      <ob-error message="無法讀取目錄來源。">
+        <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="loadSources()">重試</button>
+      </ob-error>
     } @else if (sources().length === 0) {
       <ob-empty message="尚無目錄來源。" />
     } @else {
@@ -121,6 +125,10 @@
 
   @if (loadingTargets()) {
     <ob-loading label="讀取佇列中" />
+  } @else if (targetsFailed()) {
+    <ob-error message="無法讀取待探測佇列。">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="loadTargets()">重試</button>
+    </ob-error>
   } @else if (targets().length === 0) {
     <ob-empty message="這個狀態下沒有項目。" />
   } @else {

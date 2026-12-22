@@ -93,6 +93,10 @@
 </div>
 @if (loading()) {
   <ob-loading label="讀取清理清單中" />
+} @else if (loadFailed()) {
+  <ob-error message="無法讀取清理清單。">
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+  </ob-error>
 } @else if (!items().length) {
   <ob-empty message="沒有符合條件的項目；可切換「全部項目」或其他分組依據。" />
 } @else {
