@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 import os
 import time
 from services.articles import IngestResult
@@ -110,6 +112,7 @@ def test_discover_import_rejects_private_url(client):
         headers={"Authorization": f"Bearer {_token()}"},
     )
     assert resp.status_code == 400
+    assert resp.json()["detail"] == "這個網址指向內部網路，不能抓取"
     # Must fail before ever touching the database.
     mock_db.table.assert_not_called()
 
@@ -313,3 +316,24 @@ def test_discover_import_stores_the_resolved_language(client):
 
     assert resp.status_code == 200
     assert create.call_args[0][1]["language"] == "en"
+
+
+@pytest.mark.parametrize(
+    "internal, shown",
+    [
+        ("Empty URL", "請輸入網址"),
+        ("Unsupported scheme: ftp", "只支援 http 與 https 網址"),
+        ("Refusing to connect 'x.test' to private/loopback address", "這個網址指向內部網路，不能抓取"),
+        ("DNS resolution failed for 'x.test'", "找不到這個網域，請確認網址是否正確"),
+        ("Response exceeds 5242880 bytes", "網頁太大，無法分析"),
+        ("Too many redirects (> 5)", "網址轉址太多次，無法分析"),
+        ("Redirect (302) missing Location header", "網址轉址不完整，無法分析"),
+        ("something new", "無法分析這個網址"),
+    ],
+)
+def test_discovery_errors_are_shown_in_the_readers_words(internal, shown):
+    from routers.discover import _reader_message
+    from services.feed_discovery import DiscoveryError
+
+    assert _reader_message(DiscoveryError(internal)) == shown
+

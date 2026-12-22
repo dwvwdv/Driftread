@@ -278,3 +278,23 @@
 ### 驗證
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
+
+## 階段一五三：Auto-discover 的網址錯誤改用讀者看得懂的中文，不回內部訊息（PR_TBD，2026-12-22）
+
+### 為什麼
+
+延續階段一五二：`POST /discover` 與 `POST /discover/import` 遇到網址驗證或抓取的 `DiscoveryError` 時，把例外文字原樣當成 `detail` 回給讀者，例如「Refusing to connect 'x' to private/loopback address」「DNS resolution failed for 'x'」「Response exceeds 5242880 bytes」。這些是寫給日誌與測試看的英文訊息，帶著主機名稱與內部上限；`/discover` 是公開端點，訊息也不該透露伺服器那端的解析結果細節
+
+### 做了什麼
+
+- `routers/discover.py` 依訊息的固定開頭對應成中文：「請輸入網址」「只支援 http 與 https 網址」「網址缺少網域」「這個網址指向內部網路，不能抓取」「找不到這個網域，請確認網址是否正確」「這個網站不允許抓取」「網頁太大，無法分析」「網址轉址太多次，無法分析」「網址轉址不完整，無法分析」；認不得的訊息一律「無法分析這個網址」，不回原文
+- `DiscoveryError` 本身的訊息不變，日誌與其他呼叫端（後台、探索管線）照舊
+- `test_discover.py` 檢查私有網址匯入回中文訊息，並逐一檢查對應表與預設值
+
+### 沒做的事
+
+- 後台匯入（`routers/admin.py`）仍回原始訊息，管理員需要那些細節
+
+### 驗證
+
+- backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
