@@ -318,7 +318,7 @@
 - 後端 pytest（含 PostgreSQL，2042 passed、4 skipped）；前端 `ng test`（879 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式 Supabase 與實際瀏覽器操作
 
-## 階段一八四：每日閱讀可以把這一天全部標為已讀（PR_TBD，2026-12-22）
+## 階段一八四：每日閱讀可以把這一天全部標為已讀（PR #246，2026-12-22）
 
 ### 為什麼
 
