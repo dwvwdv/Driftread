@@ -551,6 +551,36 @@ export class ArticleReader implements OnInit {
     this.progress.save(this.owner(), a.id, fraction);
   }
 
+  /** The system share sheet where there is one (phones, the installed app),
+   * otherwise a copy of the link. */
+  readonly canShare = typeof this.document.defaultView?.navigator?.share === 'function';
+
+  /**
+   * Shares the original article: that is the page anyone can open, signed in
+   * or not. A link that isn't a web address falls back to this page.
+   */
+  async share(): Promise<void> {
+    const a = this.article();
+    const nav = this.document.defaultView?.navigator;
+    if (!a || !nav) return;
+    const url = isWebUrl(a.url) ? a.url : this.document.location.href;
+    if (this.canShare) {
+      try {
+        await nav.share({ title: a.title, url });
+      } catch (e) {
+        // Closing the share sheet is not a failure.
+        if (!(e instanceof DOMException && e.name === 'AbortError')) this.toast.danger('無法分享這篇文章');
+      }
+      return;
+    }
+    try {
+      await nav.clipboard.writeText(url);
+      this.toast.info('已複製原文連結');
+    } catch {
+      this.toast.danger('無法複製連結');
+    }
+  }
+
   resume(): void {
     const at = this.resumeAt();
     const view = this.document.defaultView;

@@ -1034,3 +1034,69 @@ describe('ArticleReader reading progress', () => {
     ]);
   });
 });
+
+describe('ArticleReader share', () => {
+  function setup() {
+    const toasts: string[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        provideRouter([]),
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
+        {
+          provide: ReadingStreamService,
+          useValue: { items: () => [], hasMore: () => false, loadingMore: () => false, selectedId: signal(null) },
+        },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        { provide: ToastService, useValue: { info: (t: string) => toasts.push(t), danger: (t: string) => toasts.push(t) } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: ARTICLE.id })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { fixture, toasts };
+  }
+
+  // jsdom has no clipboard; define one per test and take it away after.
+  const setClipboard = (value: unknown) =>
+    Object.defineProperty(navigator, 'clipboard', { value, configurable: true });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (navigator as { clipboard?: unknown }).clipboard;
+  });
+
+  it('copies the original link where the browser has no share sheet', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+    const { fixture, toasts } = setup();
+    expect(fixture.componentInstance.canShare).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).querySelector('.share')?.textContent?.trim()).toBe('複製連結');
+    await fixture.componentInstance.share();
+    expect(writeText).toHaveBeenCalledWith('https://example.com/post');
+    expect(toasts).toEqual(['已複製原文連結']);
+  });
+
+  it('says so when the link cannot be copied', async () => {
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error('denied')) });
+    const { fixture, toasts } = setup();
+    await fixture.componentInstance.share();
+    expect(toasts).toEqual(['無法複製連結']);
+  });
+
+  it('uses the share sheet where there is one, and a closed sheet is no error', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'));
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    try {
+      const { fixture, toasts } = setup();
+      expect(fixture.componentInstance.canShare).toBe(true);
+      await fixture.componentInstance.share();
+      expect(share).toHaveBeenCalledWith({ title: ARTICLE.title, url: 'https://example.com/post' });
+      expect(toasts).toEqual([]);
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+  });
+});
