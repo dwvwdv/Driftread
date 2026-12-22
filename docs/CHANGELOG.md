@@ -270,3 +270,26 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - `ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
+## 階段一〇四：閱讀頁加上 v 開原文與 f 收藏快捷鍵（PR_TBD，2026-12-22）
+
+### 為什麼
+
+我的閱讀用 v 在新分頁開原文、m／s 切換已讀與稍後讀；從列表進到閱讀頁後，m／s 還在，v 卻沒了，收藏也只能用滑鼠點。讀者常見的動作是「讀到一半想看原文或先收起來」，同一組字母在兩頁表現不同容易按錯。
+
+### 做了什麼
+
+- 閱讀頁新增 `v`：在新分頁開原文，只接受 http(s) 網址（`javascript:`、`data:` 等一律不開），與我的閱讀相同；不需登入。
+- 閱讀頁新增 `f`：切換收藏（需登入），走原本的樂觀更新與失敗回滾。
+- 收藏按鈕與頁尾的原文連結加上提示（title）與 `aria-keyshortcuts`。
+- `isWebUrl()` 從 `reading-stream.ts` 搬到 `shared/html.ts`，兩頁共用。
+
+### 沒做的事
+
+- 我的閱讀沒有加 `f`：列表上沒有收藏按鈕，按鍵會改到看不到的狀態。
+- 閱讀頁沒有另做快捷鍵說明面板，提示放在按鈕的 title。
+
+### 驗證
+
+- 前端 `ng test` 全部通過（751 項，新增 f 與 v 兩項，含 `javascript:` 網址不開）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器操作。
+

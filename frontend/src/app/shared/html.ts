@@ -161,3 +161,13 @@ export function stripHtml(value: string | null | undefined): string {
   // upstream becomes visible text rather than a parsed tag.
   return decodeEntities(withoutTags).replace(WS_RE, ' ').trim();
 }
+
+/** Only open http(s) links from feed data — never javascript: or data: URLs. */
+export function isWebUrl(url: string): boolean {
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
