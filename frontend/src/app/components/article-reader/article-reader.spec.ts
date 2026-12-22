@@ -508,6 +508,29 @@ describe('ArticleReader body extras', () => {
     localStorage.removeItem('driftread_reader_text_scale');
   });
 
+  it('toggles a shortcut list with ? and the footer button, and closes it with Escape', () => {
+    const fixture = render({});
+    const el: HTMLElement = fixture.nativeElement;
+    const reader = fixture.componentInstance;
+    expect(el.querySelector('#reader-shortcuts')).toBeNull();
+
+    reader.onKeydown(new KeyboardEvent('keydown', { key: '?' }));
+    fixture.detectChanges();
+    const panel = el.querySelector('#reader-shortcuts')!;
+    // Signed out here, so the keys that need an account are not listed.
+    expect(panel.textContent).toContain('在新分頁開啟原文');
+    expect(panel.textContent).not.toContain('切換已讀');
+    expect(el.querySelector('.foot .keys')!.getAttribute('aria-expanded')).toBe('true');
+
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(el.querySelector('#reader-shortcuts')).toBeNull();
+
+    el.querySelector<HTMLButtonElement>('.foot .keys')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('#reader-shortcuts')).not.toBeNull();
+  });
+
   it('omits the reading time when there is no text', () => {
     const fixture = render({ content: null, summary: null });
     expect(fixture.nativeElement.querySelector('.meta').textContent).not.toContain('分鐘');

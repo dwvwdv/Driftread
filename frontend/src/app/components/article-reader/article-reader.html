@@ -122,7 +122,28 @@
         {{ a.url }}
         <ob-icon name="external" [size]="12" />
       </a>
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm keys"
+        aria-keyshortcuts="?"
+        [attr.aria-expanded]="showShortcuts()"
+        aria-controls="reader-shortcuts"
+        (click)="showShortcuts.set(!showShortcuts())"
+      >
+        快捷鍵
+      </button>
     </footer>
+
+    @if (showShortcuts()) {
+      <section id="reader-shortcuts" class="shortcuts" aria-label="鍵盤快捷鍵">
+        <dl>
+          @for (s of visibleShortcuts(); track s.keys) {
+            <dt><kbd>{{ s.keys }}</kbd></dt>
+            <dd>{{ s.label }}</dd>
+          }
+        </dl>
+      </section>
+    }
 
     @if (prevInStream() || nextInStream()) {
       <!-- Third-party titles: interpolation only. -->

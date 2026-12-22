@@ -241,8 +241,36 @@ export class ArticleReader implements OnInit {
    * s toggles 稍後讀 and f toggles 收藏 (those three signed in only) — the
    * same letters the reading stream uses.
    */
+  showShortcuts = signal(false);
+
+  /** Shortcut table, also rendered by the help panel so the two can't drift. */
+  readonly shortcuts: readonly { keys: string; label: string; signedIn?: boolean }[] = [
+    { keys: 'j／k', label: '我的閱讀的下一篇／上一篇' },
+    { keys: 'n', label: '我的閱讀的下一篇未讀' },
+    { keys: 'v', label: '在新分頁開啟原文' },
+    { keys: 'm', label: '切換已讀／未讀', signedIn: true },
+    { keys: 's', label: '加入／移出稍後讀', signedIn: true },
+    { keys: 'f', label: '收藏／取消收藏', signedIn: true },
+    { keys: '+／-', label: '放大／縮小文字' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+  ];
+
+  visibleShortcuts = computed(() =>
+    this.shortcuts.filter((s) => !s.signedIn || !!this.auth.session()),
+  );
+
   onKeydown(event: KeyboardEvent): void {
     if (ignoreShortcut(event, this.document)) return;
+    if (event.key === '?') {
+      event.preventDefault();
+      this.showShortcuts.update((v) => !v);
+      return;
+    }
+    if (event.key === 'Escape' && this.showShortcuts()) {
+      event.preventDefault();
+      this.showShortcuts.set(false);
+      return;
+    }
     if (event.key === '+' || event.key === '=' || event.key === '-') {
       event.preventDefault();
       if (event.key === '-') this.textSize.shrink();
