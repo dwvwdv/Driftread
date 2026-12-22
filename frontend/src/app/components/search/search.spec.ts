@@ -227,6 +227,18 @@ describe('Search', () => {
     expect(toasts).toEqual(['收藏失敗']);
   });
 
+  it('marks the searched words in result titles', () => {
+    const page = setup();
+    page.query = 'rust -go';
+    page.submit();
+    detect();
+    articleResponses[0].next(resultPage([articleResult(1, { title: 'Rust 與 Go 的比較' })]));
+    detect();
+    const marks = Array.from(root.querySelectorAll('a[rowTitle] mark')).map((m) => m.textContent);
+    expect(marks).toEqual(['Rust']);
+    expect(root.querySelector('a[rowTitle]')?.textContent?.trim()).toBe('Rust 與 Go 的比較');
+  });
+
   it('explains the query syntax next to the box', () => {
     setup();
     const input = root.querySelector('input[type=search]') as HTMLInputElement;

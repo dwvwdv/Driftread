@@ -16,7 +16,7 @@ import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { pageTitle } from '../../shared/page-title';
 import { isHistoryNavigation } from '../../shared/page-memory';
-import { highlightSegments } from '../../shared/highlight';
+import { highlightSegments, markTerms, queryTerms } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKey, ListKeys } from '../../shared/list-keys';
 import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
@@ -132,9 +132,13 @@ export class Search {
     { keys: 'Esc', label: '關閉快捷鍵說明' },
   ];
 
+  /** The search's words, for marking them in result titles. */
+  private terms = computed(() => queryTerms(this.activeQuery()));
+
   articleRows = computed(() =>
     this.articleItems().map((article) => ({
       article,
+      titleSegments: markTerms(article.title, this.terms()),
       preview: stripHtml(article.snippet ?? article.summary),
       // Matched terms are shown highlighted when the server sent a snippet.
       segments: highlightSegments(article.snippet),
@@ -158,6 +162,7 @@ export class Search {
   feedRows = computed(() =>
     this.feedItems().map((feed) => ({
       feed,
+      titleSegments: markTerms(feed.title, this.terms()),
       preview: stripHtml(feed.snippet ?? feed.description),
       segments: highlightSegments(feed.snippet),
     })),

@@ -1,4 +1,4 @@
-import { highlightSegments } from './highlight';
+import { highlightSegments, markTerms, queryTerms } from './highlight';
 
 describe('highlightSegments', () => {
   it('keeps matched terms and the spaces around them', () => {
@@ -27,5 +27,35 @@ describe('highlightSegments', () => {
     ]);
     expect(highlightSegments(null)).toEqual([]);
     expect(highlightSegments('<b></b>')).toEqual([]);
+  });
+});
+
+describe('queryTerms', () => {
+  it('keeps phrases and words, drops excluded ones and or', () => {
+    expect(queryTerms('rust "web assembly" -go OR 中文 -"bad phrase"')).toEqual(['rust', 'web assembly', '中文']);
+    expect(queryTerms('   ')).toEqual([]);
+  });
+});
+
+describe('markTerms', () => {
+  it('marks every case-insensitive occurrence, a phrase before a word inside it', () => {
+    expect(markTerms('Rust and WebAssembly: rust everywhere', ['rust', 'web', 'webassembly'])).toEqual([
+      { text: 'Rust', hit: true },
+      { text: ' and ', hit: false },
+      { text: 'WebAssembly', hit: true },
+      { text: ': ', hit: false },
+      { text: 'rust', hit: true },
+      { text: ' everywhere', hit: false },
+    ]);
+  });
+
+  it('finds CJK words inside a title and leaves an unmatched title whole', () => {
+    expect(markTerms('台灣半導體產業', ['半導體'])).toEqual([
+      { text: '台灣', hit: false },
+      { text: '半導體', hit: true },
+      { text: '產業', hit: false },
+    ]);
+    expect(markTerms('Nothing here', ['rust'])).toEqual([{ text: 'Nothing here', hit: false }]);
+    expect(markTerms('', ['rust'])).toEqual([]);
   });
 });

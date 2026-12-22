@@ -100,9 +100,8 @@
               [routerLink]="['/articles', row.article.id]"
               [state]="articleWalk ?? undefined"
               (click)="opened(row.article)"
+              ><!-- Matches wrapped by interpolation, never [innerHTML]. -->@for (seg of row.titleSegments; track $index) {@if (seg.hit) {<mark>{{ seg.text }}</mark>} @else {{{ seg.text }}}}</a
             >
-              {{ row.article.title }}
-            </a>
             <div rowLines>
               <span>
                 <!-- Third-party name: interpolation only. -->
@@ -180,7 +179,9 @@
       <div class="list" appListKeys>
         @for (row of feedRows(); track row.feed.id) {
           <ob-list-row>
-            <a rowTitle [routerLink]="['/feeds', row.feed.id]">{{ row.feed.title }}</a>
+            <a rowTitle [routerLink]="['/feeds', row.feed.id]"
+              >@for (seg of row.titleSegments; track $index) {@if (seg.hit) {<mark>{{ seg.text }}</mark>} @else {{{ seg.text }}}}</a
+            >
             <div rowLines>
               <span>
                 @if (row.feed.category) {
