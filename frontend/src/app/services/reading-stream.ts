@@ -249,6 +249,7 @@ export class ReadingStreamService {
       this._countsBaselineAsOf = -1;
       this._countDeltas = [];
       this._countsLatestIssuedAsOf = -1;
+      this._newArrivals.set(false);
       if (userId) this.loadCounts();
     });
 
@@ -281,8 +282,15 @@ export class ReadingStreamService {
   private refreshCountsIfStale(maxAgeMs: number): void {
     if (!this.loadedFor || this._countsLoading()) return;
     if (Date.now() - this._countsIssuedAt < maxAgeMs) return;
-    this.loadCounts();
+    this.loadCounts(undefined, true);
   }
+
+  /** A background count refresh found more unread articles than before:
+   * new ones arrived since the list was loaded. 我的閱讀 offers a reload;
+   * the list itself is never swapped under the reader. Cleared by the next
+   * list load. */
+  private _newArrivals = signal(false);
+  readonly newArrivals = this._newArrivals.asReadonly();
 
   /**
    * A read or unread the server confirmed for a write made elsewhere: shown on
@@ -367,7 +375,7 @@ export class ReadingStreamService {
     });
   }
 
-  loadCounts(onError?: (err: unknown) => void): void {
+  loadCounts(onError?: (err: unknown) => void, background = false): void {
     this._countsIssuedAt = Date.now();
     const requestedFor = this.loadedFor;
     const asOf = this.beginFetch();
@@ -385,6 +393,7 @@ export class ReadingStreamService {
         // overwriting the badge with pre-write totals right after the
         // caller was told the refresh failed.
         if (asOf < this._countsLatestIssuedAsOf) return;
+        const before = this._countsLoaded() ? this._totalUnread() : null;
         this._countsBaselineTotal = summary.total_unread;
         this._countsBaselineFeeds = summary.feeds;
         this._countsBaselineAsOf = asOf;
@@ -394,6 +403,7 @@ export class ReadingStreamService {
         // of ticket.
         this._countDeltas = this._countDeltas.filter((d) => d.pending || d.confirmedAt > asOf);
         this.recomputeCounts();
+        if (background && before !== null && this._totalUnread() > before) this._newArrivals.set(true);
         this._countsLoaded.set(true);
         this._countsLoading.set(false);
       },
@@ -418,6 +428,7 @@ export class ReadingStreamService {
     const key = ReadingStreamService.filterKey(filters);
     this._loadedFilters = filters;
     this._loadedPage = null;
+    this._newArrivals.set(false);
     this._loading.set(true);
     // A fresh load supersedes any load-more in flight for the previous
     // generation — that request's own callback will now bail out on the

@@ -116,3 +116,15 @@ ob-list-row.is-selected {
   letter-spacing: 1px;
   color: var(--text-dim);
 }
+
+.new-arrivals {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--border-width) solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-strong);
+}
