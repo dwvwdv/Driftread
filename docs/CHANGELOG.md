@@ -345,7 +345,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 - backend `pytest`（含真 PostgreSQL）2127 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫中既有 Untitled 來源的實際更新
 
-## 階段二五八：來源缺少的描述與網站網址在抓取時補上（PR_TBD，2026-12-22）
+## 階段二五八：來源缺少的描述與網站網址在抓取時補上（PR #320，2026-12-22）
 
 ### 為什麼
 
