@@ -8,6 +8,7 @@ import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
+import { SearchResultsMemory } from '../../services/search-results-memory';
 import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
@@ -65,6 +66,7 @@ interface SearchParams {
 export class Search {
   private auth = inject(AuthService);
   private search = inject(SearchService);
+  private results = inject(SearchResultsMemory);
   private feedService = inject(FeedService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -348,7 +350,7 @@ export class Search {
   private restoreArticles(): boolean {
     const key = this.searchKey;
     if (!isHistoryNavigation(this.router)) return false;
-    const memo = this.search.results.restore(`articles\u0000${key}`, this.owner);
+    const memo = this.results.restore(`articles\u0000${key}`, this.owner);
     if (memo?.kind !== 'articles') return false;
     this.articleGeneration++;
     this.articleLoadedForKey = key;
@@ -363,7 +365,7 @@ export class Search {
   private restoreFeeds(): boolean {
     const key = this.searchKey;
     if (!isHistoryNavigation(this.router)) return false;
-    const memo = this.search.results.restore(`feeds\u0000${key}`, this.owner);
+    const memo = this.results.restore(`feeds\u0000${key}`, this.owner);
     if (memo?.kind !== 'feeds') return false;
     this.feedGeneration++;
     this.feedLoadedForKey = key;
@@ -378,7 +380,7 @@ export class Search {
   private rememberArticles(): void {
     const key = this.articleLoadedForKey;
     if (!key || this.articleLoading() || this.articleError()) return;
-    this.search.results.remember(`articles\u0000${key}`, this.owner, {
+    this.results.remember(`articles\u0000${key}`, this.owner, {
       kind: 'articles',
       items: this.articleItems(),
       cursor: this.articleCursor(),
@@ -388,11 +390,18 @@ export class Search {
   private rememberFeeds(): void {
     const key = this.feedLoadedForKey;
     if (!key || this.feedLoading() || this.feedError()) return;
-    this.search.results.remember(`feeds\u0000${key}`, this.owner, {
+    this.results.remember(`feeds\u0000${key}`, this.owner, {
       kind: 'feeds',
       items: this.feedItems(),
       cursor: this.feedCursor(),
     });
+  }
+
+  /** Tells the article reader which results it was opened from, so 上一篇／
+   * 下一篇 walk them. */
+  get articleWalk(): { walk: 'search'; key: string } | null {
+    const key = this.articleLoadedForKey;
+    return key ? { walk: 'search', key: `articles\u0000${key}` } : null;
   }
 
   /** Opening an article signed in marks it read (the reader does that), so the
