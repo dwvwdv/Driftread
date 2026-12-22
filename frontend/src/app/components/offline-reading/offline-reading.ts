@@ -50,6 +50,10 @@ export class OfflineReading {
     }
   }
 
+  protected titleOf(view: OfflineView): string {
+    return view.article.title || '（無標題）';
+  }
+
   protected toggle(view: OfflineView, kind: OfflineKind): Promise<void> {
     return toggleOffline(this.offline, this.toast, view, kind);
   }

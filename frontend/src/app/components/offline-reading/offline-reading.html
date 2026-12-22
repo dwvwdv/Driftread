@@ -59,7 +59,7 @@
     @for (row of rows(); track row.view.article.id) {
       <ob-list-row [class.is-read]="row.view.read">
         <a rowTitle [routerLink]="['/me/offline', row.view.article.id]">{{
-          row.view.article.title || '（無標題）'
+          titleOf(row.view)
         }}</a>
         <div rowLines>
           <span>
@@ -80,6 +80,7 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
+              [attr.aria-label]="(row.view.read ? '標為未讀：' : '標為已讀：') + titleOf(row.view)"
               (click)="toggle(row.view, 'read')"
             >
               {{ row.view.read ? '標為未讀' : '標為已讀' }}
@@ -87,6 +88,7 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
+              [attr.aria-label]="(row.view.favorite ? '已收藏：' : '收藏：') + titleOf(row.view)"
               [attr.aria-pressed]="row.view.favorite"
               (click)="toggle(row.view, 'favorite')"
             >
@@ -96,6 +98,7 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
+              [attr.aria-label]="(row.view.readLater ? '已加入稍後讀：' : '稍後讀：') + titleOf(row.view)"
               [attr.aria-pressed]="row.view.readLater"
               (click)="toggle(row.view, 'read_later')"
             >
