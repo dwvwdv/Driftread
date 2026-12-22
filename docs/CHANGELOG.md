@@ -271,7 +271,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - `scripts/check_docs.py` 通過
 - 歸檔內容與 master 原文逐字比對一致
 
-## 階段一九二：文章頁的上一篇／下一篇邏輯拆成 ReaderWalk（PR_TBD，2026-12-22）
+## 階段一九二：文章頁的上一篇／下一篇邏輯拆成 ReaderWalk（PR #254，2026-12-22）
 
 ### 為什麼
 
