@@ -160,7 +160,7 @@ describe('FeedList combined category/language/tag filtering', () => {
     component.filterByTag('security');
 
     // filterByTag itself triggers the reload — page, pageSize, category, language, tag, search.
-    expect(getFeedsCalls).toEqual([[1, 20, 'News', 'en', 'security', undefined]]);
+    expect(getFeedsCalls).toEqual([[1, 20, 'News', 'en', 'security', undefined, 'newest']]);
     expect(component.tag).toBe('security');
   });
 
@@ -245,13 +245,26 @@ describe('FeedList URL state', () => {
 
   it('loads the page and filters named in the URL, once', () => {
     const list = setup({ q: 'rust', category: 'Tech', tag: 'go', page: '3', size: '50' });
-    expect(calls).toEqual([[3, 50, 'Tech', undefined, 'go', 'rust']]);
+    expect(calls).toEqual([[3, 50, 'Tech', undefined, 'go', 'rust', 'newest']]);
     expect(list.search).toBe('rust');
   });
 
   it('ignores a page or size it cannot use', () => {
     setup({ page: '-2', size: '7' });
-    expect(calls).toEqual([[1, 20, undefined, undefined, undefined, undefined]]);
+    expect(calls).toEqual([[1, 20, undefined, undefined, undefined, undefined, 'newest']]);
+  });
+
+  it('orders the catalogue from the URL, keeps the order when filters are cleared and drops an unknown one', () => {
+    const list = setup({ sort: 'articles' });
+    expect(calls.at(-1)?.[6]).toBe('articles');
+    list.category = 'News';
+    list.clearFilters();
+    expect(list.sort).toBe('articles');
+    expect(list.hasFilters).toBe(false);
+    expect((navigations.at(-1) as { queryParams: Record<string, unknown> }).queryParams['sort']).toBe('articles');
+
+    params.next(convertToParamMap({ sort: 'random' }));
+    expect(list.sort).toBe('newest');
   });
 
   it('writes filters and page back to the URL, replacing the entry', () => {
@@ -260,8 +273,8 @@ describe('FeedList URL state', () => {
     list.onSearch();
     list.onPage(2);
     expect(navigations).toEqual([
-      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, page: null, size: null }, replaceUrl: true },
-      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, page: 2, size: null }, replaceUrl: true },
+      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, sort: null, page: null, size: null }, replaceUrl: true },
+      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, sort: null, page: 2, size: null }, replaceUrl: true },
     ] as never);
     params.next(convertToParamMap({ category: 'News', page: '2' }));
     expect(calls).toHaveLength(3); // initial + two actions, no extra for the echo

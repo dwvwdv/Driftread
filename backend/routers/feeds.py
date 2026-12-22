@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -32,6 +33,7 @@ def list_feeds(
     language: str | None = None,
     tag: str | None = None,
     search: str | None = Query(default=None, max_length=200),
+    sort: Literal["newest", "articles", "title"] = "newest",
     db: Client = Depends(get_client),
 ) -> PaginatedFeeds:
     offset = (page - 1) * page_size
@@ -48,7 +50,15 @@ def list_feeds(
         pattern = escape_postgrest_literal(f"%{search}%")
         query = query.or_(f"title.ilike.{pattern},description.ilike.{pattern}")
 
-    result = query.range(offset, offset + page_size - 1).order("created_at", desc=True).execute()
+    # 最新收錄 (default), 文章最多 or 名稱. Each order ends on id so page N
+    # and N+1 never share or skip a source that ties on the first column.
+    if sort == "articles":
+        query = query.order("article_count", desc=True)
+    elif sort == "title":
+        query = query.order("title")
+    else:
+        query = query.order("created_at", desc=True)
+    result = query.order("id").range(offset, offset + page_size - 1).execute()
 
     return PaginatedFeeds(
         items=[Feed(**row) for row in result.data],
