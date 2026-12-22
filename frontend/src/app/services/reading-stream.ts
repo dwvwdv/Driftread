@@ -1,4 +1,5 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { DestroyRef, Injectable, computed, effect, inject, signal } from '@angular/core';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { AuthService } from './auth';
 import { MeService } from './me';
@@ -252,6 +253,35 @@ export class ReadingStreamService {
     });
 
     inject(ReadEvents).changes.subscribe((change) => this.readElsewhere(change.articleIds, change.isRead));
+
+    // Keep the unread counts (navigation badge, 我的閱讀's tab title) from
+    // going stale in a tab left open: read them again every few minutes, and
+    // when the tab comes back into view after a while. Only the counts; the
+    // list itself still waits for the reader's own refresh, so rows never
+    // move under them.
+    const doc = inject(DOCUMENT);
+    // Checked every minute, so a refresh lands at most a minute after the
+    // counts turn five minutes old, however recently something else read them.
+    const timer = setInterval(() => this.refreshCountsIfStale(ReadingStreamService.COUNTS_REFRESH_MS), 60 * 1000);
+    const onVisible = () => {
+      if (doc.visibilityState === 'visible') this.refreshCountsIfStale(ReadingStreamService.COUNTS_VISIBLE_STALE_MS);
+    };
+    doc.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(timer);
+      doc.removeEventListener('visibilitychange', onVisible);
+    });
+  }
+
+  private static readonly COUNTS_REFRESH_MS = 5 * 60 * 1000;
+  private static readonly COUNTS_VISIBLE_STALE_MS = 60 * 1000;
+  /** When the last loadCounts() was issued (Date.now()), for the refresh above. */
+  private _countsIssuedAt = 0;
+
+  private refreshCountsIfStale(maxAgeMs: number): void {
+    if (!this.loadedFor || this._countsLoading()) return;
+    if (Date.now() - this._countsIssuedAt < maxAgeMs) return;
+    this.loadCounts();
   }
 
   /**
@@ -338,6 +368,7 @@ export class ReadingStreamService {
   }
 
   loadCounts(onError?: (err: unknown) => void): void {
+    this._countsIssuedAt = Date.now();
     const requestedFor = this.loadedFor;
     const asOf = this.beginFetch();
     this._countsLatestIssuedAsOf = asOf;
