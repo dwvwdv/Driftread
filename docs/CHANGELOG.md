@@ -458,7 +458,7 @@
 - backend `pytest`（含真 PostgreSQL，2089 passed，4 skipped）；前端 `ng test`（917 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
 
-## 階段二一〇：稍後讀可以一次移出已讀的文章（PR_TBD，2026-12-22）
+## 階段二一〇：稍後讀可以一次移出已讀的文章（PR #272，2026-12-22）
 
 ### 為什麼
 
