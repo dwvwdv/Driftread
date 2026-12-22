@@ -362,7 +362,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 - backend `pytest`（含真 PostgreSQL）2129 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫的實際補值
 
-## 階段二五九：來源描述裡的標籤與 &amp; 不再原樣顯示（PR_TBD，2026-12-22）
+## 階段二五九：來源描述裡的標籤與 &amp; 不再原樣顯示（PR #321，2026-12-22）
 
 ### 為什麼
 
