@@ -1,3 +1,5 @@
+import { Title } from '@angular/platform-browser';
+import { pageTitle } from '../../shared/page-title';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -27,6 +29,7 @@ const ARTICLES_PAGE_SIZE = 20;
 })
 export class FeedDetail implements OnInit {
   private route = inject(ActivatedRoute);
+  private title = inject(Title);
   private router = inject(Router);
   private feedService = inject(FeedService);
   private articleService = inject(ArticleService);
@@ -117,6 +120,7 @@ export class FeedDetail implements OnInit {
     this.feedService.getFeed(this.feedId).subscribe({
       next: (f) => {
         this.feed.set(f);
+        this.title.setTitle(pageTitle(f.title, '信息源'));
         this.loading.set(false);
       },
       error: () => {

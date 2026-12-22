@@ -1,4 +1,6 @@
 import { DatePipe, Location } from '@angular/common';
+import { Title } from '@angular/platform-browser';
+import { pageTitle } from '../../shared/page-title';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -49,6 +51,7 @@ export class ArticleReader implements OnInit {
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
   private location = inject(Location);
+  private title = inject(Title);
   private router = inject(Router);
   private stream = inject(ReadingStreamService);
   private destroyRef = inject(DestroyRef);
@@ -253,6 +256,8 @@ export class ArticleReader implements OnInit {
       next: (a) => {
         if (generation !== this.loadGeneration) return;
         this.article.set(a);
+        // The tab, history and screen readers name the article, not 「文章」.
+        this.title.setTitle(pageTitle(a.title, '文章'));
         this.loading.set(false);
         // The signed-in extras (read receipt, bookmark state) are driven by the
         // effect in the constructor, which waits for the session too.

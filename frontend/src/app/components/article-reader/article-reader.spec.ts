@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -431,6 +432,11 @@ describe('ArticleReader body extras', () => {
     expect(el.querySelector('.meta')!.textContent).toContain('約 2 分鐘');
     expect(el.querySelector('.prose a')!.getAttribute('target')).toBe('_blank');
     expect(el.querySelector('.prose img')!.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('names the tab after the article', () => {
+    render({ title: '測試標題' });
+    expect(TestBed.inject(Title).getTitle()).toBe('測試標題 — 漂流閱讀 Driftread');
   });
 
   it('omits the reading time when there is no text', () => {

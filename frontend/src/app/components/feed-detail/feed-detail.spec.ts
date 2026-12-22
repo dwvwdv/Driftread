@@ -1,3 +1,4 @@
+import { Title } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -148,6 +149,11 @@ describe('FeedDetail subscribe action', () => {
     lastFixture = TestBed.createComponent(FeedDetail);
     lastFixture.detectChanges();
     expect(link()?.getAttribute('href')).toBe('/me/stream?feed=feed-1');
+  });
+
+  it('names the tab after the feed', () => {
+    setup();
+    expect(TestBed.inject(Title).getTitle()).toBe(`${feed.title} — 漂流閱讀 Driftread`);
   });
 
   it('unsubscribes when already subscribed', () => {
