@@ -44,6 +44,14 @@ def test_extract_feed_links_includes_rss1_rdf():
     assert [c.feed_url for c in _extract_feed_links(html, "https://x.jp/")] == ["https://x.jp/index.rdf"]
 
 
+def test_extract_feed_links_takes_json_feed_but_not_wordpress_rest_links():
+    html = '''<html><head>
+      <link rel="alternate" type="application/json" href="/wp-json/wp/v2/posts/1"/>
+      <link rel="alternate" type="application/feed+json" href="/feed.json"/>
+    </head></html>'''
+    assert [c.feed_url for c in _extract_feed_links(html, "https://x.example/")] == ["https://x.example/feed.json"]
+
+
 def test_extract_feed_links_caps_candidates():
     """An attacker-controlled page seen by the fully public, unauthenticated
     POST /api/discover could otherwise pad <head> with unlimited <link

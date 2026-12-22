@@ -13,7 +13,7 @@ import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 
 /**
- * Paste a URL, get the RSS/Atom feeds behind it.
+ * Paste a URL, get the feeds behind it (RSS, Atom, RSS 1.0 or JSON Feed).
  *
  * POST /api/discover and /discover/import are both rate limited at 20 requests per
  * 60 seconds per IP, so a 429 is told as a countdown rather than as "發現失敗".

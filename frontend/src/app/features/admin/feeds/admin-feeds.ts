@@ -260,7 +260,7 @@ export class AdminFeeds implements OnInit {
     const labels: Record<string, string> = {
       in_progress: '抓取已開始，尚未記錄完成結果',
       fetch_failed: '抓取失敗', fetch_timeout: '抓取逾時',
-      http_error: '來源 HTTP 錯誤', parse_failed: 'RSS／Atom 解析失敗',
+      http_error: '來源 HTTP 錯誤', parse_failed: 'feed 解析失敗',
       ingest_failed: '文章寫入或統計失敗', excluded: '未通過來源准入檢查',
       empty_feed: '來源回傳零篇文章', no_usable_entries: '所有項目都缺少文章網址',
       not_modified: '來源回覆未變更（304）', unchanged: '沒有新增文章', updated: '文章已更新',

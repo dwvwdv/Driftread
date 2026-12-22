@@ -42,7 +42,7 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 ## 支援的格式
 
-RSS 2.0、Atom 與 RSS 1.0（RDF Site Summary，`rdf:RDF` 根元素；項目與 channel 同層，日期與作者取 Dublin Core 的 `dc:date`／`dc:creator`，語言取 `dc:language`）。RSS 2.0 項目沒有 `pubDate` 時改用 `dc:date`。HTML 的自動偵測、Auto-discover 與瀏覽器擴充都接受 `application/rdf+xml` 的 alternate link。
+RSS 2.0、Atom、JSON Feed 1.0／1.1（以 `{` 開頭的內容；`content_html` 為正文，只有 `content_text` 時轉義後分段成正文，作者取 `authors`／`author`，項目沒有時用來源層級的）與 RSS 1.0（RDF Site Summary，`rdf:RDF` 根元素；項目與 channel 同層，日期與作者取 Dublin Core 的 `dc:date`／`dc:creator`，語言取 `dc:language`）。RSS 2.0 項目沒有 `pubDate` 時改用 `dc:date`。HTML 的自動偵測、Auto-discover 與瀏覽器擴充都接受 `application/rdf+xml` 與 `application/feed+json` 的 alternate link；一般 `application/json` 的 link 不收（WordPress 每頁都用它宣告 REST API，會在候選上限內擠掉真正的 feed），但直接貼上回應為 `application/json` 的 JSON Feed 網址可以匯入。
 
 ## 標題、作者與文章網址
 

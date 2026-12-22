@@ -4,16 +4,16 @@
   <ob-card heading="單一網址" meta="FROM URL">
     <!--
       Deliberately does NOT promise homepage discovery. /admin/feeds/from-url
-      passes the URL straight to fetch_and_parse(), which only parses RSS/Atom —
+      passes the URL straight to fetch_and_parse(), which only parses feeds —
       unlike /discover, it never inspects HTML for feed links. A homepage here
       just 400s.
     -->
     <p class="hint">
-      需要是 RSS / Atom feed 本身的網址，這個端點不會去解析網站首頁。只有首頁網址的話，
+      需要是 feed（RSS、Atom、RSS 1.0 或 JSON Feed）本身的網址，這個端點不會去解析網站首頁。只有首頁網址的話，
       請改用前台的「<a routerLink="/discover">發現</a>」，它會從 HTML 找出 feed。
     </p>
     <label class="field">
-      <span class="ob-label">Feed 網址（RSS / Atom）</span>
+      <span class="ob-label">Feed 網址</span>
       <input
         class="ob-input"
         name="feedUrl"

@@ -34,8 +34,19 @@ from services.source_identity import is_comment_feed
 # is, and it always runs first.
 AllowUrl = Callable[[str], Awaitable[bool]]
 
-# application/rdf+xml: RSS 1.0, which rss_parser reads too.
-FEED_CONTENT_TYPES = ("application/rss+xml", "application/atom+xml", "application/rdf+xml", "application/xml", "text/xml")
+# Declared <link rel="alternate"> types worth validating. application/rdf+xml
+# is RSS 1.0 and application/feed+json is JSON Feed; rss_parser reads both.
+# Plain application/json is left out here: WordPress declares its REST API
+# that way on every page, and those links would crowd out the real feed
+# under the candidate cap.
+FEED_CONTENT_TYPES = (
+    "application/rss+xml", "application/atom+xml", "application/rdf+xml",
+    "application/feed+json", "application/xml", "text/xml",
+)
+# A fetched URL that answers with one of these is tried as a feed directly;
+# JSON Feeds are commonly served as plain application/json. parse_feed
+# rejects anything that isn't a feed.
+FEED_RESPONSE_TYPES = FEED_CONTENT_TYPES + ("application/json",)
 FALLBACK_PATHS = ("/feed", "/rss", "/rss.xml", "/atom.xml", "/feed.xml", "/index.xml", "/feed/")
 # One cap for every fetch. discover_feeds's first request serves double
 # duty — the URL may turn out to be a feed or an HTML page — so the cap
@@ -694,7 +705,7 @@ async def discover_feeds(
                 raise
             return []
 
-        if any(ft in ctype.lower() for ft in FEED_CONTENT_TYPES):
+        if any(ft in ctype.lower() for ft in FEED_RESPONSE_TYPES):
             try:
                 parsed = parse_feed(text)
                 return [

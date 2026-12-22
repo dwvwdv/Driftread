@@ -57,3 +57,12 @@ test('offers RSS 1.0 feeds declared as application/rdf+xml', () => {
   const { feeds } = detect(listeners[0]);
   assert.deepEqual(JSON.parse(JSON.stringify(feeds.map(f => f.href))), ['https://blog.test/index.rdf']);
 });
+
+test('offers JSON Feeds but not a plain application/json link', () => {
+  const { listeners } = run([
+    link({ type: 'application/feed+json', href: '/feed.json' }),
+    link({ type: 'application/json', href: '/wp-json/wp/v2/posts/1' }),
+  ]);
+  const { feeds } = detect(listeners[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(feeds.map(f => f.href))), ['https://blog.test/feed.json']);
+});
