@@ -1,7 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
 import { DatePipe, Location } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArticleService } from '../../services/article';
 import { FeedService } from '../../services/feed';
@@ -70,6 +70,10 @@ export class FeedDetail implements OnInit {
   notFound = signal(false);
 
   articles = signal<FeedArticle[]>([]);
+  /** 隱藏已讀: the loaded rows narrowed to unread ones, on this page only
+   * (the list kept for the way back and 上一篇／下一篇 still hold them all). */
+  hideRead = signal(false);
+  visibleArticles = computed(() => (this.hideRead() ? this.articles().filter((a) => !a.is_read) : this.articles()));
   articlesLoading = signal(true);
   articlesLoadingMore = signal(false);
   articlesError = signal('');

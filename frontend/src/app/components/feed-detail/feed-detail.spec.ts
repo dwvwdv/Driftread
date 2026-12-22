@@ -784,3 +784,43 @@ describe('FeedDetail 這個來源全部已讀', () => {
     expect(markAllCalls).toEqual([]);
   });
 });
+
+describe('FeedDetail 隱藏已讀', () => {
+  it('narrows the loaded rows to unread ones and says when none are left', () => {
+    const page: PaginatedFeedArticles = {
+      items: [makeArticle({ id: 'a1' }), makeArticle({ id: 'a2', is_read: true })],
+      next_cursor: null,
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
+        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
+        { provide: MeService, useValue: { markRead: () => of(undefined) } },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const titles = () => Array.from(root.querySelectorAll('a[rowTitle]')).map((a) => a.textContent?.trim());
+    expect(titles().length).toBe(2);
+
+    (root.querySelector('section input[type=checkbox]') as HTMLInputElement).click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.visibleArticles().map((a) => a.id)).toEqual(['a1']);
+    expect(titles().length).toBe(1);
+
+    fixture.componentInstance.toggleRead(fixture.componentInstance.articles()[0]);
+    fixture.detectChanges();
+    expect(titles().length).toBe(0);
+    expect(root.textContent).toContain('已載入的文章都讀過了');
+    expect(fixture.componentInstance.articles().length).toBe(2); // still kept for the way back
+  });
+});
