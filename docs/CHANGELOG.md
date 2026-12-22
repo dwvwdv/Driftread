@@ -355,7 +355,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - 前端 `ng test`（895 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際在 Windows 等環境的字型呈現
 
-## 階段一九六：中文與日文搜尋找得到詞中的片段（PR_TBD，2026-12-22）
+## 階段一九六：中文與日文搜尋找得到詞中的片段（PR #258，2026-12-22）
 
 ### 為什麼
 

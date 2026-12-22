@@ -346,7 +346,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀新表與新函式，可以直接回滾應用程式；靜音條件留在資料庫函式裡，沒有設定關鍵字的使用者結果與舊版相同。
 
-## 中文搜尋的二元切詞（PR_TBD）
+## 中文搜尋的二元切詞（PR #258）
 
 `20261222120000_cjk_search.sql` 由 API 的 migration runner 套用。它重建 `articles` 與 `feeds` 的 `search_vector`（STORED generated column）與兩個 GIN index，並照原樣重建 `article_publications` view：drop 欄位再加回來會重寫整張表，套用期間兩張表持有 ACCESS EXCLUSIVE 鎖，讀寫都會等。表的大小受每來源文章上限與正文縮減控制，正式環境預期幾秒內完成；仍建議在 worker 停止時套用（一般升級流程本來就先停 worker）。沒有新的環境變數或 Dashboard 設定。
 
