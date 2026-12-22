@@ -1,7 +1,7 @@
 """services/search_text.py 的查詢改寫（SQL 端的一致性在 test_cjk_search_postgres.py）。"""
 import pytest
 
-from services.search_text import cjk_bigram_text, websearch_query
+from services.search_text import cjk_bigram_text, cjk_snippet, cjk_terms, websearch_query
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -28,3 +28,20 @@ def test_bigram_text(text, expected):
 ])
 def test_websearch_query(query, expected):
     assert websearch_query(query) == expected
+
+
+def test_terms_skip_negated_words_and_keep_phrases():
+    assert cjk_terms('半導體 -黑貓 "東京タワー" iPhone手機 plain') == ["東京タワー", "半導體", "手機"]
+
+
+def test_snippet_windows_marks_and_escapes():
+    text = "前言" * 30 + "台灣半導體產業，半導體<出口>" + "結語" * 60
+    snippet = cjk_snippet(text, "半導體")
+    assert snippet.startswith("…") and snippet.endswith("…")
+    assert snippet.count("<b>半導體</b>") == 2
+    assert "&lt;出口&gt;" in snippet and "<出口>" not in snippet
+
+
+@pytest.mark.parametrize("text,query", [(None, "半導體"), ("english only", "半導體"), ("半導體", "english")])
+def test_snippet_is_none_without_a_cjk_hit(text, query):
+    assert cjk_snippet(text, query) is None

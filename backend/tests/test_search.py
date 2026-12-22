@@ -177,6 +177,29 @@ def test_cjk_query_is_rewritten_for_the_bigram_index(client, path):
     assert mock_db.rpc.call_args[0][1]["p_query"] == ' "半導 導體" '
 
 
+def test_cjk_results_get_a_marked_snippet_around_the_match(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[
+        _article_row(summary="今天談台灣半導體產業", snippet="今天談台灣半導體產業"),
+        _article_row(id="33333333-3333-3333-3333-333333333333", summary="AI 與半導體",
+                     snippet="<b>AI</b> 與半導體"),
+    ])
+    resp = c.get("/api/search/articles", params={"q": "半導體 AI"})
+    snippets = [item["snippet"] for item in resp.json()["items"]]
+    # ts_headline found nothing to mark in the first row; the second already
+    # marks the English word and stays as it was.
+    assert snippets == ["今天談台灣<b>半導體</b>產業", "<b>AI</b> 與半導體"]
+
+
+def test_cjk_feed_snippet_comes_from_the_plain_description(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[
+        _feed_row(description="<p>專寫<em>晶片</em>的部落格</p>", snippet="<p>專寫晶片的部落格</p>"),
+    ])
+    resp = c.get("/api/search/feeds", params={"q": "晶片"})
+    assert resp.json()["items"][0]["snippet"] == "專寫<b>晶片</b>的部落格"
+
+
 def test_search_articles_subscribed_only_uses_the_callers_scope(client):
     c, mock_db = client
     mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_article_row()])
