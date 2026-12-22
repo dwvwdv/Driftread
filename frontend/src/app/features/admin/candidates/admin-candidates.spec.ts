@@ -736,7 +736,7 @@ describe('AdminCandidates source review', () => {
   it('requests one task, guards double clicks, and refreshes using reads only', () => {
     const response = new Subject<SourceReview>();
     let requests = 0;
-    const { component, calls } = setup({
+    const { component } = setup({
       requestSourceReview: () => {
         requests++;
         return response;

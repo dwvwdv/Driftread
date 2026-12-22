@@ -3,13 +3,11 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
-  ArticleSummary,
   BookmarkMembership,
   BookmarkState,
   PaginatedBookmarks,
   BookmarkType,
   DuplicateSubscription,
-  Feed,
   FeedFeedback,
   FeedFeedbackType,
   MarkAllReadRequest,

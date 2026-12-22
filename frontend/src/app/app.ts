@@ -18,5 +18,7 @@ import { ThemeService } from './services/theme';
   template: '<router-outlet />',
 })
 export class App {
-  private theme = inject(ThemeService);
+  constructor() {
+    inject(ThemeService);
+  }
 }
