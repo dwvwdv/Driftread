@@ -7,6 +7,7 @@ import { filter } from 'rxjs';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { OfflineReadingService } from '../../offline/offline-reading';
 import { ReadingProgressService } from '../../services/reading-progress';
+import { RecentSearches } from '../../services/recent-searches';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ObIcon } from '../../ui/icon/icon';
@@ -49,6 +50,7 @@ export class PublicLayout {
   // initial bundle.
   protected offline = inject(OfflineReadingService);
   private progress = inject(ReadingProgressService);
+  private recentSearches = inject(RecentSearches);
   private router = inject(Router);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -169,6 +171,7 @@ export class PublicLayout {
     // places kept in half-read articles are the same kind of trace.
     const owner = this.auth.session()?.user?.id;
     if (owner) this.progress.forget(owner);
+    this.recentSearches.clear();
     await this.offline.clearAll();
     await this.auth.signOut();
     // Still signed in (sign-out failed): give the reader back to that user.

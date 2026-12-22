@@ -9,6 +9,7 @@ import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
 import { SearchResultsMemory } from '../../services/search-results-memory';
+import { RecentSearches } from '../../services/recent-searches';
 import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
@@ -71,6 +72,7 @@ export class Search {
   private auth = inject(AuthService);
   private search = inject(SearchService);
   private results = inject(SearchResultsMemory);
+  protected recent = inject(RecentSearches);
   private feedService = inject(FeedService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
@@ -236,10 +238,17 @@ export class Search {
     const q = this.query.trim();
     if (!q) return;
     const isNew = q !== this.activeQuery();
+    this.recent.add(q);
     this.activeQuery.set(q);
     this.loadActiveTab();
     // A new query gets its own history entry, so back returns to the previous search.
     this.syncUrl(isNew);
+  }
+
+  /** Runs one of the 最近搜尋 again, as if typed and submitted. */
+  searchAgain(q: string): void {
+    this.query = q;
+    this.submit();
   }
 
   onTab(index: number): void {
