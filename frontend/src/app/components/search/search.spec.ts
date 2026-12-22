@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { Title } from '@angular/platform-browser';
+import { BehaviorSubject, EMPTY } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { Search } from './search';
 import { AuthService } from '../../services/auth';
@@ -117,6 +118,19 @@ describe('Search', () => {
     detect();
     return fixture.componentInstance;
   }
+
+  it('names the tab after the search, also after the router restores the route title', async () => {
+    const page = setup();
+    const title = TestBed.inject(Title);
+    expect(title.getTitle()).toBe('搜尋 — 漂流閱讀 Driftread');
+    page.query = 'rust';
+    page.submit();
+    detect();
+    expect(title.getTitle()).toBe('搜尋「rust」 — 漂流閱讀 Driftread');
+    // A navigation resets the title to the route's own; the page puts it back.
+    await TestBed.inject(Router).navigate([], { queryParams: { q: 'rust' } });
+    expect(title.getTitle()).toBe('搜尋「rust」 — 漂流閱讀 Driftread');
+  });
 
   it('does nothing on submit with an empty (or whitespace-only) query', () => {
     const page = setup();
@@ -356,6 +370,7 @@ describe('Search URL state', () => {
               return Promise.resolve(true);
             },
             currentNavigation: () => (navigationState ? { extras: { state: navigationState } } : null),
+            events: EMPTY,
           },
         },
         { provide: AuthService, useValue: { session, ready } },

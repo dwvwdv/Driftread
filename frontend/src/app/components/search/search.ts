@@ -2,13 +2,16 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, ParamMap, Router, RouterLink } from '@angular/router';
+import { Title } from '@angular/platform-browser';
+import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
 import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
+import { pageTitle } from '../../shared/page-title';
 import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
@@ -65,6 +68,7 @@ export class Search {
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private title = inject(Title);
 
   /** Bumped per URL change so an older one still waiting on the session
    * restore can't apply after a newer one. */
@@ -140,6 +144,17 @@ export class Search {
     this.route.queryParamMap
       .pipe(takeUntilDestroyed())
       .subscribe((params) => void this.applyParams(params));
+
+    // The tab and history entry name the search. The router puts the route's
+    // own 「搜尋」 title back after every navigation, and each search is one
+    // (the query lives in the URL), so it is re-applied once that has run.
+    effect(() => this.title.setTitle(this.pageName(this.activeQuery())));
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.title.setTitle(this.pageName(this.activeQuery())));
 
     // The language filter is a convenience narrowing, not a required part of
     // the page — leaving it unpopulated on failure still leaves search itself
@@ -220,6 +235,10 @@ export class Search {
     this.subscribedOnly.set(checked);
     if (this.hasQuery && this.tabIndex() === 0) this.loadActiveTab();
     this.syncUrl(false);
+  }
+
+  private pageName(q: string): string {
+    return pageTitle(q ? `搜尋「${q}」` : null, '搜尋');
   }
 
   private get currentParams(): SearchParams {
