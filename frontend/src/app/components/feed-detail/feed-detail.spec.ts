@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FeedDetail } from './feed-detail';
 import { ArticleService } from '../../services/article';
 import { FeedService } from '../../services/feed';
@@ -534,6 +535,45 @@ describe('FeedDetail back link', () => {
       inside.fixture.componentInstance.back(click(init));
     }
     expect(inside.backs).toEqual([]);
+  });
+});
+
+describe('FeedDetail missing source', () => {
+  function render(status: number) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'gone' }) } } },
+        { provide: FeedService, useValue: { getFeed: () => throwError(() => new HttpErrorResponse({ status })) } },
+        { provide: ArticleService, useValue: { getArticles: () => throwError(() => new HttpErrorResponse({ status })) } },
+        { provide: MeService, useValue: {} },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says a missing source is gone instead of offering a retry', () => {
+    const el = render(404);
+    expect(el.textContent).toContain('找不到這個信息源');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === '重試')).toBe(false);
+    expect(TestBed.inject(Title).getTitle()).toContain('找不到信息源');
+  });
+
+  it('treats a malformed id the same way', () => {
+    expect(render(422).textContent).toContain('找不到這個信息源');
+  });
+
+  it('still offers a retry for a server error', () => {
+    const el = render(500);
+    expect(el.textContent).toContain('無法載入信息源');
   });
 });
 

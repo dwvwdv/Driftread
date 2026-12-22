@@ -23,13 +23,13 @@ import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
-import { ObLoading, ObError } from '../../ui/state/state';
+import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { isWebUrl, looksLikeHtml } from '../../shared/html';
 import { ObContentLinks } from '../../shared/content-links';
 import { readingMinutes } from '../../shared/reading-time';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ToastService } from '../../ui/toast/toast';
-import { apiMessage } from '../../shared/http-errors';
+import { apiMessage, isMissing } from '../../shared/http-errors';
 
 /**
  * Full-text reader.
@@ -42,7 +42,7 @@ import { apiMessage } from '../../shared/http-errors';
 @Component({
   selector: 'app-article-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObContentLinks, TextSize],
+  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, TextSize],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -80,6 +80,9 @@ export class ArticleReader implements OnInit {
   article = signal<Article | null>(null);
   loading = signal(true);
   error = signal('');
+  /** The article is gone (404) or the link is malformed (422): retrying can't help.
+   * Articles past a source's cap or the retention period are deleted. */
+  notFound = signal(false);
   favorited = signal(false);
   readLater = signal(false);
 
@@ -314,6 +317,7 @@ export class ArticleReader implements OnInit {
     const generation = ++this.loadGeneration;
     this.loading.set(true);
     this.error.set('');
+    this.notFound.set(false);
     // A retry or a new article re-reads the real state, so previous intent
     // no longer wins and the previous article's toggles don't carry over.
     this.touched.clear();
@@ -333,9 +337,14 @@ export class ArticleReader implements OnInit {
         // The signed-in extras (read receipt, bookmark state) are driven by the
         // effect in the constructor, which waits for the session too.
       },
-      error: () => {
+      error: (e: unknown) => {
         if (generation !== this.loadGeneration) return;
-        this.error.set('無法載入文章。');
+        if (isMissing(e)) {
+          this.notFound.set(true);
+          this.title.setTitle(pageTitle(null, '找不到文章'));
+        } else {
+          this.error.set('無法載入文章。');
+        }
         this.loading.set(false);
       },
     });

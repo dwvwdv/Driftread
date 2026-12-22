@@ -113,3 +113,11 @@ export function retryAfterSeconds(error: unknown, fallback = 30): number {
 export function isRateLimited(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === 429;
 }
+
+/**
+ * A detail page's resource is gone (404) or its id in the URL isn't one (422,
+ * FastAPI's UUID validation): a retry can't help, so the page says so instead.
+ */
+export function isMissing(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 404 || error.status === 422);
+}

@@ -1,5 +1,9 @@
 @if (loading()) {
   <ob-loading label="讀取信息源中" />
+} @else if (notFound()) {
+  <ob-empty message="找不到這個信息源。">
+    <a class="ob-btn ob-btn--ghost" routerLink="/">去信息源看看</a>
+  </ob-empty>
 } @else if (error()) {
   <ob-error [message]="error()">
     <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
