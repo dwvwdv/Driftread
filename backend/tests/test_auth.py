@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from jwt import PyJWKClient
+from jwt import PyJWKClient, PyJWKClientConnectionError
 from jwt.algorithms import ECAlgorithm, RSAAlgorithm
 
 import auth
@@ -217,6 +217,35 @@ class TestJwksVerification:
 
         resp = c.get("/api/me/feeds", headers={"Authorization": f"Bearer {no_kid_token}"})
         assert resp.status_code == 401
+
+    def test_unknown_key_is_401_without_library_text(self, monkeypatch, client):
+        c, _ = client
+        token, _ = _asymmetric_token_and_jwks("ES256", kid="attacker-key")
+        _, other_jwks = _asymmetric_token_and_jwks("ES256", kid="real-key")
+        _serve_jwks(monkeypatch, other_jwks)
+
+        resp = c.get("/api/me/feeds", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Unable to resolve signing key"
+
+    def test_unreachable_key_endpoint_is_503_not_signed_out(self, monkeypatch, client, caplog):
+        """Supabase's JWKS endpoint being down says nothing about the token, so
+        the caller gets a retryable 503 instead of a 401, and neither the
+        response nor the log carries the outbound error text."""
+        c, mock_db = client
+        token, _ = _asymmetric_token_and_jwks("ES256")
+
+        def unreachable(self):
+            raise PyJWKClientConnectionError("Fail to fetch data from the url, err: secret-host refused")
+
+        monkeypatch.setattr(PyJWKClient, "fetch_data", unreachable)
+        with caplog.at_level("WARNING"):
+            resp = c.get("/api/me/feeds", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 503
+        assert resp.headers["retry-after"] == "5"
+        assert "secret-host" not in resp.text
+        assert "secret-host" not in caplog.text
+        mock_db.table.assert_not_called()
 
     def test_key_rotation_triggers_one_refetch_for_unknown_kid(self, monkeypatch, client):
         """PyJWKClient's own rotation handling: a kid missing from the cached

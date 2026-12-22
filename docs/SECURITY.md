@@ -405,6 +405,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **後續（擴充）**：瀏覽器擴充的設定頁要貼登入帳號的 Access Token；貼上同樣看得出是伺服器端的 key 時直接拒絕、清空欄位，不儲存也不送出任何請求（`extension/offline.js::serverKeyKind`、`extension/options.js`，`extension/tests/` 覆蓋）。
 - **測試**：`backend/tests/test_frontend_env_guard.py` 實際執行這支 sh：兩種伺服器 key 都拒絕、stderr 不含 key、不產生檔案；anon JWT、publishable key、無法解析的值與空值照常輸出（需要 `envsubst`，CI 有）。
 
+### #40 — JWKS 取得失敗的外連錯誤原文回給呼叫者，且被當成登入失效（12-22）
+
+- **問題**：`auth.py::_decode_asymmetric` 把 `PyJWKClientError` 的訊息原樣放進 401 的 `detail`。Supabase 金鑰端點連不上時，這段訊息是 PyJWT 的「Fail to fetch data from the url, err: …」，帶著外連網址與 socket 錯誤，違反「錯誤回應不得帶出原始外連例外文字」。而且這是暫時的服務中斷，不代表 token 失效，回 401 會讓 MCP 用戶端與前端把它當成需要重新登入。
+- **修法**：`PyJWKClientConnectionError` 改回 503 `暫時無法驗證登入，請稍後再試` 與 `Retry-After: 5`，log 只記例外類型；其他 `PyJWKClientError`（找不到對應的 `kid` 等）維持 401，`detail` 固定為 `Unable to resolve signing key`。MCP 端點只在 401／403 附 `WWW-Authenticate: Bearer`，503 改帶 `Retry-After`，避免用戶端為了一次中斷重新授權。
+- **限制**：token 本身的驗證錯誤（過期、簽章不符）仍帶 PyJWT 的訊息，那段文字不含外連內容。
+- **測試**：`backend/tests/test_auth.py` 覆蓋金鑰端點連不上時回 503、回應與 log 都不含錯誤原文、不碰資料庫，以及未知 `kid` 的固定訊息；`backend/tests/test_mcp.py` 覆蓋 MCP 的 503 不附 Bearer challenge。
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。

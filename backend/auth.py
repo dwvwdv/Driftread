@@ -1,9 +1,12 @@
+import logging
 import os
 from typing import Optional
 
 import jwt
 from fastapi import Header, HTTPException, status
-from jwt import PyJWKClient, PyJWKClientError
+from jwt import PyJWKClient, PyJWKClientConnectionError, PyJWKClientError
+
+logger = logging.getLogger(__name__)
 
 # Supabase is migrating projects from a single HS256 shared secret to
 # asymmetric JWT signing keys (ES256, with RS256 also supported by the
@@ -66,10 +69,22 @@ def _decode_asymmetric(token: str) -> dict:
     client = _get_jwks_client()
     try:
         signing_key = client.get_signing_key_from_jwt(token)
-    except PyJWKClientError as e:
+    except PyJWKClientConnectionError as e:
+        # Supabase's key endpoint couldn't be reached: the token may well be
+        # valid, so this is a temporary outage, not a sign-in that expired.
+        # The exception text carries the outbound URL and socket error, which
+        # stays out of both the response and the log (docs/SECURITY.md 的
+        # 「改動時要注意的事」).
+        logger.warning("JWKS fetch failed (%s)", type(e).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="暫時無法驗證登入，請稍後再試",
+            headers={"Retry-After": "5"},
+        )
+    except PyJWKClientError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Unable to resolve signing key: {e}",
+            detail="Unable to resolve signing key",
         )
     try:
         return jwt.decode(

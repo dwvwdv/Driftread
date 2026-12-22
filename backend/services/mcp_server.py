@@ -114,8 +114,14 @@ class AuthenticatedMCP:
             # bounded threadpool as FastAPI sync dependencies, once per request.
             user = await run_in_threadpool(get_current_user, request.headers.get("authorization"))
         except HTTPException as exc:
+            headers = dict(exc.headers or {})
+            # A 503 (Supabase's key endpoint unreachable) is a retry, not a
+            # challenge: a Bearer challenge there would send clients to sign in
+            # again for an outage. It keeps its Retry-After instead.
+            if exc.status_code in (401, 403):
+                headers["WWW-Authenticate"] = "Bearer"
             await JSONResponse({"detail": exc.detail}, exc.status_code,
-                               headers={"WWW-Authenticate": "Bearer"})(scope, receive, send)
+                               headers=headers)(scope, receive, send)
             return
         request.state.driftread_user = user
         request.state.driftread_db = get_client()

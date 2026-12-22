@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
+from fastapi import HTTPException
 
 from auth import AuthUser
 
@@ -41,6 +42,17 @@ def test_mcp_auth_and_origin_fail_before_database(client):
     c, db = client
     assert c.post('/api/mcp/', headers=HEADERS, json={}).status_code == 401
     assert c.post('/api/mcp/', headers={**HEADERS,'Origin':'https://attacker.invalid'}, json={}).status_code == 403
+    db.table.assert_not_called()
+
+
+def test_mcp_auth_outage_is_a_retry_not_a_challenge(client):
+    c, db = client
+    outage = HTTPException(503, '暫時無法驗證登入，請稍後再試', headers={'Retry-After': '5'})
+    with patch('services.mcp_server.get_current_user', side_effect=outage):
+        response = c.post('/api/mcp/', headers={**HEADERS, 'Authorization': 'Bearer x'}, json={})
+    assert response.status_code == 503
+    assert response.headers['retry-after'] == '5'
+    assert 'www-authenticate' not in response.headers
     db.table.assert_not_called()
 
 
