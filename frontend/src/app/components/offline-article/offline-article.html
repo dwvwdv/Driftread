@@ -62,7 +62,7 @@
     @if (v.article.summary) {
       <!-- Third-party HTML: [innerHTML] keeps Angular's sanitizer in the path.
            .prose lives in src/styles/_prose.scss (global, see frontend/README). -->
-      <div class="prose" [innerHTML]="v.article.summary" [obContentLinks]="v.article.summary" [obContentBase]="v.article.url"></div>
+      <div class="prose" [innerHTML]="v.article.summary | lazyImages" [obContentLinks]="v.article.summary" [obContentBase]="v.article.url"></div>
     } @else {
       <p class="none">這篇文章沒有摘要。</p>
     }
