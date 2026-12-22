@@ -94,6 +94,15 @@ describe('OfflineReading', () => {
     const favorite = [...el.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === '收藏',
     )!;
+    expect(favorite.getAttribute('aria-label')).toBe('收藏：Cached title');
+    const read = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '標為已讀',
+    )!;
+    expect(read.getAttribute('aria-label')).toBe('標為已讀：Cached title');
+    const later = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === '稍後讀',
+    )!;
+    expect(later.getAttribute('aria-label')).toBe('稍後讀：Cached title');
     favorite.click();
     await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
     expect(offline.setState).toHaveBeenCalledWith('a1', 'favorite', true);
