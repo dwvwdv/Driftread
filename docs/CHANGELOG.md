@@ -400,3 +400,25 @@
 
 - `node --test extension/tests/*.test.js` 全數通過（57 項）；`scripts/check_docs.py` 通過
 - 未驗證：Chrome 實際載入擴充操作
+
+## 階段一五九：登入失敗的訊息改用中文（PR #221，2026-12-22）
+
+### 為什麼
+
+延續這一系列的錯誤訊息整理：登入頁與後台登入頁都把 Supabase Auth 回傳的英文 `message` 直接顯示，例如「Invalid login credentials」「Email not confirmed」「Request rate limit reached」；Auth 沒設定時則顯示「Auth not configured」
+
+### 做了什麼
+
+- `AuthService.signIn()` 依 Supabase 穩定的錯誤 `code` 對應中文：「Email 或密碼不正確」「這個帳號的 Email 尚未驗證」「這個帳號目前無法登入」「嘗試次數太多，請稍後再試」「請確認 Email 與密碼的格式」；HTTP 429 也算嘗試次數太多，其他情況「登入失敗，請稍後再試」
+- Email 錯誤與密碼錯誤維持同一句，不透露帳號是否存在
+- 「Auth not configured」改成「登入服務尚未設定」
+- `auth.spec.ts` 檢查對應
+
+### 沒做的事
+
+- 註冊維持關閉，沒有動到註冊相關的流程
+
+### 驗證
+
+- 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：對真的 Supabase 專案登入
