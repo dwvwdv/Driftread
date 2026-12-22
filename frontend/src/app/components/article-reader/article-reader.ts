@@ -18,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
@@ -64,6 +65,7 @@ export class ArticleReader implements OnInit {
   private title = inject(Title);
   private router = inject(Router);
   private stream = inject(ReadingStreamService);
+  private bookmarkLists = inject(BookmarkListMemory);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
   protected textSize = inject(ReaderTextSizeService);
@@ -465,7 +467,12 @@ export class ArticleReader implements OnInit {
     flag.set(next);
     const request = next ? this.me.addBookmark(a.id, type) : this.me.removeBookmark(a.id, type);
     request.subscribe({
-      next: () => this.pending.delete(type),
+      next: () => {
+        this.pending.delete(type);
+        // The bookmarks page the reader may go back to follows this change.
+        const owner = this.auth.session()?.user?.id ?? null;
+        this.bookmarkLists.changed(type, owner, a.id, next);
+      },
       error: () => {
         this.pending.delete(type);
         // Only roll back if this article is still the one on screen.

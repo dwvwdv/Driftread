@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { ActivatedRoute, Navigation, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
+import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { Bookmarks } from './bookmarks';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
@@ -232,5 +233,106 @@ describe('Bookmarks tab in the URL', () => {
     expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({ queryParams: { tab: 'later' }, replaceUrl: true });
     page.onTab(0);
     expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ tab: null });
+  });
+});
+
+describe('Bookmarks back from an article', () => {
+  let memory: BookmarkListMemory;
+  let calls: { type: BookmarkType; cursor: string | null; limit: number | undefined }[];
+  let firstPage: ArticleSummary[];
+  let refreshResult: () => ReturnType<MeService['listBookmarksPage']>;
+
+  beforeEach(() => {
+    memory = new BookmarkListMemory();
+    firstPage = [article(1), article(2)];
+    refreshResult = () => of({ items: [article(2)], next_cursor: null } as PaginatedBookmarks);
+  });
+
+  function render(history: boolean) {
+    calls = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Bookmarks],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: BookmarkListMemory, useValue: memory },
+        {
+          provide: MeService,
+          useValue: {
+            listBookmarksPage: (type: BookmarkType, cursor: string | null = null, limit?: number) => {
+              calls.push({ type, cursor, limit });
+              if (limit !== undefined) return refreshResult();
+              return cursor
+                ? of({ items: [article(3)], next_cursor: null } as PaginatedBookmarks)
+                : of({ items: firstPage, next_cursor: 'cursor-1' } as PaginatedBookmarks);
+            },
+          },
+        },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue(
+      history ? ({ trigger: 'popstate', extras: {} } as Navigation) : null,
+    );
+    const fixture = TestBed.createComponent(Bookmarks);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('shows the loaded pages at once, then re-reads them in one request', () => {
+    const refresh = new Subject<PaginatedBookmarks>();
+    refreshResult = () => refresh;
+    const first = render(false);
+    first.componentInstance.loadMore();
+    first.detectChanges();
+    first.destroy();
+
+    const back = render(true);
+    expect(back.componentInstance.items().map((a) => a.id)).toEqual(['article-1', 'article-2', 'article-3']);
+    expect(calls).toEqual([{ type: 'favorite', cursor: null, limit: 3 }]);
+
+    // article-1 was removed elsewhere in the meantime.
+    refresh.next({ items: [article(2), article(3)], next_cursor: null });
+    expect(back.componentInstance.items().map((a) => a.id)).toEqual(['article-2', 'article-3']);
+  });
+
+  it('keeps the restored rows when the refresh fails', () => {
+    refreshResult = () => throwError(() => new Error('offline'));
+    render(false).destroy();
+    const back = render(true);
+    expect(back.componentInstance.items().map((a) => a.id)).toEqual(['article-1', 'article-2']);
+    expect(back.componentInstance.error()).toBe('');
+  });
+
+  it('loads fresh when opened from a link', () => {
+    render(false).destroy();
+    render(false);
+    expect(calls).toEqual([{ type: 'favorite', cursor: null, limit: undefined }]);
+  });
+});
+
+describe('BookmarkListMemory', () => {
+  const page = { items: [article(1), article(2)], nextCursor: null };
+
+  it('drops a bookmark removed elsewhere from the remembered list', () => {
+    const memory = new BookmarkListMemory();
+    memory.remember('read_later', 'user-1', page);
+    memory.changed('read_later', 'user-1', 'article-1', false);
+    expect(memory.restore('read_later', 'user-1')?.items.map((a) => a.id)).toEqual(['article-2']);
+  });
+
+  it('forgets the list when a bookmark of that kind is added', () => {
+    const memory = new BookmarkListMemory();
+    memory.remember('favorite', 'user-1', page);
+    memory.changed('favorite', 'user-1', 'article-9', true);
+    expect(memory.restore('favorite', 'user-1')).toBeNull();
+  });
+
+  it('leaves the other kind of list alone', () => {
+    const memory = new BookmarkListMemory();
+    memory.remember('favorite', 'user-1', page);
+    memory.changed('read_later', 'user-1', 'article-1', false);
+    expect(memory.restore('favorite', 'user-1')?.items).toHaveLength(2);
   });
 });

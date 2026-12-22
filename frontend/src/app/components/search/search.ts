@@ -12,6 +12,7 @@ import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { pageTitle } from '../../shared/page-title';
+import { isHistoryNavigation } from '../../shared/page-memory';
 import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
@@ -346,6 +347,7 @@ export class Search {
    * screen, shown before the router restores the scroll position. */
   private restoreArticles(): boolean {
     const key = this.searchKey;
+    if (!isHistoryNavigation(this.router)) return false;
     const memo = this.search.results.restore(`articles\u0000${key}`, this.owner);
     if (memo?.kind !== 'articles') return false;
     this.articleGeneration++;
@@ -360,6 +362,7 @@ export class Search {
 
   private restoreFeeds(): boolean {
     const key = this.searchKey;
+    if (!isHistoryNavigation(this.router)) return false;
     const memo = this.search.results.restore(`feeds\u0000${key}`, this.owner);
     if (memo?.kind !== 'feeds') return false;
     this.feedGeneration++;

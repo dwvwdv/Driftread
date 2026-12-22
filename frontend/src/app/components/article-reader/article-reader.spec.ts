@@ -12,6 +12,7 @@ import { ArticleService } from '../../services/article';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { Article, BookmarkState, BookmarkType, FeedWithArticles } from '../../models';
 import { ToastService } from '../../ui/toast/toast';
 
@@ -781,7 +782,8 @@ describe('ArticleReader walking a source page', () => {
           useValue: {
             markRead: () => of(undefined),
             markUnread: () => of(undefined),
-            bookmarkState: () => of({ favorite: false, read_later: false }),
+            bookmarkState: () => of({ favorite: false, read_later: true }),
+            removeBookmark: () => of(undefined),
           },
         },
         {
@@ -833,6 +835,14 @@ describe('ArticleReader walking a source page', () => {
     const rows = service.restoreFeedPage('feed-1', 'user-1')!.articles;
     expect(rows.find((a) => a.id === 'b')?.is_read).toBe(true);
     expect(rows.find((a) => a.id === 'a')?.is_read).toBe(false);
+  });
+
+  it('drops a 稍後讀 removed here from the remembered bookmarks list', () => {
+    const { fixture } = setup('b', 'user-1');
+    const lists = TestBed.inject(BookmarkListMemory);
+    lists.remember('read_later', 'user-1', { items: [row('a'), row('b')], nextCursor: null });
+    fixture.componentInstance.toggle('read_later');
+    expect(lists.restore('read_later', 'user-1')?.items.map((a) => a.id)).toEqual(['a']);
   });
 
   it('shows no neighbours for an article the source page did not list', () => {

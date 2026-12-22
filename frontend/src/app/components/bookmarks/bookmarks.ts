@@ -6,18 +6,25 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { ArticleSummary, BookmarkType, BookmarkedArticle } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
+import { isHistoryNavigation } from '../../shared/page-memory';
+import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
 import { ToastService } from '../../ui/toast/toast';
+
+/** The most rows the background refresh of a restored list re-reads at once
+ * (the endpoint's own limit). */
+const MAX_REFRESH = 100;
 
 /**
  * Saved articles: favourites and read-later.
@@ -38,6 +45,9 @@ export class Bookmarks {
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private memory = inject(BookmarkListMemory);
+  /** Built for a back/forward step: the remembered list may be shown. */
+  private readonly fromHistory = isHistoryNavigation(this.router);
 
   protected readonly tabs = ['收藏', '稍後閱讀'] as const;
   /** From ?tab=later, so returning from an article lands on the tab it was opened from. */
@@ -89,8 +99,46 @@ export class Bookmarks {
       }
       if (this.loadedFor === userId) return;
       this.loadedFor = userId;
-      this.load();
+      if (!(this.fromHistory && untracked(() => this.restore(userId)))) this.load();
     });
+
+    // Keep what is on screen for the way back from an article.
+    effect(() => {
+      const items = this.items();
+      const nextCursor = this.nextCursor();
+      if (this.loading() || this.error() || !this.loadedFor) return;
+      const owner = this.loadedFor;
+      untracked(() => this.memory.remember(this.tab, owner, { items, nextCursor }));
+    });
+  }
+
+  /**
+   * Coming back from an article: the rows (and loaded pages) that were on
+   * screen, shown before the router restores the scroll position. They are
+   * then fetched again in one request in the background, so a bookmark
+   * changed elsewhere in the meantime drops out or shows up.
+   */
+  private restore(userId: string): boolean {
+    const page = this.memory.restore(this.tab, userId);
+    if (!page) return false;
+    const generation = ++this.generation;
+    this.items.set(page.items);
+    this.nextCursor.set(page.nextCursor);
+    this.loading.set(false);
+    this.loadingMore.set(false);
+    this.error.set('');
+    const count = page.items.length;
+    if (count === 0 || count > MAX_REFRESH) return true;
+    this.me.listBookmarksPage(this.tab, null, count).subscribe({
+      next: (fresh) => {
+        if (generation !== this.generation) return;
+        this.items.set(fresh.items);
+        this.nextCursor.set(fresh.next_cursor);
+      },
+      // The restored rows stay; the next visit loads fresh.
+      error: () => {},
+    });
+    return true;
   }
 
   onTab(index: number): void {

@@ -1,3 +1,5 @@
+import { Router } from '@angular/router';
+
 /**
  * The last list a page showed, kept for this tab so that opening an item and
  * going back rebuilds the page with every page of results already loaded.
@@ -25,6 +27,20 @@ export class PageMemory<T> {
     }
     return entry.value;
   }
+
+  forget(): void {
+    this.entry = null;
+  }
+}
+
+/**
+ * Whether the page is being built for a back/forward step through history,
+ * the only time a remembered list is shown. Following a link or the nav bar
+ * to the same page loads it fresh, so changes made elsewhere in the meantime
+ * (a bookmark removed from 我的閱讀, new articles) are never hidden behind it.
+ */
+export function isHistoryNavigation(router: Router): boolean {
+  return router.currentNavigation()?.trigger === 'popstate';
 }
 
 /** How long a list page is kept for the way back. */

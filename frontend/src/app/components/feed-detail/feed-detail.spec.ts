@@ -2,7 +2,7 @@ import { Title } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Location } from '@angular/common';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Navigation, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FeedDetail } from './feed-detail';
@@ -597,7 +597,7 @@ describe('FeedDetail back from an article', () => {
     feedResult = () => of(feed);
   });
 
-  function render() {
+  function render(history = true) {
     calls = [];
     feedCalls = 0;
     TestBed.resetTestingModule();
@@ -638,6 +638,10 @@ describe('FeedDetail back from an article', () => {
         { provide: ToastService, useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} } },
       ],
     });
+    // Shown again only on a back/forward step.
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue(
+      history ? ({ trigger: 'popstate', extras: {} } as Navigation) : null,
+    );
     const fixture = TestBed.createComponent(FeedDetail);
     fixture.detectChanges();
     return fixture;
@@ -677,6 +681,12 @@ describe('FeedDetail back from an article', () => {
     const back = render();
     expect((back.nativeElement as HTMLElement).querySelector('h1')?.textContent).toContain('Feed One');
     expect(back.componentInstance.error()).toBe('');
+  });
+
+  it('loads fresh when the page is opened from a link', () => {
+    render().destroy();
+    render(false);
+    expect(calls).toEqual([null]);
   });
 
   it('starts over for another reader', () => {
