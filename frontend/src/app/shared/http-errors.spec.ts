@@ -1,6 +1,7 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import {
   apiMessage,
+  isMissing,
   isMissingApiKeyHeader,
   isRateLimited,
   retryAfterSeconds,
@@ -112,5 +113,15 @@ describe('rate limiting', () => {
     expect(retryAfterSeconds(err({ status: 429, headers: { 'Retry-After': 'soon' } }), 30)).toBe(
       30,
     );
+  });
+});
+
+describe('isMissing', () => {
+  it('is true only for 404 and 422 HTTP errors', () => {
+    expect(isMissing(err({ status: 404 }))).toBe(true);
+    expect(isMissing(err({ status: 422 }))).toBe(true);
+    expect(isMissing(err({ status: 500 }))).toBe(false);
+    expect(isMissing(err({ status: 0 }))).toBe(false);
+    expect(isMissing(new Error('404'))).toBe(false);
   });
 });

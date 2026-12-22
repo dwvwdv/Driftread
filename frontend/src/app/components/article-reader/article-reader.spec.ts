@@ -2,7 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
 import { Title } from '@angular/platform-browser';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject } from 'rxjs';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ArticleReader } from './article-reader';
@@ -641,3 +642,44 @@ describe('ArticleReader read toggle', () => {
     open.mockRestore();
   });
 });
+
+describe('ArticleReader missing article', () => {
+  function render(status: number) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        provideRouter([]),
+        { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
+        {
+          provide: ArticleService,
+          useValue: { getArticle: () => throwError(() => new HttpErrorResponse({ status })) },
+        },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'gone' }) }, paramMap: of(convertToParamMap({ id: 'gone' })) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says a removed article is gone instead of offering a retry', () => {
+    const el = render(404);
+    expect(el.textContent).toContain('找不到這篇文章');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === '重試')).toBe(false);
+    expect(el.querySelector('a[href="/me/stream"]')).not.toBeNull();
+    expect(TestBed.inject(Title).getTitle()).toContain('找不到文章');
+  });
+
+  it('still offers a retry for a server error', () => {
+    const el = render(500);
+    expect(el.textContent).toContain('無法載入文章');
+    expect([...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === '重試')).toBe(true);
+  });
+});
+

@@ -10,7 +10,7 @@ import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { FeedArticle, FeedWithArticles } from '../../models';
-import { apiMessage } from '../../shared/http-errors';
+import { apiMessage, isMissing } from '../../shared/http-errors';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
@@ -59,6 +59,8 @@ export class FeedDetail implements OnInit {
   feed = signal<FeedWithArticles | null>(null);
   loading = signal(true);
   error = signal('');
+  /** The source doesn't exist (404) or the link is malformed (422). */
+  notFound = signal(false);
 
   articles = signal<FeedArticle[]>([]);
   articlesLoading = signal(true);
@@ -134,14 +136,20 @@ export class FeedDetail implements OnInit {
   load(): void {
     this.loading.set(true);
     this.error.set('');
+    this.notFound.set(false);
     this.feedService.getFeed(this.feedId).subscribe({
       next: (f) => {
         this.feed.set(f);
         this.title.setTitle(pageTitle(f.title, '信息源'));
         this.loading.set(false);
       },
-      error: () => {
-        this.error.set('無法載入信息源。');
+      error: (e: unknown) => {
+        if (isMissing(e)) {
+          this.notFound.set(true);
+          this.title.setTitle(pageTitle(null, '找不到信息源'));
+        } else {
+          this.error.set('無法載入信息源。');
+        }
         this.loading.set(false);
       },
     });
