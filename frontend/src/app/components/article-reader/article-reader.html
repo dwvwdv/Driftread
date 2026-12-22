@@ -16,6 +16,15 @@
         <button
           type="button"
           class="ob-btn ob-btn--ghost ob-btn--sm"
+          title="切換已讀（m）"
+          (click)="toggleRead()"
+        >
+          <ob-icon name="check" [size]="14" />
+          {{ isRead() ? '標為未讀' : '標為已讀' }}
+        </button>
+        <button
+          type="button"
+          class="ob-btn ob-btn--ghost ob-btn--sm"
           [attr.aria-pressed]="favorited()"
           (click)="toggle('favorite')"
         >
@@ -26,6 +35,7 @@
           type="button"
           class="ob-btn ob-btn--ghost ob-btn--sm"
           [attr.aria-pressed]="readLater()"
+          title="稍後讀（s）"
           (click)="toggle('read_later')"
         >
           <ob-icon name="bookmark" [size]="14" [filled]="readLater()" />

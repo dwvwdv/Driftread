@@ -438,3 +438,86 @@ describe('ArticleReader body extras', () => {
     expect(fixture.nativeElement.querySelector('.meta').textContent).not.toContain('分鐘');
   });
 });
+
+describe('ArticleReader read toggle', () => {
+  function setup(inStream: boolean, unreadResult: () => Observable<undefined> = () => of(undefined)) {
+    const calls: string[] = [];
+    const toasts: string[] = [];
+    const streamItems = signal(inStream ? [{ id: 'article-1', title: 't', is_read: false }] : []);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        {
+          provide: ReadingStreamService,
+          useValue: {
+            items: streamItems,
+            isPending: () => false,
+            markRead: (id: string) => calls.push(`stream:read:${id}`),
+            markUnread: (id: string) => calls.push(`stream:unread:${id}`),
+          },
+        },
+        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: AuthService, useValue: { session: () => ({ user: {} }) } },
+        {
+          provide: MeService,
+          useValue: {
+            markRead: (id: string) => {
+              calls.push(`me:read:${id}`);
+              return of(undefined);
+            },
+            markUnread: (id: string) => {
+              calls.push(`me:unread:${id}`);
+              return unreadResult();
+            },
+            bookmarkState: () => of({ favorite: false, read_later: false }),
+            addBookmark: (id: string, type: string) => {
+              calls.push(`me:add:${type}`);
+              return of(undefined);
+            },
+            removeBookmark: () => of(undefined),
+          },
+        },
+        { provide: ToastService, useValue: { danger: (t: string) => toasts.push(t) } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) }, paramMap: of(convertToParamMap({ id: 'article-1' })) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { fixture, reader: fixture.componentInstance, calls, toasts };
+  }
+
+  it('reads as read once opened and marks unread outside the stream', () => {
+    const { fixture, reader, calls } = setup(false);
+    expect(reader.isRead()).toBe(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('標為未讀');
+    reader.toggleRead();
+    expect(reader.isRead()).toBe(false);
+    expect(calls).toEqual(['me:read:article-1', 'me:unread:article-1']);
+  });
+
+  it('goes through the stream when the article is in it', () => {
+    const { reader, calls } = setup(true);
+    reader.toggleRead();
+    expect(calls).toEqual(['stream:read:article-1', 'stream:unread:article-1']);
+  });
+
+  it('rolls back and says so when marking unread fails', () => {
+    const { reader, toasts } = setup(false, () => throwError(() => ({ status: 500 })));
+    reader.toggleRead();
+    expect(reader.isRead()).toBe(true);
+    expect(toasts).toEqual(['標記未讀失敗']);
+  });
+
+  it('maps m and s', () => {
+    const { reader, calls } = setup(false);
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'm' }));
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 's' }));
+    expect(calls).toEqual(['me:read:article-1', 'me:unread:article-1', 'me:add:read_later']);
+    expect(reader.readLater()).toBe(true);
+  });
+});
