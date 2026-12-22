@@ -326,3 +326,63 @@ describe('DailyDigest mark the day read', () => {
     expect(toasts).toEqual(['標記已讀失敗']);
   });
 });
+
+describe('DailyDigest one row read', () => {
+  const item = (id: string, isRead?: boolean) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed', is_read: isRead });
+
+  function setup(items: ReturnType<typeof item>[], fail = false) {
+    const calls: string[] = [];
+    const toasts: string[] = [];
+    const write = (name: string) => (id: string) => {
+      calls.push(`${name}:${id}`);
+      return fail ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(undefined);
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DailyDigest],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: signal({ user: { id: 'a' } }) } },
+        {
+          provide: DigestService,
+          useValue: { get: () => of({ date: '2026-10-09', timezone: 'UTC', items, truncated: false }), rss: vi.fn() },
+        },
+        { provide: MeService, useValue: { markRead: write('read'), markUnread: write('unread') } },
+        { provide: ToastService, useValue: { info: (t: string) => toasts.push(t), danger: (t: string) => toasts.push(t) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DailyDigest);
+    fixture.detectChanges();
+    return { fixture, calls, toasts, root: fixture.nativeElement as HTMLElement };
+  }
+
+  it('toggles a row from its button and from m, and announces it', () => {
+    const { fixture, calls, root } = setup([item('a', false), item('b', true)]);
+    const announced: unknown[] = [];
+    TestBed.inject(ReadEvents).changes.subscribe((change) => announced.push(change));
+    const buttons = root.querySelectorAll<HTMLButtonElement>('button[aria-keyshortcuts="m"]');
+    expect(buttons.length).toBe(2);
+    buttons[0].click();
+    fixture.componentInstance.onListKey({ key: 'm', index: 1 });
+    expect(calls).toEqual(['read:a', 'unread:b']);
+    expect(fixture.componentInstance.result()!.items.map((a) => a.is_read)).toEqual([true, false]);
+    expect(announced).toEqual([
+      { articleIds: ['a'], isRead: true },
+      { articleIds: ['b'], isRead: false },
+    ]);
+  });
+
+  it('puts the row back when the write fails', () => {
+    const { fixture, toasts } = setup([item('a', false)], true);
+    fixture.componentInstance.toggleRead(fixture.componentInstance.result()!.items[0]);
+    expect(fixture.componentInstance.result()!.items[0].is_read).toBe(false);
+    expect(toasts).toEqual(['標為已讀失敗']);
+  });
+
+  it('shows no button for rows without a read state', () => {
+    const { calls, root, fixture } = setup([item('a')]);
+    expect(root.querySelector('button[aria-keyshortcuts="m"]')).toBeNull();
+    fixture.componentInstance.onListKey({ key: 'm', index: 0 });
+    expect(calls).toEqual([]);
+  });
+});
