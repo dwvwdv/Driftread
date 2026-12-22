@@ -381,7 +381,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - backend `pytest`（含真 PostgreSQL，2076 passed，4 skipped）；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫套用（重寫 `articles`／`feeds` 兩張表，部署由使用者執行）
 
-## 階段一九七：中文搜尋結果的摘要片段標出命中的詞（PR_TBD，2026-12-22）
+## 階段一九七：中文搜尋結果的摘要片段標出命中的詞（PR #259，2026-12-22）
 
 ### 為什麼
 
