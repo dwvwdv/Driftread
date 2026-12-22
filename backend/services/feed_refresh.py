@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -162,6 +165,31 @@ def _name_untitled_feed(db: "Client", feed: dict, parsed) -> None:
         db.table("feeds").update({"title": title}).eq("id", str(feed.get("id"))).eq("title", _UNTITLED).execute()
     except Exception:
         logger.warning("Could not name untitled feed %s", feed.get("id"))
+
+
+def _fill_feed_metadata(db: "Client", feed: dict, parsed) -> None:
+    """Fill a source's missing description and site address from its feed.
+
+    Like the title, both are written only at import, so a source imported
+    before its feed carried them showed no description in the catalogue and
+    no site link for good. Only empty fields are filled, each with an update
+    conditional on it still being empty; a value anyone set is never
+    replaced. Best effort, like _name_untitled_feed.
+    """
+    changes: dict[str, str] = {}
+    description = " ".join((parsed.description or "").split())
+    if not feed.get("description") and description:
+        changes["description"] = html.unescape(re.sub(r"<[^>]+>", " ", description)).strip()[:1000]
+    website = (parsed.website_url or "").strip()
+    if not feed.get("website_url") and urlsplit(website).scheme in ("http", "https"):
+        changes["website_url"] = website[:2048]
+    for column, value in changes.items():
+        if not value:
+            continue
+        try:
+            db.table("feeds").update({column: value}).eq("id", str(feed.get("id"))).is_(column, "null").execute()
+        except Exception:
+            logger.warning("Could not fill %s for feed %s", column, feed.get("id"))
 
 
 def select_due_feeds(db: "Client", limit: int) -> list[dict]:
@@ -354,6 +382,7 @@ async def _store_fetched(db, feed, fetched, diagnostics, *, force: bool = False)
     diagnostics["stage"] = "completion_update"
     await asyncio.to_thread(_finish, db, feed_id, now.isoformat(), True, update)
     await asyncio.to_thread(_name_untitled_feed, db, feed, fetched.parsed)
+    await asyncio.to_thread(_fill_feed_metadata, db, feed, fetched.parsed)
 
     return RefreshResult(
         feed_id=feed_id,
