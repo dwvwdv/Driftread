@@ -347,3 +347,22 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - `node --test extension/tests/*.test.js` 全部通過（50 項，新增兩項：`serverKeyKind` 的各種輸入；設定頁對兩種伺服器金鑰都拒絕、沒有任何請求、session 沒有寫入）；`scripts/check_docs.py` 通過。
 - 未驗證：實際在瀏覽器載入擴充。
 
+## 階段一二六：frontend README 補上文字大小與快捷鍵的規則（PR #188，2026-12-22）
+
+### 為什麼
+
+這一輪加的兩個共用機制只寫在程式碼註解與 CHANGELOG 裡：`.prose` 依 `--read-scale` 重新定義字級 token（改 token 時要一起改），以及頁面快捷鍵必須先過 `ignoreShortcut()`、而且不能用 `.cdk-overlay-pane` 判斷對話框（階段一〇三修掉的 bug 就是這樣來的）。`frontend/README.md` 是前端現況文件，下一個加快捷鍵或改字級的人應該在那裡就看到。
+
+### 做了什麼
+
+- 「三條規則」第 3 條補上 `.prose` 的 `--read-scale` 與文字大小控制的位置。
+- 新增「鍵盤快捷鍵」一節：掛法、`ignoreShortcut()` 的檢查項目、用 backdrop 而非 pane 判斷對話框的原因、`aria-keyshortcuts` 與說明面板共用清單。
+
+### 沒做的事
+
+- 沒有改程式碼。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過。
+
