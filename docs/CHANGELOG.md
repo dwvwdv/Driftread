@@ -306,3 +306,19 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 
 - backend `pytest`（含真 PostgreSQL）2118 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 podcast feed 的抓取
+
+## 階段二四六：發現頁與擴充的說明不再只寫 RSS／Atom（PR_TBD，2026-12-22）
+
+### 為什麼
+
+前兩輪讓解析器支援 RSS 1.0 與 JSON Feed，但發現頁的副標題、找不到時的說明、擴充彈出視窗與 README 仍寫「RSS / Atom feed」，使用者會以為其他格式不能用
+
+### 做了什麼
+
+- 發現頁副標題改為「找出可用的 feed（RSS、Atom、RSS 1.0 或 JSON Feed）」，找不到時改說「沒有找到 feed」
+- 擴充彈出視窗的空狀態改為「此頁面沒有偵測到 feed」
+- README 與 FEATURES 的 Auto-discover 描述一併更新
+
+### 驗證
+
+- 前端 `ng test`（957 passed）與擴充 `node --test`（59 passed）通過；`scripts/check_docs.py` 通過
