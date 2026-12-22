@@ -163,8 +163,9 @@ export class MeService {
   listBookmarksPage(
     bookmarkType: BookmarkType,
     cursor: string | null = null,
+    limit = 50,
   ): Observable<PaginatedBookmarks> {
-    let params = new HttpParams().set('bookmark_type', bookmarkType).set('limit', 50);
+    let params = new HttpParams().set('bookmark_type', bookmarkType).set('limit', limit);
     if (cursor) params = params.set('cursor', cursor);
     return this.http.get<PaginatedBookmarks>(`${this.base}/me/bookmarks/page`, { params });
   }

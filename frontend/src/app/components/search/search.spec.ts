@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Navigation, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Title } from '@angular/platform-browser';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { Subject, of } from 'rxjs';
@@ -498,7 +498,7 @@ describe('Search back from a result', () => {
     session = { user: { id: 'user-1' } };
   });
 
-  function render(query: Record<string, string>) {
+  function render(query: Record<string, string>, history = true) {
     articleCalls = [];
     feedCalls = [];
     TestBed.resetTestingModule();
@@ -530,6 +530,10 @@ describe('Search back from a result', () => {
         { provide: ToastService, useValue: { danger: () => {} } },
       ],
     });
+    // Shown again only on a back/forward step.
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue(
+      history ? ({ trigger: 'popstate', extras: {} } as Navigation) : null,
+    );
     const fixture = TestBed.createComponent(Search);
     fixture.detectChanges();
     return fixture;
@@ -565,6 +569,12 @@ describe('Search back from a result', () => {
     render({ q: 'rust', tab: 'feeds' }).destroy();
     render({ q: 'rust', tab: 'feeds' });
     expect(feedCalls).toEqual([]);
+  });
+
+  it('searches again when the search is opened from a link', () => {
+    render({ q: 'rust' }).destroy();
+    render({ q: 'rust' }, false);
+    expect(articleCalls).toEqual([null]);
   });
 
   it('searches again for another query or another reader', () => {

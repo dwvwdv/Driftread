@@ -11,6 +11,7 @@ import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { FeedArticle, FeedWithArticles } from '../../models';
 import { apiMessage, isMissing } from '../../shared/http-errors';
+import { isHistoryNavigation } from '../../shared/page-memory';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
@@ -98,7 +99,9 @@ export class FeedDetail implements OnInit {
     // Coming back from an article: show the rows (and loaded pages) that were
     // on screen right away, before the router restores the scroll position.
     const owner = this.auth.session()?.user?.id ?? null;
-    const memo = this.articleService.restoreFeedPage(this.feedId, owner);
+    const memo = isHistoryNavigation(this.router)
+      ? this.articleService.restoreFeedPage(this.feedId, owner)
+      : null;
     if (memo) {
       this.restored = true;
       this.feed.set(memo.feed);
