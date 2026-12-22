@@ -51,3 +51,9 @@ test('running twice in the same page registers one listener', () => {
   const second = run(null, first.ctx);
   assert.equal(first.listeners.length + second.listeners.length, 1);
 });
+
+test('offers RSS 1.0 feeds declared as application/rdf+xml', () => {
+  const { listeners } = run([link({ type: 'application/rdf+xml', href: '/index.rdf' })]);
+  const { feeds } = detect(listeners[0]);
+  assert.deepEqual(JSON.parse(JSON.stringify(feeds.map(f => f.href))), ['https://blog.test/index.rdf']);
+});

@@ -39,6 +39,11 @@ def test_extract_feed_links_finds_alternate():
     assert len(out) == 2
 
 
+def test_extract_feed_links_includes_rss1_rdf():
+    html = '<html><head><link rel="alternate" type="application/rdf+xml" href="/index.rdf"/></head></html>'
+    assert [c.feed_url for c in _extract_feed_links(html, "https://x.jp/")] == ["https://x.jp/index.rdf"]
+
+
 def test_extract_feed_links_caps_candidates():
     """An attacker-controlled page seen by the fully public, unauthenticated
     POST /api/discover could otherwise pad <head> with unlimited <link

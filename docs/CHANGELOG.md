@@ -232,3 +232,21 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 ### 驗證
 
 - 與 master 上的原文 diff 只差結尾空行；`scripts/check_docs.py` 通過
+
+## 階段二四二：支援 RSS 1.0（RDF）feed（PR_TBD，2026-12-22）
+
+### 為什麼
+
+RSS 1.0（`rdf:RDF` 根元素）仍是許多老牌網站、日本的部落格與新聞入口的預設輸出；解析器只認 RSS 2.0 與 Atom，這類 feed 一律以「Unknown feed format」失敗，無法匯入或抓取。另外有些 RSS 2.0 feed 沿用 RSS 1.0 的習慣，只用 `dc:date` 標日期，文章因此沒有發布時間
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_parse_rdf()`：讀 RSS 1.0 命名空間的 channel 與同層的 item，標題／連結／摘要／`content:encoded` 與 RSS 2.0 同樣處理（純文字標題、相對網址補全、沒有標題時取內文開頭），作者與日期取 `dc:creator`／`dc:date`，語言取 `dc:language`；沒有 `<link>` 時退回 `rdf:about`
+- RSS 2.0 項目沒有 `pubDate` 時改讀 `dc:date`
+- 自動偵測：`services/feed_discovery.py` 的 `FEED_CONTENT_TYPES` 與瀏覽器擴充的 `content.js` 都接受 `application/rdf+xml`
+- `docs/CRAWLER_OPERATIONS.md` 新增「支援的格式」；backend 測試覆蓋 RDF 的欄位、時區換算、相對網址與 `dc:date`，以及 HTML 的 rdf alternate link；擴充測試覆蓋偵測
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2109 passed、4 skipped；`node --test extension/tests/*.test.js`（58 passed）；`scripts/check_docs.py` 通過
+- 未驗證：真實 RSS 1.0 來源的匯入與排程抓取、瀏覽器中的擴充偵測

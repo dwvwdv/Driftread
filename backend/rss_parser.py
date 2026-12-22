@@ -15,6 +15,8 @@ RSS_NS = ""
 ATOM_NS = "http://www.w3.org/2005/Atom"
 CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
 DC_NS = "http://purl.org/dc/elements/1.1/"
+RSS1_NS = "http://purl.org/rss/1.0/"
+RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
 # Everything between a tag's name and its closing `>`, quote-aware.
 #
@@ -334,7 +336,9 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         summary = _plain_text(desc_html) or _plain_text(content)
         title = title or _fallback_title(summary)
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
-        pub_date = _parse_date(_text(item.find("pubDate")))
+        # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
+        # dc:date (ISO 8601) and no pubDate at all.
+        pub_date = _parse_date(_text(item.find("pubDate")) or _text(item.find(_tag(DC_NS, "date"))))
 
         feed.articles.append(ParsedArticle(
             title=title,
@@ -345,6 +349,45 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
             published_at=pub_date,
         ))
 
+    return feed
+
+
+def _parse_rdf(root: ET.Element) -> ParsedFeed:
+    """RSS 1.0 (RDF Site Summary).
+
+    Still served by plenty of long-running sites, Japanese blogs and news
+    portals especially. Everything sits in the RSS 1.0 namespace, the items
+    are siblings of <channel> rather than children, and dates and authors
+    come from Dublin Core. These feeds used to fail as an unknown format.
+    """
+    ns = RSS1_NS
+    channel = root.find(_tag(ns, "channel"))
+    if channel is None:
+        raise ValueError("No <channel> element found")
+    website_url = _text(channel.find(_tag(ns, "link")))
+    feed = ParsedFeed(
+        title=_title_text(channel.find(_tag(ns, "title"))) or "Untitled",
+        url=website_url or "",
+        description=_text(channel.find(_tag(ns, "description"))),
+        website_url=website_url,
+        language=_text(channel.find(_tag(DC_NS, "language"))),
+    )
+    for item in root.findall(_tag(ns, "item")):
+        title = _title_text(item.find(_tag(ns, "title")))
+        link = _absolute_link(_text(item.find(_tag(ns, "link"))) or "", website_url) or item.get(_tag(RDF_NS, "about"), "")
+        desc_html = _inner_html(item.find(_tag(ns, "description")))
+        content = _inner_html(item.find(_tag(CONTENT_NS, "encoded")))
+        if not content and _looks_like_markup(desc_html):
+            content = desc_html
+        summary = _plain_text(desc_html) or _plain_text(content)
+        feed.articles.append(ParsedArticle(
+            title=title or _fallback_title(summary),
+            url=link,
+            summary=summary,
+            content=content,
+            author=_text(item.find(_tag(DC_NS, "creator"))),
+            published_at=_parse_date(_text(item.find(_tag(DC_NS, "date")))),
+        ))
     return feed
 
 
@@ -427,6 +470,8 @@ def parse_feed(xml_text: str) -> ParsedFeed:
         raise ValueError(f"Malformed feed XML: {e}") from e
 
     tag = root.tag.lower()
+    if root.tag == _tag(RDF_NS, "RDF"):
+        return _parse_rdf(root)
     if "rss" in tag or root.find("channel") is not None:
         return _parse_rss(root)
     if "feed" in tag or ATOM_NS in root.tag:

@@ -13,6 +13,8 @@
       if (
         type.includes('rss') ||
         type.includes('atom') ||
+        // RSS 1.0, which the server reads too.
+        type === 'application/rdf+xml' ||
         type === 'application/xml' ||
         type === 'text/xml'
       ) {

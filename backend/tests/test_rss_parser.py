@@ -705,3 +705,38 @@ def test_relative_links_stay_as_they_are_without_an_http_site():
     rss = """<rss version="2.0"><channel><title>T</title>
       <item><title>a</title><link>/post</link></item></channel></rss>"""
     assert parse_feed(rss).articles[0].url == "/post"
+
+
+RDF_SAMPLE = """<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel rdf:about="https://x.jp/">
+    <title>日本のブログ</title><link>https://x.jp/</link><description>説明</description><dc:language>ja</dc:language>
+  </channel>
+  <item rdf:about="https://x.jp/1">
+    <title>最初の記事</title><link>https://x.jp/1</link><description>要約</description>
+    <content:encoded><![CDATA[<p>本文</p>]]></content:encoded>
+    <dc:date>2024-05-01T10:00:00+09:00</dc:date><dc:creator>山田</dc:creator>
+  </item>
+  <item rdf:about="https://x.jp/2"><title>二番目</title><link>/2</link></item>
+</rdf:RDF>"""
+
+
+def test_parse_rss1_rdf_feed():
+    """RSS 1.0 feeds used to be rejected as an unknown format."""
+    feed = parse_feed(RDF_SAMPLE)
+
+    assert (feed.title, feed.website_url, feed.language) == ("日本のブログ", "https://x.jp/", "ja")
+    first, second = feed.articles
+    assert (first.title, first.url, first.summary, first.content, first.author) == (
+        "最初の記事", "https://x.jp/1", "要約", "<p>本文</p>", "山田",
+    )
+    assert first.published_at.isoformat() == "2024-05-01T01:00:00+00:00"
+    assert second.url == "https://x.jp/2"
+
+
+def test_rss2_items_dated_with_dc_date():
+    xml = """<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>T</title><link>https://x.com</link>
+      <item><title>a</title><link>https://x.com/1</link><dc:date>2024-05-01T10:00:00Z</dc:date></item>
+    </channel></rss>"""
+    assert parse_feed(xml).articles[0].published_at.isoformat() == "2024-05-01T10:00:00+00:00"
