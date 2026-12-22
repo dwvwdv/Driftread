@@ -36,6 +36,9 @@ from utils import (decode_keyset_cursor, encode_keyset_cursor, escape_postgrest_
 
 router = APIRouter(prefix="/me", tags=["me"])
 
+# GET /me/bookmarks (the unpaged legacy list) returns at most this many rows.
+LEGACY_BOOKMARK_LIMIT = 500
+
 
 # --- Subscriptions -----------------------------------------------------------
 
@@ -398,9 +401,13 @@ def list_bookmarks(
 ) -> list[ArticleSummary]:
     if bookmark_type not in ("favorite", "read_later"):
         raise HTTPException(status_code=400, detail="Invalid bookmark_type")
+    # Legacy whole-list endpoint: the current frontend pages through
+    # /me/bookmarks/page instead. Kept for an older frontend still cached by
+    # the service worker, but bounded to the newest LEGACY_BOOKMARK_LIMIT
+    # (the RPC orders newest first) rather than the whole table.
     rows = db.rpc("list_bookmark_publications", {
         "p_user_id": user.id, "p_bookmark_type": bookmark_type,
-    }).execute()
+    }).limit(LEGACY_BOOKMARK_LIMIT).execute()
     return [ArticleSummary(**row) for row in rows.data]
 
 

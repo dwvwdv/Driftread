@@ -284,7 +284,7 @@ def test_mute_keywords_scoped_per_user(client):
 
 def test_list_bookmarks_scoped_per_user(client):
     c, mock_db = client
-    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+    mock_db.rpc.return_value.limit.return_value.execute.return_value = MagicMock(data=[])
     r1 = c.get("/api/me/bookmarks", headers=_auth(USER_A))
     r2 = c.get("/api/me/bookmarks", headers=_auth(USER_B))
     assert r1.status_code == r2.status_code == 200
