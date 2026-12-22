@@ -113,7 +113,7 @@
     } @else if (articles().length === 0) {
       <ob-empty message="這個來源目前還沒有抓到文章。" />
     } @else {
-      <div class="list">
+      <div class="list" appListKeys>
         @for (article of articles(); track article.id) {
           <ob-list-row>
             <a

@@ -17,6 +17,7 @@ import { isHistoryNavigation } from '../../shared/page-memory';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
+import { ListKeys } from '../../shared/list-keys';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
@@ -35,7 +36,7 @@ const MAX_REFRESH = 100;
 @Component({
   selector: 'app-bookmarks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
+  imports: [ListKeys, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
   templateUrl: './bookmarks.html',
   styleUrl: './bookmarks.scss',
 })

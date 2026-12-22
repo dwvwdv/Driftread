@@ -16,6 +16,7 @@ import { pageTitle } from '../../shared/page-title';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
+import { ListKeys } from '../../shared/list-keys';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
@@ -50,6 +51,7 @@ interface SearchParams {
   selector: 'app-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ListKeys,
     RouterLink,
     DatePipe,
     FormsModule,

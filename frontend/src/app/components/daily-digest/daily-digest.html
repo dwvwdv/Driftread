@@ -66,7 +66,7 @@
         <a class="ob-btn ob-btn--ghost" routerLink="/me/stream">前往我的閱讀</a>
       </ob-empty>
     } @else {
-      <div class="list">
+      <div class="list" appListKeys>
         @for (row of rows(); track row.article.id) {
           <ob-list-row>
             <!-- Third-party title/summary: interpolation only. -->

@@ -17,7 +17,7 @@
         <a class="ob-btn ob-btn--ghost" routerLink="/">去找些東西讀</a>
       </ob-empty>
     } @else {
-      <div class="list">
+      <div class="list" appListKeys>
         @for (row of rows(); track row.article.id) {
           <ob-list-row>
             <a rowTitle [routerLink]="['/articles', row.article.id]" [state]="{ walk: tab }">{{
