@@ -108,6 +108,7 @@ export class ReadingStream {
     { keys: 'o 或 Enter', label: '開啟選取的文章' },
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀' },
+    { keys: 's', label: '加入稍後讀' },
     { keys: 'r', label: '重新整理' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '取消選取' },
@@ -140,9 +141,11 @@ export class ReadingStream {
       const userId = this.auth.session()?.user?.id ?? null;
       if (!userId) {
         this.loadedFor = null;
+        this.savedIds.set(new Set());
         return;
       }
       if (this.loadedFor === userId) return;
+      if (this.loadedFor !== null) this.savedIds.set(new Set());
       this.loadedFor = userId;
       this.initialLoad();
     });
@@ -352,6 +355,12 @@ export class ReadingStream {
         this.toggleRead(article);
         return true;
       }
+      case 's': {
+        const article = this.selectedArticle();
+        if (!article) return false;
+        this.saveForLater(article);
+        return true;
+      }
       case 'r':
         this.reload();
         return true;
@@ -418,6 +427,35 @@ export class ReadingStream {
     }
   }
 
+  /**
+   * Article ids saved to 稍後讀 from this page, and ones whose save is still in
+   * flight. The stream rows carry no bookmark state, so this only marks what
+   * the reader saved here; saving is an idempotent upsert, so pressing it on
+   * an article that was already saved elsewhere does no harm.
+   */
+  savedIds = signal<ReadonlySet<string>>(new Set());
+  savingIds = signal<ReadonlySet<string>>(new Set());
+
+  /** Triage from the list: keep an article for later without opening it. */
+  saveForLater(article: StreamArticle): void {
+    const id = article.id;
+    if (this.savedIds().has(id) || this.savingIds().has(id)) return;
+    this.savingIds.update((ids) => new Set(ids).add(id));
+    const owner = this.auth.session()?.user?.id ?? null;
+    this.me.addBookmark(id, 'read_later').subscribe({
+      next: () => {
+        this.savingIds.update((ids) => without(ids, id));
+        if (owner !== (this.auth.session()?.user?.id ?? null)) return;
+        this.savedIds.update((ids) => new Set(ids).add(id));
+        this.toast.info('已加入稍後讀');
+      },
+      error: (e: unknown) => {
+        this.savingIds.update((ids) => without(ids, id));
+        this.toast.danger(apiMessage(e, '加入稍後讀失敗'));
+      },
+    });
+  }
+
   markPageRead(): void {
     this.stream.markAllReadInView(
       (marked) => {
@@ -468,4 +506,10 @@ function isWebUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  const next = new Set(ids);
+  next.delete(id);
+  return next;
 }
