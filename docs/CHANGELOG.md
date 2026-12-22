@@ -311,7 +311,7 @@ channel 沒有 `<title>` 的 feed 匯入後一律叫「Untitled」，目錄、�
 
 - backend `pytest`（含真 PostgreSQL）2122 passed、4 skipped；`scripts/check_docs.py` 通過
 
-## 階段二五六：OPML 匯入沒有標題的 feed 時改用 outline 的名稱（PR_TBD，2026-12-22）
+## 階段二五六：OPML 匯入沒有標題的 feed 時改用 outline 的名稱（PR #318，2026-12-22）
 
 ### 為什麼
 
