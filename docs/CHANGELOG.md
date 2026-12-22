@@ -311,3 +311,24 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - 前端 `ng test`（891 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中換卡片的畫面
+
+## 階段一九四：登出時刪除這位讀者在瀏覽器裡記的閱讀位置（PR_TBD，2026-12-22）
+
+### 為什麼
+
+階段一八〇把讀到一半的位置依讀者存在 localStorage。換帳號不會看到別人的位置，但登出後那些紀錄仍留在瀏覽器裡，共用電腦上看得出這位讀者在讀哪些文章；離線閱讀的私人快取在登出時本來就會清除，這份資料應該同樣處理
+
+### 做了什麼
+
+- `ReadingProgressService.forget(owner)` 刪除這位讀者的全部位置，並寫回 localStorage
+- 導覽列的「登出」先刪除位置，再清除離線快取、登出（登出失敗時已刪除的位置不會回來，與離線快取相同）
+- FEATURES 的 `/articles/:id` 補上；spec 覆蓋只刪這位讀者、寫回儲存，以及登出順序
+
+### 沒做的事
+
+- session 自然過期（沒有按登出）時不刪除，下次同一位讀者登入仍可接著讀
+
+### 驗證
+
+- 前端 `ng test`（892 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器操作

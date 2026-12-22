@@ -6,6 +6,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { OfflineReadingService } from '../../offline/offline-reading';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ObIcon } from '../../ui/icon/icon';
@@ -47,6 +48,7 @@ export class PublicLayout {
   // online/offline status in the footer. Lives in this lazy chunk, not the
   // initial bundle.
   protected offline = inject(OfflineReadingService);
+  private progress = inject(ReadingProgressService);
   private router = inject(Router);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -163,7 +165,10 @@ export class PublicLayout {
 
   async signOut(): Promise<void> {
     // Clear the private offline cache first: signOut() keeps the session when
-    // it cannot reach Supabase (offline), but the user asked to leave.
+    // it cannot reach Supabase (offline), but the user asked to leave. The
+    // places kept in half-read articles are the same kind of trace.
+    const owner = this.auth.session()?.user?.id;
+    if (owner) this.progress.forget(owner);
     await this.offline.clearAll();
     await this.auth.signOut();
     // Still signed in (sign-out failed): give the reader back to that user.
