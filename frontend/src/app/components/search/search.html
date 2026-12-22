@@ -39,6 +39,20 @@
   <code>-廣告</code>；<code>or</code> 表示其中一個符合即可
 </p>
 
+@if (!hasQuery && recent.items().length > 0) {
+  <section class="recent" aria-labelledby="recent-heading">
+    <h2 id="recent-heading" class="recent-heading">最近搜尋</h2>
+    <ul>
+      @for (q of recent.items(); track q) {
+        <li>
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="searchAgain(q)">{{ q }}</button>
+        </li>
+      }
+    </ul>
+    <button type="button" class="ob-btn ob-btn--subtle ob-btn--sm" (click)="recent.clear()">清除</button>
+  </section>
+}
+
 <ob-tabs [tabs]="tabs" [selected]="tabIndex()" (selectedChange)="onTab($event)">
   @if (tabIndex() === 0) {
     @if (articleLoading()) {

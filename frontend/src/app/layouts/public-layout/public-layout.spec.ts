@@ -5,6 +5,7 @@ import { provideRouter, Router } from '@angular/router';
 import { OfflineReadingService } from '../../offline/offline-reading';
 import { AuthService } from '../../services/auth';
 import { ReadingProgressService } from '../../services/reading-progress';
+import { RecentSearches } from '../../services/recent-searches';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { PublicLayout } from './public-layout';
 
@@ -32,6 +33,7 @@ describe('PublicLayout offline integration', () => {
         { provide: OfflineReadingService, useValue: offline },
         { provide: ReadingStreamService, useValue: { totalUnread: signal(0) } },
         { provide: ReadingProgressService, useValue: { forget: (owner: string) => void calls.push(`forget:${owner}`) } },
+        { provide: RecentSearches, useValue: { clear: () => void calls.push('clearSearches') } },
       ],
     });
     const fixture = TestBed.createComponent(PublicLayout);
@@ -43,7 +45,7 @@ describe('PublicLayout offline integration', () => {
     const { fixture, calls } = setup();
     await fixture.componentInstance.signOut();
     // reclaim() hands the reader back only if signOut() kept the session.
-    expect(calls).toEqual(['forget:user-a', 'clearAll', 'signOut', 'reclaim']);
+    expect(calls).toEqual(['forget:user-a', 'clearSearches', 'clearAll', 'signOut', 'reclaim']);
   });
 
   it('shows ONLINE/OFFLINE and the pending queue in the status bar', () => {

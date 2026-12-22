@@ -5,6 +5,7 @@ import { By, Title } from '@angular/platform-browser';
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { Search } from './search';
+import { RecentSearches } from '../../services/recent-searches';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
@@ -52,6 +53,9 @@ const feedResult = (i: number): FeedSearchResult => ({
 function resultPage<T>(items: T[], nextCursor: string | null = null) {
   return { items, next_cursor: nextCursor };
 }
+
+// submit() records 最近搜尋 in localStorage; keep one test's searches out of the next.
+afterEach(() => localStorage.removeItem('driftread.search.recent'));
 
 describe('Search', () => {
   let articleCalls: { q: string; language: string | null | undefined; cursor: string | null | undefined }[];
@@ -139,6 +143,23 @@ describe('Search', () => {
     const hint = root.querySelector('#' + input.getAttribute('aria-describedby'));
     expect(hint?.textContent).toContain('完整片語');
     expect(hint?.textContent).toContain('排除');
+  });
+
+  it('offers the last searches on an empty page and runs one again', () => {
+    localStorage.setItem('driftread.search.recent', JSON.stringify(['rust', '半導體']));
+    try {
+      setup();
+      const section = root.querySelector('section.recent');
+      const buttons = Array.from(section?.querySelectorAll('li button') ?? []) as HTMLButtonElement[];
+      expect(buttons.map((b) => b.textContent?.trim())).toEqual(['rust', '半導體']);
+      buttons[1].click();
+      detect();
+      expect(articleCalls.length).toBe(1);
+      expect(root.querySelector('section.recent')).toBeNull(); // a search is on screen now
+      expect(TestBed.inject(RecentSearches).items()).toEqual(['半導體', 'rust']);
+    } finally {
+      localStorage.removeItem('driftread.search.recent');
+    }
   });
 
   it('does nothing on submit with an empty (or whitespace-only) query', () => {
