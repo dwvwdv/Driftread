@@ -1,13 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
-import { signal } from '@angular/core';
+import { WritableSignal, signal } from '@angular/core';
 import { MyFeeds } from './my-feeds';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
 import { ToastService } from '../../ui/toast/toast';
-import { DuplicateSubscription, SubscribedFeed, UserFolder } from '../../models';
+import { DuplicateSubscription, FeedUnreadCount, SubscribedFeed, UserFolder } from '../../models';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { ConfirmService } from '../../ui/confirm/confirm';
 
 const feed = (id: string): SubscribedFeed => ({
@@ -46,6 +47,7 @@ describe('MyFeeds stale-response handling', () => {
   // in tests — TestBed.flushEffects() is for effects whose injector came
   // from TestBed.inject() directly, not from a ComponentFixture.
   let detect: () => void;
+  let feedCounts: WritableSignal<readonly FeedUnreadCount[]>;
   let root: HTMLElement;
 
   /**
@@ -68,6 +70,7 @@ describe('MyFeeds stale-response handling', () => {
     >;
     confirmAnswer?: boolean;
     listDuplicateFeeds?: () => ReturnType<MeService['listDuplicateFeeds']>;
+    feedCounts?: FeedUnreadCount[];
   }) {
     session = signal<{ user: { id: string } } | null>({ user: { id: 'user-1' } });
     const me: {
@@ -110,6 +113,7 @@ describe('MyFeeds stale-response handling', () => {
     };
     toastInfo = [];
     toastDanger = [];
+    feedCounts = signal<readonly FeedUnreadCount[]>(options?.feedCounts ?? []);
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -119,6 +123,7 @@ describe('MyFeeds stale-response handling', () => {
         { provide: MeService, useValue: me },
         { provide: AuthService, useValue: { session } },
         { provide: SubscriptionService, useValue: subs },
+        { provide: ReadingStreamService, useValue: { feedCounts: feedCounts.asReadonly() } },
         { provide: ConfirmService, useValue: { ask: async () => options?.confirmAnswer ?? true } },
         {
           provide: ToastService,
@@ -465,6 +470,28 @@ describe('MyFeeds stale-response handling', () => {
     expect(links).toEqual(['/me/stream?feed=a']);
   });
 
+  it('shows each source\'s unread count on its reading link and follows later reads', () => {
+    setup({
+      listSubscriptions: () => of([feed('a'), feed('b')]),
+      feedCounts: [
+        { feed_id: 'a', feed_title: 'Feed a', unread_count: 12 },
+        { feed_id: 'b', feed_title: 'Feed b', unread_count: 0 },
+      ],
+    });
+    detect();
+    const readLinks = () =>
+      Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="/me/stream?feed="]'));
+    const [a, b] = readLinks();
+    expect(a.querySelector('.unread')?.textContent?.trim()).toBe('12');
+    expect(a.getAttribute('aria-label')).toBe('閱讀，12 篇未讀');
+    expect(b.querySelector('.unread')).toBeNull();
+    expect(b.getAttribute('aria-label')).toBeNull();
+
+    feedCounts.set([{ feed_id: 'a', feed_title: 'Feed a', unread_count: 11 }]);
+    detect();
+    expect(readLinks()[0].querySelector('.unread')?.textContent?.trim()).toBe('11');
+  });
+
   it('unmutes an already-muted feed', () => {
     const calls: Array<[string, boolean]> = [];
     const mutedFeed = { ...feed('a'), muted_at: '2026-02-01T00:00:00Z' };
@@ -538,6 +565,24 @@ describe('MyFeeds stale-response handling', () => {
       ]);
       // A folder id the list doesn't know (deleted elsewhere) is shown as 未分類.
       expect(groups.unfiled.map((f) => f.id)).toEqual(['c', 'd']);
+    });
+
+    it('sums its sources\' unread counts on the folder\'s reading link', () => {
+      const page = setup({
+        listSubscriptions: () =>
+          of([{ ...feed('a'), folder_id: 'f1' }, { ...feed('b'), folder_id: 'f1' }, feed('c')]),
+        folderApi: { listFolders: () => of([folder('f1', 'Tech', 0)]) },
+        feedCounts: [
+          { feed_id: 'a', feed_title: 'Feed a', unread_count: 3, folder_id: 'f1' },
+          { feed_id: 'b', feed_title: 'Feed b', unread_count: 4, folder_id: 'f1' },
+          { feed_id: 'c', feed_title: 'Feed c', unread_count: 9 },
+        ],
+      });
+      detect();
+      expect(page.folderUnread(page.groups().folders[0])).toBe(7);
+      const link = root.querySelector<HTMLAnchorElement>('a[href="/me/stream?folder=f1"]')!;
+      expect(link.querySelector('.unread')?.textContent?.trim()).toBe('7');
+      expect(link.getAttribute('aria-label')).toBe('在我的閱讀中只看「Tech」，7 篇未讀');
     });
 
     it('creates a folder and clears the name field', () => {

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { DuplicateSubscription, OpmlImportResult, SubscribedFeed, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { ObCallout } from '../../ui/callout/callout';
@@ -40,8 +41,26 @@ export class MyFeeds {
   private subs = inject(SubscriptionService);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+  private stream = inject(ReadingStreamService);
 
   feeds = signal<SubscribedFeed[]>([]);
+
+  /**
+   * Unread articles per source, from the same counts the nav badge shows
+   * (loaded once per sign-in and kept current by reads elsewhere). Muted
+   * sources are left out of the stream, so they never appear here.
+   */
+  private unreadByFeed = computed(
+    () => new Map(this.stream.feedCounts().map((f) => [f.feed_id, f.unread_count])),
+  );
+
+  unreadFor(feedId: string): number {
+    return this.unreadByFeed().get(feedId) ?? 0;
+  }
+
+  folderUnread(group: FolderGroup): number {
+    return group.feeds.reduce((sum, feed) => sum + this.unreadFor(feed.id), 0);
+  }
 
   /** The caller's folders in their chosen order (GET /me/folders). */
   folders = signal<UserFolder[]>([]);
