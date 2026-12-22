@@ -457,3 +457,26 @@
 
 - backend `pytest`（含真 PostgreSQL，2089 passed，4 skipped）；前端 `ng test`（917 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二一〇：稍後讀可以一次移出已讀的文章（PR_TBD，2026-12-22）
+
+### 為什麼
+
+階段二〇九讓稍後讀標出已讀的文章，但移出仍要一篇一篇按「移除」；稍後讀是待讀佇列，讀完的通常就是要清掉的
+
+### 做了什麼
+
+- 新端點 `POST /me/bookmarks/remove-read`（`bookmark_type` 預設 `read_later`）：分頁掃描呼叫者自己的收藏（每次 1000 筆，避開 PostgREST 的回應上限），每 200 個 id 查一次自己的已讀並刪除，回傳刪除數；每個查詢與刪除都帶 `user_id`，`tests/test_me_isolation.py` 補上隔離測試，`tests/test_me.py` 覆蓋分頁掃描、只刪已讀、錯誤的類型回 400
+- 不需要 migration：用既有的資料表查詢組成。代價是不是整體原子操作，執行途中才讀的文章留到下次
+- 稍後閱讀分頁有已讀的列時顯示「移出已讀的」，確認對話框說明包含尚未載入的部分；完成後顯示移出幾篇並重新讀取列表
+- FEATURES 的 API 與路由列補上
+
+### 沒做的事
+
+- 收藏分頁不顯示這個按鈕（收藏是要留下的），端點本身接受兩種類型
+- 沒有復原：移出後要重新加入稍後讀
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2091 passed，4 skipped）、前端 `ng test`（918 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器操作

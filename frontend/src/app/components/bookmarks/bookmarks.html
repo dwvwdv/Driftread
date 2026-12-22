@@ -17,6 +17,13 @@
         <a class="ob-btn ob-btn--ghost" routerLink="/">去找些東西讀</a>
       </ob-empty>
     } @else {
+      @if (hasReadLater()) {
+        <div class="bulk">
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="clearingRead()" (click)="removeRead()">
+            移出已讀的
+          </button>
+        </div>
+      }
       <div class="list" appListKeys>
         @for (row of rows(); track row.article.id) {
           <ob-list-row>

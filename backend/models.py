@@ -383,6 +383,11 @@ class MarkAllReadResult(BaseModel):
     marked: int
 
 
+class RemoveReadBookmarksResult(BaseModel):
+    """POST /me/bookmarks/remove-read: how many bookmarks were removed."""
+    removed: int
+
+
 class BookmarkCreate(BaseModel):
     article_id: UUID
     bookmark_type: str  # 'favorite' | 'read_later'

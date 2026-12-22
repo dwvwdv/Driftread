@@ -188,6 +188,12 @@ export class MeService {
     });
   }
 
+  /** Removes the caller's bookmarks of this kind whose articles they have read. */
+  removeReadBookmarks(bookmarkType: BookmarkType): Observable<{ removed: number }> {
+    const params = new HttpParams().set('bookmark_type', bookmarkType);
+    return this.http.post<{ removed: number }>(`${this.base}/me/bookmarks/remove-read`, {}, { params });
+  }
+
   removeBookmark(articleId: string, bookmarkType: BookmarkType): Observable<void> {
     const params = new HttpParams().set('bookmark_type', bookmarkType);
     return this.http.delete<void>(`${this.base}/me/bookmarks/${articleId}`, { params });
