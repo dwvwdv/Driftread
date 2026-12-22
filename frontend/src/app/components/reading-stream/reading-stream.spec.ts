@@ -648,3 +648,46 @@ describe('ReadingStream save for later', () => {
     expect(adds).toEqual([['a', 'read_later']]);
   });
 });
+
+describe('ReadingStream day headings', () => {
+  function setup(items: StreamArticle[]) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ReadingStream],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        {
+          provide: MeService,
+          useValue: {
+            listFolders: () => of([]),
+            getStream: () => of({ items, next_cursor: null }),
+            bookmarkLookup: () => of({ favorite: [], read_later: [] }),
+            getUnreadCounts: () => of({ total_unread: 0, feeds: [] }),
+          },
+        },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+        { provide: ToastService, useValue: { danger: () => {}, info: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('puts a heading where the day changes', () => {
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000);
+    const fixture = setup([
+      article('a', { published_at: today.toISOString() }),
+      article('b', { published_at: today.toISOString() }),
+      article('c', { published_at: yesterday.toISOString() }),
+    ]);
+    const page = fixture.componentInstance;
+    expect(page.rows().map((r) => r.day)).toEqual(['今天', null, '昨天']);
+    const headings = Array.from(fixture.nativeElement.querySelectorAll('h2.day') as NodeListOf<HTMLElement>).map((h) =>
+      h.textContent?.trim(),
+    );
+    expect(headings).toEqual(['今天', '昨天']);
+  });
+});

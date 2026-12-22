@@ -8,6 +8,7 @@ import { MeService } from '../../services/me';
 import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
+import { dayLabel } from '../../shared/day-label';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
@@ -88,9 +89,20 @@ export class ReadingStream {
     return feeds.filter((f) => (folder === UNFILED_FOLDER ? !f.folder_id : f.folder_id === folder));
   });
 
-  rows = computed(() =>
-    this.visibleItems().map((article) => ({ article, preview: stripHtml(article.summary) })),
-  );
+  /** Each row with its preview and, in the timeline, a day heading where the
+   * day changes from the row above (今天／昨天／date), so a long stream can be
+   * scanned by day. Personal heat is ranked, not dated, so it has none. */
+  rows = computed(() => {
+    const now = new Date();
+    const timeline = this.mode() === 'timeline';
+    let previous: string | null = null;
+    return this.visibleItems().map((article) => {
+      const label = timeline ? dayLabel(article.published_at ?? article.fetched_at, now) : null;
+      const day = label !== null && label !== previous ? label : null;
+      if (label !== null) previous = label;
+      return { article, preview: stripHtml(article.summary), day };
+    });
+  });
 
   /** Keyboard selection (j/k). Tracked by article id, not index, so a reload,
    * "隱藏已讀" or a load-more that changes the list never silently moves the
