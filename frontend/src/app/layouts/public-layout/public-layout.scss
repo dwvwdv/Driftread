@@ -193,6 +193,12 @@
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────
+// <main> takes focus only programmatically (skip link, page changes); a ring
+// around the whole page there says nothing a keyboard user can act on.
+main:focus-visible {
+  outline: none;
+}
+
 main {
   flex: 1;
   width: 100%;
