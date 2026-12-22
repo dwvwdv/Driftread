@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   ArticleSummary,
+  BookmarkState,
   BookmarkType,
   DuplicateSubscription,
   Feed,
@@ -162,6 +163,10 @@ export class MeService {
   listBookmarks(bookmarkType: BookmarkType = 'favorite'): Observable<ArticleSummary[]> {
     const params = new HttpParams().set('bookmark_type', bookmarkType);
     return this.http.get<ArticleSummary[]>(`${this.base}/me/bookmarks`, { params });
+  }
+
+  bookmarkState(articleId: string): Observable<BookmarkState> {
+    return this.http.get<BookmarkState>(`${this.base}/me/articles/${articleId}/bookmarks`);
   }
 
   addBookmark(articleId: string, bookmarkType: BookmarkType): Observable<void> {

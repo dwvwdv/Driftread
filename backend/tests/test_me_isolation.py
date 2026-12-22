@@ -293,6 +293,18 @@ def test_list_bookmarks_scoped_per_user(client):
     assert [call.args[1]["p_user_id"] for call in calls] == [USER_A, USER_B]
 
 
+def test_bookmark_state_scoped_per_user(client):
+    c, mock_db = client
+    select = mock_db.table.return_value.select.return_value
+    select.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+
+    r1 = c.get(f"/api/me/articles/{ARTICLE_ID}/bookmarks", headers=_auth(USER_A))
+    r2 = c.get(f"/api/me/articles/{ARTICLE_ID}/bookmarks", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+
+    _assert_isolated(select.eq.call_args_list)
+
+
 def test_add_bookmark_writes_calling_users_id(client):
     c, mock_db = client
     mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[])

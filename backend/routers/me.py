@@ -10,6 +10,7 @@ from models import (
     ArticleSummary,
     Bookmark,
     BookmarkCreate,
+    BookmarkState,
     DuplicateSubscription,
     FeedFeedback,
     FeedFeedbackCreate,
@@ -399,6 +400,31 @@ def list_bookmarks(
     }).execute()
     return [ArticleSummary(**row) for row in rows.data]
 
+
+
+@router.get("/articles/{article_id}/bookmarks", response_model=BookmarkState)
+def bookmark_state(
+    article_id: UUID,
+    user: AuthUser = Depends(get_current_user),
+    db: Client = Depends(get_client),
+) -> BookmarkState:
+    """The caller's bookmark membership for one article.
+
+    The reader used to fetch both whole bookmark lists to learn two booleans,
+    which grows with every saved article and, once a list passes the
+    PostgREST row cap, reads an older bookmark as missing. This reads at most
+    two rows of the primary key. A missing or deleted article is simply
+    "not bookmarked", the same answer the list lookup gave.
+    """
+    rows = (
+        db.table("user_bookmarks")
+        .select("bookmark_type")
+        .eq("user_id", user.id)
+        .eq("article_id", str(article_id))
+        .execute()
+    )
+    types = {row.get("bookmark_type") for row in rows.data or []}
+    return BookmarkState(favorite="favorite" in types, read_later="read_later" in types)
 
 
 @router.post("/bookmarks", status_code=204)

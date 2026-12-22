@@ -372,6 +372,12 @@ class BookmarkCreate(BaseModel):
     bookmark_type: str  # 'favorite' | 'read_later'
 
 
+class BookmarkState(BaseModel):
+    """Which of the caller's own bookmark types hold one article."""
+    favorite: bool = False
+    read_later: bool = False
+
+
 class Bookmark(BaseModel):
     article_id: UUID
     bookmark_type: str
