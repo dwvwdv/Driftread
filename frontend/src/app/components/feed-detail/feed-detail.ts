@@ -1,6 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
-import { DatePipe } from '@angular/common';
+import { DatePipe, Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArticleService } from '../../services/article';
@@ -38,6 +38,23 @@ export class FeedDetail implements OnInit {
   private subs = inject(SubscriptionService);
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
+  private location = inject(Location);
+
+  /**
+   * Whether this page was reached by navigating inside the app (same test as
+   * the article reader). Readers arrive from 我的訂閱, the stream, search or
+   * an article as often as from the catalogue, and 返回信息源 always sent them
+   * to the catalogue instead.
+   */
+  readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
+
+  /** A plain click goes back; modified or middle clicks still open the catalogue. */
+  back(event: MouseEvent): void {
+    if (!this.canGoBack || event.button !== 0) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    this.location.back();
+  }
 
   feed = signal<FeedWithArticles | null>(null);
   loading = signal(true);

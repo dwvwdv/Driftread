@@ -5,9 +5,9 @@
     <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
   </ob-error>
 } @else if (feed(); as f) {
-  <a class="back" routerLink="/">
+  <a class="back" routerLink="/" (click)="back($event)">
     <ob-icon name="arrow-left" [size]="14" />
-    返回信息源
+    {{ canGoBack ? '返回' : '返回信息源' }}
   </a>
 
   <header class="head">
