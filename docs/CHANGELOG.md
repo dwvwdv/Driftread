@@ -327,7 +327,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2124 passed、4 skipped；`scripts/check_docs.py` 通過
 
-## 階段二五七：仍叫「Untitled」的來源在抓取時補上 feed 的標題（PR_TBD，2026-12-22）
+## 階段二五七：仍叫「Untitled」的來源在抓取時補上 feed 的標題（PR #319，2026-12-22）
 
 ### 為什麼
 
