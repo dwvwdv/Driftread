@@ -359,7 +359,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 | Method | 路徑 | 說明 |
 |--------|------|------|
-| GET | `/admin/feeds` | 分頁列出**全部** feed（含已封存），依 `next_fetch_at` 排序。`archived` 可選 true / false 過濾；`page_size` 預設 50、上限 200 |
+| GET | `/admin/feeds` | 分頁列出**全部** feed（含已封存），依 `next_fetch_at` 排序。`archived` 可選 true / false 過濾；`search`（最多 200 字，前後空白忽略）只列名稱或網址包含該文字的 feed（不分大小寫，以 `escape_postgrest_literal` 當作字面值）；`page_size` 預設 50、上限 200 |
 | GET | `/admin/cleanup/items` | 來源／文章分組清單、搜尋及狀態；最多 50 筆 |
 | POST | `/admin/cleanup/batch` | 1–50 個明確 ID 的預覽、暫存、還原或永久刪除；預設 dry-run，正式刪除走 DATABASE_URL、service_role 與 45 秒交易上限 |
 | GET／PATCH | `/admin/discovery/control` | 查看／暫停／啟用探索；帶 expected_version，部署主開關仍為上限 |
@@ -454,7 +454,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/manage` | → `/manage/dashboard` | |
 | `/manage/dashboard` | `admin-dashboard` | 十個發現統計、手動觸發一輪、健康度警示、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、最近 24 小時 TTL 刪除與平均延遲、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
 | `/manage/candidates` | `admin-candidates` | 候選審核 |
-| `/manage/feeds` | `admin-feeds` | 使用中 / 已封存 / 健康度偏低 |
+| `/manage/feeds` | `admin-feeds` | 使用中 / 已封存 / 健康度偏低；使用中分頁上方可依名稱或網址搜尋（按搜尋或 Enter 從第 1 頁重讀，Esc／清除回到全部） |
 | `/manage/cleanup` | `admin-cleanup` | 相似來源／文章分組與批量暫存、還原、刪除 |
 | `/manage/pending-sources` | `admin-pending-sources` | 待探索來源、重試時間與單筆／批次移除 |
 | `/manage/frontier` | `admin-frontier` | 種子網址、待探測佇列與封鎖、目錄來源 |

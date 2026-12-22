@@ -24,6 +24,7 @@ from rss_parser import fetch_and_parse
 from services.feed_discovery import DiscoveryError, validate_fetch_url
 from services.language import resolve_feed_language
 from services.source_visibility import screen_new_source
+from utils import escape_postgrest_literal
 from services.feed_refresh import (
     ADMISSION_EXCLUSION_PREFIX,
     AUTO_ARCHIVE_FAILURE_THRESHOLD,  # noqa: F401  (re-exported for existing importers)
@@ -275,9 +276,15 @@ def list_all_feeds(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     archived: bool | None = None,
+    search: str | None = Query(default=None, max_length=200),
     db: Client = Depends(get_client),
 ) -> PaginatedAdminFeeds:
     """Paginated list of every feed, archived included.
+
+    `search` narrows to feeds whose title or address contains the text,
+    case-insensitively — the inventory runs to thousands of rows, too many to
+    page through for one source. Quoted with escape_postgrest_literal like the
+    public catalogue's search (docs/SECURITY.md「改動時要注意的事」).
 
     The public GET /feeds hides archived rows and the other admin lists are
     filtered by health or archival, so nothing could enumerate the whole
@@ -289,6 +296,9 @@ def list_all_feeds(
         query = query.not_.is_("archived_at", "null")
     elif archived is False:
         query = query.is_("archived_at", "null")
+    if search and search.strip():
+        pattern = escape_postgrest_literal(f"%{search.strip()}%")
+        query = query.or_(f"title.ilike.{pattern},url.ilike.{pattern}")
 
     result = (
         query.range(offset, offset + page_size - 1)

@@ -28,6 +28,7 @@ const feed = (i: number) =>
 describe('AdminFeeds active paging', () => {
   /** Requested page numbers, so refetches can be asserted on. */
   let requests: number[];
+  let searches: string[];
   let respondWith: PaginatedFeeds;
   /** When set, list responses are held open here instead of resolving inline. */
   let held: Subject<PaginatedFeeds>[] | null;
@@ -38,6 +39,7 @@ describe('AdminFeeds active paging', () => {
 
   function setup(initial: PaginatedFeeds, pageSize = 50) {
     requests = [];
+    searches = [];
     respondWith = initial;
     held = null;
     sourceFailure = false;
@@ -46,8 +48,9 @@ describe('AdminFeeds active paging', () => {
     confirmAnswer = true;
 
     const admin = {
-      listFeeds: (page: number) => {
+      listFeeds: (page: number, _size?: number, _archived?: boolean, search = '') => {
         requests.push(page);
+        searches.push(search);
         if (held) {
           const response = new Subject<PaginatedFeeds>();
           held.push(response);
@@ -103,6 +106,33 @@ describe('AdminFeeds active paging', () => {
     return { fixture, reader };
   }
 
+  it('searches 使用中 by name or address from page 1, and clears back to the full list', async () => {
+    const { fixture } = setup({ items: [feed(1)], total: 120, page: 1, page_size: 50 });
+    const page = fixture.componentInstance as unknown as {
+      page: { set(n: number): void; (): number };
+      searchText: { set(v: string): void };
+      applySearch(): void;
+      clearSearch(): void;
+    };
+    page.page.set(3);
+    page.searchText.set('  rust ');
+    page.applySearch();
+    expect(searches.at(-1)).toBe('rust');
+    expect(requests.at(-1)).toBe(1);
+
+    respondWith = { items: [], total: 0, page: 1, page_size: 50 };
+    page.applySearch();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('沒有名稱或網址包含「rust」的使用中信息源');
+
+    const before = requests.length;
+    page.clearSearch();
+    expect(requests.length).toBe(before + 1);
+    expect(searches.at(-1)).toBe('');
+    page.clearSearch(); // nothing in force: no refetch
+    expect(requests.length).toBe(before + 1);
+  });
+
   it('backfills the page after an archive even while rows remain', async () => {
     const { reader } = setup({ items: [1, 2, 3].map(feed), total: 60, page: 1, page_size: 50 });
     respondWith = { items: [2, 3, 4].map(feed), total: 59, page: 1, page_size: 50 };
@@ -124,12 +154,12 @@ describe('AdminFeeds active paging', () => {
       await new Promise((resolve) => setTimeout(resolve));
       const heading = root.querySelector('#source-form-heading');
       expect(document.activeElement).toBe(heading);
-      expect(root.querySelector('form')?.getAttribute('aria-labelledby')).toBe('source-form-heading');
+      expect(root.querySelector('form[aria-labelledby]')?.getAttribute('aria-labelledby')).toBe('source-form-heading');
 
       [...root.querySelectorAll('form button')].find((b) => b.textContent?.trim() === '取消')!.dispatchEvent(new Event('click'));
       fixture.detectChanges();
       await new Promise((resolve) => setTimeout(resolve));
-      expect(root.querySelector('form')).toBeNull();
+      expect(root.querySelector('form[aria-labelledby]')).toBeNull();
       expect(document.activeElement).toBe(root.querySelector('button[data-source-for="feed-1"]'));
     } finally {
       root.remove();

@@ -268,3 +268,21 @@
 
 - 前端 `ng test`（950 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器與離線狀態下的操作
+
+## 階段二三四：後台信息源管理可以依名稱或網址搜尋（PR_TBD，2026-12-22）
+
+### 為什麼
+
+後台「信息源管理」的使用中分頁以每頁 50 筆依下次抓取時間排列，收錄數千個來源後，要找某一個來源封存或調整設定只能一頁一頁翻
+
+### 做了什麼
+
+- `GET /admin/feeds` 新增 `search`：名稱或網址包含該文字（`ilike`、不分大小寫），前後空白忽略、空白字串視同沒給，上限 200 字（超過 422）；文字經 `escape_postgrest_literal` 包成字面值後才進 `.or_()`，與公開目錄搜尋相同，`,`、`(`、`)` 不會變成 filter 語法
+- 後台使用中分頁上方多一個搜尋框：按搜尋或 Enter 從第 1 頁重讀，Esc 或「清除」回到全部；搜尋框放在讀取狀態之外，重讀時不會消失；沒有結果時說明搜尋條件
+- 封存後的補位、分頁都沿用目前的搜尋條件
+- FEATURES 的 API 與 `/manage/feeds` 路由、SECURITY 防線總覽的 DB 查詢列補上；backend 測試覆蓋字面值轉義、空白與長度上限，前端 spec 覆蓋從第 1 頁搜尋、沒有結果的說明與清除
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2100 passed、4 skipped）；前端 `ng test`（951 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：真 Supabase／PostgREST 上的 `ilike` 查詢與實際後台畫面

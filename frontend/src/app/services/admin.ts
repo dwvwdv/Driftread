@@ -172,9 +172,10 @@ export class AdminService {
 
   // ── Feeds ─────────────────────────────────────────────────────────────────
 
-  listFeeds(page = 1, pageSize = 50, archived?: boolean): Observable<PaginatedFeeds> {
+  listFeeds(page = 1, pageSize = 50, archived?: boolean, search = ''): Observable<PaginatedFeeds> {
     let params = new HttpParams().set('page', page).set('page_size', pageSize);
     if (archived !== undefined) params = params.set('archived', archived);
+    if (search.trim()) params = params.set('search', search.trim());
     return this.get<PaginatedFeeds>('/admin/feeds', '讀取信息源清單失敗', params);
   }
 
