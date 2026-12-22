@@ -255,7 +255,7 @@ Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影�
 - 前端 `ng test`（965 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實含影片的文章
 
-## 階段二五三：沒寫時區的發布時間依來源語言解讀（PR_TBD，2026-12-22）
+## 階段二五三：沒寫時區的發布時間依來源語言解讀（PR #315，2026-12-22）
 
 ### 為什麼
 
