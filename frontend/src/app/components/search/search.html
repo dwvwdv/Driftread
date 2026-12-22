@@ -48,7 +48,12 @@
       <div class="list">
         @for (row of articleRows(); track row.article.id) {
           <ob-list-row>
-            <a rowTitle [class.is-read]="row.article.is_read" [routerLink]="['/articles', row.article.id]">
+            <a
+              rowTitle
+              [class.is-read]="row.article.is_read"
+              [routerLink]="['/articles', row.article.id]"
+              (click)="opened(row.article)"
+            >
               {{ row.article.title }}
             </a>
             <div rowLines>

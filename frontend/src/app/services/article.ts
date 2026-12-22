@@ -2,10 +2,12 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { PAGE_MEMORY_TTL_MS, PageMemory } from '../shared/page-memory';
 import { Article, FeedArticle, FeedWithArticles, PaginatedFeedArticles } from '../models';
 
 /** What a source page had on screen, kept so coming back to it from an
- * article restores the same rows instead of only the first page. */
+ * article restores the same rows instead of only the first page (see
+ * shared/page-memory.ts). */
 export interface FeedPageMemory {
   feedId: string;
   owner: string | null;
@@ -33,29 +35,15 @@ export class ArticleService {
     return this.http.get<PaginatedFeedArticles>(`${this.base}/feeds/${feedId}/articles`, { params });
   }
 
-  /**
-   * The last source page this tab showed, with every page of articles the
-   * reader had loaded. Opening an article and going back recreates the page;
-   * without this it started over from the first page, so the scroll position
-   * the router restores pointed past the end of the list. One entry, tied to
-   * the reader, and dropped after FEED_PAGE_TTL_MS so a later visit still
-   * sees new articles.
-   */
-  private _feedPage: (FeedPageMemory & { at: number }) | null = null;
-  private static readonly FEED_PAGE_TTL_MS = 10 * 60 * 1000;
+  /** The last source page this tab showed, for the way back from an article. */
+  private feedPage = new PageMemory<FeedPageMemory>(PAGE_MEMORY_TTL_MS);
 
   rememberFeedPage(memory: FeedPageMemory): void {
-    this._feedPage = { ...memory, at: Date.now() };
+    this.feedPage.remember(memory.feedId, memory.owner, memory);
   }
 
   restoreFeedPage(feedId: string, owner: string | null): FeedPageMemory | null {
-    const memo = this._feedPage;
-    if (!memo || memo.feedId !== feedId || memo.owner !== owner) return null;
-    if (Date.now() - memo.at > ArticleService.FEED_PAGE_TTL_MS) {
-      this._feedPage = null;
-      return null;
-    }
-    return memo;
+    return this.feedPage.restore(feedId, owner);
   }
 
   getArticle(id: string): Observable<Article> {
