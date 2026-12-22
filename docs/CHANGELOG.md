@@ -341,7 +341,7 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 - backend `pytest`（含真 PostgreSQL）2119 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實使用純文字正文的 Atom 來源
 
-## 階段二四八：文章裡的相對圖片與連結以原文網址補全（PR_TBD，2026-12-22）
+## 階段二四八：文章裡的相對圖片與連結以原文網址補全（PR #310，2026-12-22）
 
 ### 為什麼
 
