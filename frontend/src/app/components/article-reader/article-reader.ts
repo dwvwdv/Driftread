@@ -28,7 +28,8 @@ import { Article, BookmarkType } from '../../models';
 interface WalkItem {
   id: string;
   title: string;
-  is_read: boolean;
+  /** Bookmark rows don't carry it; they walk as unread. */
+  is_read?: boolean;
 }
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
@@ -86,6 +87,14 @@ export class ArticleReader implements OnInit {
    */
   readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
 
+  /**
+   * The list this article was opened from, when it was a source page or a
+   * bookmarks tab: those links pass it as navigation state, and 上一篇／下一篇
+   * keep passing it on. A search result or a shared link passes nothing, so it
+   * gets no neighbours from a list the reader didn't come from.
+   */
+  private readonly walkFrom = (this.location.getState() as { walk?: unknown } | null)?.walk ?? null;
+
   article = signal<Article | null>(null);
   loading = signal(true);
   error = signal('');
@@ -118,16 +127,26 @@ export class ArticleReader implements OnInit {
   /**
    * The list 上一篇／下一篇 and j/k walk, in the same order, without going back
    * each time: the reading stream when the article is in it, otherwise the
-   * rows its source page last showed (opened from there, signed in or not).
+   * rows of the source page or bookmarks tab it was opened from (signed in
+   * or not).
    */
   private walk = computed<{ items: readonly WalkItem[]; index: number; label: string } | null>(() => {
     const a = this.article();
     if (!a) return null;
     const i = this.streamIndex();
     if (i >= 0) return { items: this.stream.items(), index: i, label: '我的閱讀中的上一篇與下一篇' };
-    const memo = this.articleService.restoreFeedPage(a.feed_id, this.auth.session()?.user?.id ?? null);
-    const index = memo ? memo.articles.findIndex((row) => row.id === a.id) : -1;
-    return memo && index >= 0 ? { items: memo.articles, index, label: '這個來源中的上一篇與下一篇' } : null;
+    const owner = this.auth.session()?.user?.id ?? null;
+    let items: readonly WalkItem[] | undefined;
+    let label = '';
+    if (this.walkFrom === 'feed') {
+      items = this.articleService.restoreFeedPage(a.feed_id, owner)?.articles;
+      label = '這個來源中的上一篇與下一篇';
+    } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
+      items = this.bookmarkLists.restore(this.walkFrom, owner)?.items;
+      label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
+    }
+    const index = items ? items.findIndex((row) => row.id === a.id) : -1;
+    return items && index >= 0 ? { items, index, label } : null;
   });
   walkLabel = computed(() => this.walk()?.label ?? '');
   prevInStream = computed(() => {
@@ -256,7 +275,10 @@ export class ArticleReader implements OnInit {
 
   /** Replaces the history entry, so 返回 still leads back to the stream. */
   goTo(articleId: string): void {
-    void this.router.navigate(['/articles', articleId], { replaceUrl: true });
+    void this.router.navigate(
+      ['/articles', articleId],
+      this.walkFrom ? { replaceUrl: true, state: { walk: this.walkFrom } } : { replaceUrl: true },
+    );
   }
 
   /**
@@ -306,8 +328,8 @@ export class ArticleReader implements OnInit {
 
   /** Shortcut table, also rendered by the help panel so the two can't drift. */
   readonly shortcuts: readonly { keys: string; label: string; signedIn?: boolean }[] = [
-    { keys: 'j／k', label: '下一篇／上一篇（我的閱讀或來源頁）' },
-    { keys: 'n', label: '下一篇未讀（我的閱讀或來源頁）' },
+    { keys: 'j／k', label: '下一篇／上一篇（打開這篇的列表）' },
+    { keys: 'n', label: '下一篇未讀（打開這篇的列表）' },
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀', signedIn: true },
     { keys: 's', label: '加入／移出稍後讀', signedIn: true },

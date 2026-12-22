@@ -120,6 +120,7 @@
               rowTitle
               [class.is-read]="article.is_read"
               [routerLink]="['/articles', article.id]"
+              [state]="{ walk: 'feed' }"
               (click)="opened(article)"
             >
               {{ article.title }}

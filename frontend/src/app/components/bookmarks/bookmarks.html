@@ -20,7 +20,9 @@
       <div class="list">
         @for (row of rows(); track row.article.id) {
           <ob-list-row>
-            <a rowTitle [routerLink]="['/articles', row.article.id]">{{ row.article.title }}</a>
+            <a rowTitle [routerLink]="['/articles', row.article.id]" [state]="{ walk: tab }">{{
+              row.article.title
+            }}</a>
             <div rowLines>
               <span>
                 @if (row.article.feed_title) {
