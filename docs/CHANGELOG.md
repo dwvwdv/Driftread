@@ -359,7 +359,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16）；`services/source_review.py` 覆蓋率（只跑評審相關測試）77% → 91%（本機 `coverage`）；`scripts/check_docs.py` 通過。
 
-## 階段一〇八：唯讀 MCP 的 article 工具補上範圍與權利測試（PR_TBD，2026-12-22）
+## 階段一〇八：唯讀 MCP 的 article 工具補上範圍與權利測試（PR #170，2026-12-22）
 
 ### 為什麼
 
