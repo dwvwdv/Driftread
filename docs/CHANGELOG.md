@@ -228,3 +228,23 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - `scripts/check_docs.py` 通過。
 - 歸檔前後的條目逐字比對一致（本檔移除的行數等於兩個歸檔檔的內容行數）。
+
+## 階段一〇二：後台來源列表與中繼資料端點的測試補齊（PR #164，2026-12-22）
+
+### 為什麼
+
+`routers/admin.py` 的覆蓋率只有 81%，沒被測到的正好是後台日常會用的幾條路徑：`source-health` 超過 500 筆時的分頁（PostgREST 單次回傳上限，少一頁會讓不健康的來源看起來健康）、`PATCH /feeds/{id}/source` 的「只寫送來的欄位」與找不到時的 404、封存成功、`/feeds?archived=` 的兩種篩選、`/feeds/unhealthy` 與 `/feeds/archived` 的條件與排序，以及 from-url 匯入抓取失敗與寫入失敗的錯誤回應。
+
+### 做了什麼
+
+- 新增 `backend/tests/test_admin_feed_lists.py`（15 項）：分頁會讀到第二頁、空頁就停；中繼資料更新只送有傳的欄位、空 body 改為讀取、0 筆或 `None` 回應都是 404；封存只改 `archived_at`；兩種 archived 篩選各自只套一個條件；不健康列表依門檻過濾、排除已封存、最差的在前並套用 limit；已封存列表依封存時間新到舊；limit 超出範圍回 422；匯入抓取失敗回固定的 400 訊息、不帶出原始例外文字，upsert 沒有回傳資料時回 500。
+- mock 鏈逐一寫到每個 builder 呼叫，篩選條件被改名或拿掉時測試會失敗。
+
+### 沒做的事
+
+- 沒有改任何程式碼；這輪只補測試。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16，1977 項）；`routers/admin.py` 覆蓋率由 81% 升到 97%（本機 `coverage`，不進 CI）；`scripts/check_docs.py` 通過。
+
