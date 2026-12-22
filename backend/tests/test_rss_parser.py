@@ -858,3 +858,10 @@ def test_dates_without_a_zone_follow_the_feed_language():
     assert first_date("zh-CN", "Wed, 01 May 2024 10:00:00 +0000") == "2024-05-01T10:00:00+00:00"
     assert first_date("zh-CN", "Wed, 01 May 2024 10:00:00 -0000") == "2024-05-01T10:00:00+00:00"
     assert first_date("zh-CN", "2024-05-01T10:00:00+09:00") == "2024-05-01T01:00:00+00:00"
+
+
+def test_untitled_sources_are_named_after_their_site():
+    rss = """<rss version="2.0"><channel><link>https://www.blog.example/</link></channel></rss>"""
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><link rel="alternate" href="https://news.example/"/></feed>"""
+    bare = """<rss version="2.0"><channel><title> </title></channel></rss>"""
+    assert [parse_feed(x).title for x in (rss, atom, bare)] == ["blog.example", "news.example", "Untitled"]
