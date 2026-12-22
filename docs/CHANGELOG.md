@@ -745,7 +745,7 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過（新增大小排名、舊 API 不顯示、`formatSize`）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：瀏覽器實際操作與正式環境套用 migration（部署由使用者決定）。
 
-## 階段八十一：閱讀頁可以直接切換到我的閱讀的上一篇／下一篇（PR_TBD，2026-12-22）
+## 階段八十一：閱讀頁可以直接切換到我的閱讀的上一篇／下一篇（PR #143，2026-12-22）
 
 ### 為什麼
 
