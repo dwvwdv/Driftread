@@ -479,13 +479,12 @@ def bookmark_lookup(
         .in_("article_id", ids)
         .execute()
     ).data or []
-    membership = BookmarkMembership()
-    for row in rows:
-        if row.get("bookmark_type") == "favorite":
-            membership.favorite.append(row["article_id"])
-        elif row.get("bookmark_type") == "read_later":
-            membership.read_later.append(row["article_id"])
-    return membership
+    # Built through the model, not appended to its lists: append skips
+    # validation, so the ids would stay strings in fields typed as UUID.
+    return BookmarkMembership(
+        favorite=[row["article_id"] for row in rows if row.get("bookmark_type") == "favorite"],
+        read_later=[row["article_id"] for row in rows if row.get("bookmark_type") == "read_later"],
+    )
 
 
 @router.get("/articles/{article_id}/bookmarks", response_model=BookmarkState)
