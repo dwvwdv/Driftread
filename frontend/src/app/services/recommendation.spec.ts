@@ -40,6 +40,26 @@ describe('RecommendationService', () => {
 
   afterEach(() => httpMock.verify());
 
+  it('keeps the deck for the same reader and drops it for another or after 30 minutes', () => {
+    vi.useFakeTimers();
+    try {
+      const rec = setup();
+      const feeds = [{ feed: { id: 'f1' } }] as never;
+      expect(rec.restoreDeck()).toBeNull();
+      rec.rememberDeck(feeds, 3);
+      expect(rec.restoreDeck()).toEqual({ feeds, index: 3 });
+
+      session.set({ user: { id: 'user-1' } });
+      expect(rec.restoreDeck()).toBeNull();
+
+      rec.rememberDeck(feeds, 1);
+      vi.advanceTimersByTime(30 * 60 * 1000 + 1);
+      expect(rec.restoreDeck()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts empty when localStorage has nothing stored', () => {
     const rec = setup();
     expect(rec.liked()).toEqual([]);

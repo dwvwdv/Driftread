@@ -44,6 +44,8 @@ describe('Recommendations subscribe action', () => {
     dislike: (id: string) => void;
     skip: (id: string) => void;
     getRecommendations: () => ReturnType<RecommendationService['getRecommendations']>;
+    rememberDeck: RecommendationService['rememberDeck'];
+    restoreDeck: RecommendationService['restoreDeck'];
   };
   let subs: {
     subscribeCalls: string[];
@@ -67,6 +69,8 @@ describe('Recommendations subscribe action', () => {
       dislike: () => {},
       skip: () => {},
       getRecommendations: () => of([item]),
+      rememberDeck: () => {},
+      restoreDeck: () => null,
     };
     subs = {
       subscribeCalls: [],
@@ -170,6 +174,8 @@ describe('Recommendations feedback actions', () => {
     dislike: (id: string) => void;
     skip: (id: string) => void;
     getRecommendations: () => ReturnType<RecommendationService['getRecommendations']>;
+    rememberDeck: RecommendationService['rememberDeck'];
+    restoreDeck: RecommendationService['restoreDeck'];
   };
   let subs: {
     subscribeCalls: string[];
@@ -199,6 +205,8 @@ describe('Recommendations feedback actions', () => {
       dislike: (id) => rec.calls.push(['dislike', id]),
       skip: (id) => rec.calls.push(['skip', id]),
       getRecommendations: () => of([item, nextItem]),
+      rememberDeck: () => {},
+      restoreDeck: () => null,
     };
     subs = {
       subscribeCalls: [],
@@ -248,6 +256,27 @@ describe('Recommendations feedback actions', () => {
     expect(rec.calls).toEqual([['like', 'feed-1']]);
     expect(page.currentIndex()).toBe(1);
     expect(page.current?.feed.id).toBe('feed-2');
+  });
+
+  it('resumes the remembered deck and card instead of fetching a new deck', () => {
+    setup();
+    let fetched = 0;
+    rec.getRecommendations = () => (fetched++, of([item]));
+    rec.restoreDeck = () => ({ feeds: [item, nextItem], index: 1 });
+    const fixture = TestBed.createComponent(Recommendations);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(fetched).toBe(0);
+    expect(page.loading()).toBe(false);
+    expect(page.current?.feed.id).toBe('feed-2');
+  });
+
+  it('remembers the deck and the card reached as the reader moves on', () => {
+    const remembered: [string[], number][] = [];
+    const page = setup();
+    rec.rememberDeck = (feeds, index) => void remembered.push([feeds.map((f) => f.feed.id), index]);
+    page.skip(item);
+    expect(remembered).toEqual([[['feed-1', 'feed-2'], 1]]);
   });
 
   it('records 不喜歡 for the card on screen and advances the deck', () => {
