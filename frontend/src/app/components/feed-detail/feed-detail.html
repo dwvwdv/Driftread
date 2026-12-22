@@ -17,7 +17,11 @@
   <header class="head">
     <div class="head-text">
       @if (f.category) {
-        <p class="ob-label cat">{{ f.category }}</p>
+        <p class="ob-label cat">
+          <a routerLink="/" [queryParams]="{ category: f.category }" [attr.aria-label]="'信息源目錄裡的「' + f.category + '」分類'">{{
+            f.category
+          }}</a>
+        </p>
       }
       <h1>{{ f.title }}</h1>
 
@@ -34,14 +38,20 @@
         }
         <span class="count">{{ f.article_count }} 篇文章</span>
         @if (f.language) {
-          <span class="count">{{ f.language }}</span>
+          <a class="count" routerLink="/" [queryParams]="{ language: f.language }" [attr.aria-label]="'信息源目錄裡語言為 ' + f.language + ' 的來源'">{{
+            f.language
+          }}</a>
         }
       </div>
 
       @if (f.tags.length) {
         <ul class="tags">
           @for (tag of f.tags; track tag) {
-            <li class="ob-chip">{{ tag }}</li>
+            <li>
+              <a class="ob-chip" routerLink="/" [queryParams]="{ tag: tag }" [attr.aria-label]="'信息源目錄裡標籤為「' + tag + '」的來源'">{{
+                tag
+              }}</a>
+            </li>
           }
         </ul>
       }

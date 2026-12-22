@@ -165,6 +165,20 @@ describe('FeedDetail subscribe action', () => {
     expect(link?.getAttribute('href')).toBe('/search?feed=feed-1');
   });
 
+  it('links the category, language and tags to the catalogue filtered by them', () => {
+    const original = { ...feed };
+    Object.assign(feed, { category: 'Tech', language: 'en', tags: ['rust'] });
+    try {
+      setup();
+    } finally {
+      Object.assign(feed, original);
+    }
+    const hrefs = Array.from(lastFixture.nativeElement.querySelectorAll('.head a') as NodeListOf<HTMLAnchorElement>)
+      .map((a) => a.getAttribute('href'))
+      .filter((href): href is string => !!href && href.startsWith('/?'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/?category=Tech', '/?language=en', '/?tag=rust']));
+  });
+
   it('names the tab after the feed', () => {
     setup();
     expect(TestBed.inject(Title).getTitle()).toBe(`${feed.title} — 漂流閱讀 Driftread`);
