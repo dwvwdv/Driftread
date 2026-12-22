@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { OfflineMode, OfflineReadingService } from '../../offline/offline-reading';
 import { overlay } from '../../offline/offline-state';
@@ -110,5 +110,51 @@ describe('OfflineArticle', () => {
   it('hides actions for a dormant (read-only) cache', () => {
     const { el } = setup('a1', record('x'), false, 'dormant');
     expect(el.querySelectorAll('.actions button')).toHaveLength(0);
+  });
+});
+
+describe('OfflineArticle neighbours', () => {
+  const item = (id: string) => ({ ...record('<p>x</p>').items[0], id, title: `標題 ${id}` });
+
+  function setup(id: string) {
+    const data: OfflineAccountRecord = { ...record('<p>x</p>'), pending: [], items: [item('a'), item('b'), item('c')] };
+    const offline = {
+      mode: signal<OfflineMode>('session'),
+      online: signal(true),
+      loaded: signal(true),
+      error: signal<string | null>(null),
+      items: computed(() => overlay(data)),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [OfflineArticle],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
+        { provide: OfflineReadingService, useValue: offline },
+        { provide: ToastService, useValue: { info: vi.fn(), warning: vi.fn(), danger: vi.fn() } },
+      ],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(OfflineArticle);
+    fixture.detectChanges();
+    return { root: fixture.nativeElement as HTMLElement, navigate };
+  }
+
+  it('offers the cached neighbours and walks them with j and k', () => {
+    const { root, navigate } = setup('b');
+    expect(root.querySelector('.walk .prev .title')?.textContent).toBe('標題 a');
+    expect(root.querySelector('.walk .next .title')?.textContent).toBe('標題 c');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(navigate).toHaveBeenCalledWith(['/me/offline', 'c'], { replaceUrl: true });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }));
+    expect(navigate).toHaveBeenLastCalledWith(['/me/offline', 'a'], { replaceUrl: true });
+  });
+
+  it('shows only the neighbour there is at the ends of the list', () => {
+    const { root, navigate } = setup('a');
+    expect(root.querySelector('.walk .prev')).toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }));
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

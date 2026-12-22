@@ -10,6 +10,7 @@ import { stripHtml } from '../../shared/html';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
+import { ListKeys } from '../../shared/list-keys';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObEmpty, ObLoading } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
@@ -22,7 +23,7 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-offline-reading',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, ObCallout, ObIcon, ObListRow, ObPageHeader, ObEmpty, ObLoading],
+  imports: [ListKeys, DatePipe, RouterLink, ObCallout, ObIcon, ObListRow, ObPageHeader, ObEmpty, ObLoading],
   templateUrl: './offline-reading.html',
   styleUrl: './offline-reading.scss',
 })

@@ -86,6 +86,24 @@
         </a>
       }
     </p>
+
+    @if (prev() || next()) {
+      <!-- Third-party titles: interpolation only. -->
+      <nav class="walk" aria-label="離線閱讀中的上一篇與下一篇">
+        @if (prev(); as p) {
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm prev" aria-keyshortcuts="k" (click)="goTo(p.article.id)">
+            <span class="label">上一篇 <kbd>k</kbd></span>
+            <span class="title">{{ p.article.title || '（無標題）' }}</span>
+          </button>
+        }
+        @if (next(); as n) {
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm next" aria-keyshortcuts="j" (click)="goTo(n.article.id)">
+            <span class="label">下一篇 <kbd>j</kbd></span>
+            <span class="title">{{ n.article.title || '（無標題）' }}</span>
+          </button>
+        }
+      </nav>
+    }
   </article>
 } @else {
   <ob-empty message="離線快取裡沒有這篇文章，可能已不在最近 100 篇，或快取已過期。">
