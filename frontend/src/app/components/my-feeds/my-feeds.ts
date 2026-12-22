@@ -9,7 +9,7 @@ import { DuplicateSubscription, OpmlImportResult, SubscribedFeed, UserFolder } f
 import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
-import { ObLoading, ObEmpty } from '../../ui/state/state';
+import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
@@ -31,7 +31,7 @@ export interface FolderGroup {
 @Component({
   selector: 'app-my-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObPageHeader],
+  imports: [NgTemplateOutlet, RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObError, ObPageHeader],
   templateUrl: './my-feeds.html',
   styleUrl: './my-feeds.scss',
 })
@@ -187,6 +187,9 @@ export class MyFeeds {
     };
   });
   loading = signal(false);
+  /** Why the subscription list didn't load; '' once it has. Shown only while
+   * there is no list to keep on screen. */
+  loadError = signal('');
   importResult = signal<OpmlImportResult | null>(null);
   showFailures = signal(false);
   exporting = signal(false);
@@ -248,6 +251,10 @@ export class MyFeeds {
       this.renamingId.set(null);
       this.renameValue.set('');
       this.editingFolderId.set(null);
+      // The previous reader's list must not stay behind for a failed load to
+      // reveal under the new account.
+      this.feeds.set([]);
+      this.loadError.set('');
       this.folders.set([]);
       this.duplicatePairs.set([]);
       this.duplicatesOnly.set(false);
@@ -317,6 +324,7 @@ export class MyFeeds {
         // catch this since both requests share the same user id.
         if (asOf < this.lastAppliedAsOf) return;
         this.lastAppliedAsOf = asOf;
+        this.loadError.set('');
         this.feeds.set(feeds);
         // Reconciles the shared subscription cache from the same response,
         // rather than have SubscriptionService.load() fire a second, redundant
@@ -327,7 +335,12 @@ export class MyFeeds {
         this.reloadingForMissingId = false;
         if ((this.auth.session()?.user?.id ?? null) !== requestedFor) return;
         this.loading.set(false);
-        this.toast.danger(apiMessage(e, '讀取訂閱失敗'));
+        const message = apiMessage(e, '讀取訂閱失敗');
+        // With a list already on screen (a reload after an import, say) it
+        // stays, and the failure is a toast; with none, the page says so
+        // instead of claiming there are no subscriptions.
+        if (this.feeds().length > 0) this.toast.danger(message);
+        else this.loadError.set(message);
       },
     });
   }

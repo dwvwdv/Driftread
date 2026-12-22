@@ -131,6 +131,10 @@
 
   @if (loading()) {
     <ob-loading label="讀取訂閱中" />
+  } @else if (loadError() && feeds().length === 0) {
+    <ob-error [message]="loadError()">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+    </ob-error>
   } @else if (feeds().length === 0 && folders().length === 0) {
     <ob-empty message="還沒有訂閱任何信息源。">
       <a class="ob-btn ob-btn--primary" routerLink="/">去信息源看看</a>
