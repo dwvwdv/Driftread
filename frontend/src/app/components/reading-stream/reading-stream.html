@@ -169,8 +169,9 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
-              [attr.aria-label]="savedIds().has(row.article.id) ? '移出稍後讀' : '加入稍後讀'"
+              [attr.aria-label]="'稍後讀：' + row.article.title"
               [attr.aria-pressed]="savedIds().has(row.article.id)"
+              [title]="savedIds().has(row.article.id) ? '移出稍後讀' : '加入稍後讀'"
               [disabled]="savingIds().has(row.article.id)"
               (click)="saveForLater(row.article)"
             >
@@ -179,8 +180,9 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
-              [attr.aria-label]="row.article.is_read ? '標為未讀' : '標為已讀'"
+              [attr.aria-label]="'已讀：' + row.article.title"
               [attr.aria-pressed]="row.article.is_read"
+              [title]="row.article.is_read ? '標為未讀' : '標為已讀'"
               [disabled]="stream.isPending(row.article.id)"
               (click)="toggleRead(row.article)"
             >

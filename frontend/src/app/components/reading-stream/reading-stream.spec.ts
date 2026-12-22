@@ -637,7 +637,16 @@ describe('ReadingStream save for later', () => {
     expect(lookups).toEqual([['a', 'b']]);
     expect(page.savedIds().has('b')).toBe(true);
     expect(page.savedIds().has('a')).toBe(false);
-    expect(fixture.nativeElement.querySelector('#stream-row-b button[aria-label="移出稍後讀"]')).not.toBeNull();
+    // The label names the article and stays put; aria-pressed carries the state.
+    const saved: HTMLButtonElement = fixture.nativeElement.querySelector('#stream-row-b button[aria-label^="稍後讀："]');
+    expect(saved.getAttribute('aria-pressed')).toBe('true');
+    expect(saved.getAttribute('title')).toBe('移出稍後讀');
+    const unsaved: HTMLButtonElement = fixture.nativeElement.querySelector('#stream-row-a button[aria-label^="稍後讀："]');
+    expect(unsaved.getAttribute('aria-pressed')).toBe('false');
+    expect(unsaved.getAttribute('aria-label')).toBe(`稍後讀：${page.visibleItems()[0].title}`);
+    const read: HTMLButtonElement = fixture.nativeElement.querySelector('#stream-row-a button[aria-label^="已讀："]');
+    expect(read.getAttribute('aria-pressed')).toBe('false');
+    expect(read.getAttribute('title')).toBe('標為已讀');
   });
 
   it('adds, then takes back out, with one request each', () => {
