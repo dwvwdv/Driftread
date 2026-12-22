@@ -13,13 +13,13 @@ import { ConfirmService } from '../../../ui/confirm/confirm';
 import { ToastService } from '../../../ui/toast/toast';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObPaginator } from '../../../ui/paginator/paginator';
-import { ObEmpty, ObLoading } from '../../../ui/state/state';
+import { ObEmpty, ObError, ObLoading } from '../../../ui/state/state';
 import { ObListRow } from '../../../ui/list-row/list-row';
 
 @Component({
   selector: 'app-admin-cleanup',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ObPageHeader, ObPaginator, ObEmpty, ObLoading, ObListRow],
+  imports: [FormsModule, ObPageHeader, ObPaginator, ObEmpty, ObError, ObLoading, ObListRow],
   templateUrl: './admin-cleanup.html',
   styleUrl: './admin-cleanup.scss',
 })
@@ -36,6 +36,8 @@ export class AdminCleanup implements OnInit, OnDestroy {
   protected page = signal(1);
   protected selected = signal(new Set<string>());
   protected loading = signal(false);
+  /** The list didn't load (AdminService already toasted why). */
+  protected loadFailed = signal(false);
   protected busy = signal(false);
   private sequence = 0;
   private destroyed = false;
@@ -66,6 +68,7 @@ export class AdminCleanup implements OnInit, OnDestroy {
   protected load(keep = new Set<string>()): void {
     const seq = ++this.sequence;
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.admin
       .listCleanup(this.kind, this.rule, this.state, this.query.trim(), (this.page() - 1) * 50)
       .subscribe({
@@ -87,6 +90,7 @@ export class AdminCleanup implements OnInit, OnDestroy {
             this.selected.set(new Set());
             this.total.set(0);
             this.loading.set(false);
+            this.loadFailed.set(true);
           }
         },
       });

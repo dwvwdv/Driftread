@@ -5,7 +5,7 @@ import { DiscoverySource, DiscoveryTarget } from '../../../models';
 import { ObCard } from '../../../ui/card/card';
 import { ObIcon } from '../../../ui/icon/icon';
 import { ObListRow } from '../../../ui/list-row/list-row';
-import { ObLoading, ObEmpty } from '../../../ui/state/state';
+import { ObLoading, ObEmpty, ObError } from '../../../ui/state/state';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObPaginator } from '../../../ui/paginator/paginator';
 import { ConfirmService } from '../../../ui/confirm/confirm';
@@ -26,7 +26,7 @@ const TARGET_STATUSES = ['pending', 'done', 'blocked', 'exhausted', 'rejected', 
 @Component({
   selector: 'app-admin-frontier',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ObCard, ObIcon, ObListRow, ObLoading, ObEmpty, ObPageHeader, ObPaginator],
+  imports: [FormsModule, ObCard, ObIcon, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObPaginator],
   templateUrl: './admin-frontier.html',
   styleUrl: './admin-frontier.scss',
 })
@@ -48,11 +48,14 @@ export class AdminFrontier implements OnInit {
   protected page = signal(1);
   protected pageSize = signal(20);
   protected loadingTargets = signal(true);
+  /** The queue didn't load (AdminService already toasted why). */
+  protected targetsFailed = signal(false);
   private targetLoadSeq = 0;
 
   // ── Directory sources ─────────────────────────────────────────────────────
   protected sources = signal<DiscoverySource[]>([]);
   protected loadingSources = signal(true);
+  protected sourcesFailed = signal(false);
   protected newSourceUrl = '';
   protected newSourceKind: 'links_page' | 'opml' = 'links_page';
 
@@ -97,6 +100,7 @@ export class AdminFrontier implements OnInit {
   protected loadTargets(): void {
     const seq = ++this.targetLoadSeq;
     this.loadingTargets.set(true);
+    this.targetsFailed.set(false);
     this.admin.listTargets(this.status(), this.page(), this.pageSize()).subscribe({
       next: (result) => {
         if (seq !== this.targetLoadSeq) return;
@@ -121,6 +125,9 @@ export class AdminFrontier implements OnInit {
       error: () => {
         if (seq !== this.targetLoadSeq) return;
         this.loadingTargets.set(false);
+        // Never leave another status's (or page's) rows standing in for this one.
+        this.targets.set([]);
+        this.targetsFailed.set(true);
       },
     });
   }
@@ -164,12 +171,16 @@ export class AdminFrontier implements OnInit {
 
   protected loadSources(): void {
     this.loadingSources.set(true);
+    this.sourcesFailed.set(false);
     this.admin.listSources().subscribe({
       next: (sources) => {
         this.sources.set(sources);
         this.loadingSources.set(false);
       },
-      error: () => this.loadingSources.set(false),
+      error: () => {
+        this.loadingSources.set(false);
+        this.sourcesFailed.set(true);
+      },
     });
   }
 

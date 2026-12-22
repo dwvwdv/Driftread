@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { AdminCleanup } from './admin-cleanup';
 import { AdminService, CleanupItem, ManagementPage } from '../../../services/admin';
 import { ConfirmService } from '../../../ui/confirm/confirm';
@@ -93,5 +93,21 @@ describe('AdminCleanup', () => {
     await page.apply('delete');
     expect(cleanupBatch).toHaveBeenCalledOnce();
     expect([...page.selected()]).toEqual(['a']);
+  });
+
+  it('shows a failed list as an error with a retry, not as nothing to clean', () => {
+    const listCleanup = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('down')))
+      .mockReturnValue(of({ items: [item('a1')], total: 1 }));
+    const { fixture } = setup({ listCleanup });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('無法讀取清理清單');
+    expect(el.textContent).not.toContain('沒有符合條件的項目');
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === '重試')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('a1');
+    expect(el.textContent).not.toContain('無法讀取');
   });
 });
