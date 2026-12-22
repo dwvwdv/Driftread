@@ -407,7 +407,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - 後端 pytest（含 PostgreSQL，2044 passed、4 skipped）與 pyflakes 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式 Supabase JWKS 端點的實際中斷情境
 
-## 階段一八八：文章頁頂端的閱讀進度條，繼續閱讀時顯示剩下幾分鐘（PR_TBD，2026-12-22）
+## 階段一八八：文章頁頂端的閱讀進度條，繼續閱讀時顯示剩下幾分鐘（PR #250，2026-12-22）
 
 ### 為什麼
 
