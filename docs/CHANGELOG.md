@@ -312,3 +312,25 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16，1982 項）；新測試連跑三次結果一致；`services/watchdog.py` 覆蓋率 86% → 97%（本機 `coverage`）；`scripts/check_docs.py` 通過。
 
+## 階段一〇六：閱讀頁標出文章的來源名稱（PR #168，2026-12-22）
+
+### 為什麼
+
+閱讀頁的標題下只有作者、日期與閱讀時間，看不出這篇文章是哪個來源的；從我的閱讀進來時左上角只寫「返回」，連來源頁的入口都沒有。共用的文章 projection 其實已經查出 `feed_title`，只是 `Article` 回應模型沒有這個欄位，被 pydantic 丟掉了。
+
+### 做了什麼
+
+- `Article` 回應模型加上 `feed_title: str | None`，`GET /articles/{article_id}` 直接帶出來源名稱，不需要多一次查詢；同一列的 `feed_language`、`feed_archived_at` 仍不回傳。
+- 閱讀頁的中繼資料列最前面顯示來源名稱，連到 `/feeds/:id`；名稱是第三方文字，只用插值。
+- `docs/FEATURES.md` 的 API 表註明回應含 `feed_title`。
+
+### 沒做的事
+
+- 列表（我的閱讀、搜尋等）本來就有來源名稱，沒有動。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16），新增一項確認 `feed_title` 回傳、其他 feed 欄位不回傳、只查一次 `article_publications`。
+- 前端 `ng test` 全部通過（753 項，新增兩項：名稱以文字顯示並連到來源頁、沒有名稱時不顯示）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器操作。
+
