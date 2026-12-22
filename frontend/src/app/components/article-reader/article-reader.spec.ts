@@ -912,6 +912,27 @@ describe('ArticleReader walking a source page', () => {
     expect(lists.restore('favorite', null)?.items.map((a) => a.id)).toEqual(['x', 'b', 'z']);
   });
 
+  it('fetches the next page of search results on the last loaded one', () => {
+    const results = new SearchResultsMemory();
+    const key = 'articles\u0000rust\u0000\u0000all';
+    const hit = (id: string) => ({ ...row(id), feed_title: 'Feed', snippet: null, rank: 1 });
+    const asked: string[] = [];
+    results.remember(key, null, {
+      kind: 'articles',
+      items: [hit('x'), hit('b')],
+      cursor: 'c1',
+      more: (cursor) => {
+        asked.push(cursor);
+        return of({ items: [hit('q')], next_cursor: null });
+      },
+    });
+    const { fixture, root } = setup('b', null, 'search', undefined, { key, results });
+    fixture.detectChanges();
+    expect(asked).toEqual(['c1']);
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 q');
+    expect(results.restore(key, null)?.cursor).toBeNull();
+  });
+
   it('offers no list neighbours to an article opened from elsewhere', () => {
     const { root } = setup('b', null, null);
     expect(root.querySelector('nav.stream-nav')).toBeNull();
