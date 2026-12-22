@@ -140,7 +140,23 @@
       <a class="ob-btn ob-btn--primary" routerLink="/">去信息源看看</a>
     </ob-empty>
   } @else {
+    <label class="name-filter">
+      <span class="ob-visually-hidden">篩選來源</span>
+      <input
+        class="ob-input"
+        type="search"
+        placeholder="篩選來源名稱或網址"
+        maxlength="100"
+        [value]="nameFilter()"
+        (input)="nameFilter.set($any($event.target).value)"
+        (keydown.escape)="nameFilter.set('')"
+      />
+    </label>
+    @if (nameFilter().trim() && groups().unfiled.length === 0 && !hasFolderMatches()) {
+      <p class="folder-empty" role="status">沒有名稱或網址包含「{{ nameFilter().trim() }}」的來源。</p>
+    }
     @for (group of groups().folders; track group.folder.id; let first = $first; let last = $last) {
+      @if (group.feeds.length || !narrowed()) {
       <section class="folder" [attr.aria-labelledby]="'folder-' + group.folder.id">
         <header class="folder-head">
           @if (editingFolderId() === group.folder.id) {
@@ -234,10 +250,11 @@
               <ng-container *ngTemplateOutlet="card; context: { $implicit: feed }" />
             }
           </ul>
-        } @else if (!showAttentionOnly()) {
+        } @else {
           <p class="folder-empty">這個資料夾還沒有訂閱，可以在來源卡片上選擇資料夾移進來。</p>
         }
       </section>
+      }
     }
 
     @if (groups().unfiled.length) {

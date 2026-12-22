@@ -187,3 +187,13 @@
 .unread {
   margin-left: var(--sp-2);
 }
+
+.name-filter {
+  display: block;
+  max-width: 360px;
+  margin-bottom: var(--sp-4);
+
+  .ob-input {
+    width: 100%;
+  }
+}
