@@ -57,7 +57,9 @@
         </div>
         <button
           rowMeta
+          type="button"
           class="ob-btn ob-btn--ghost ob-btn--sm"
+          [attr.aria-label]="'移除：' + item.host"
           [disabled]="busy()"
           (click)="remove([item.id])"
         >

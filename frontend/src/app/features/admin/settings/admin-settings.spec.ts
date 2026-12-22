@@ -96,6 +96,15 @@ function setup(overrides: Record<string, unknown> = {}) {
 }
 
 describe('AdminSettings', () => {
+  it('names the profile in each profile button', () => {
+    const { fixture } = setup();
+    fixture.detectChanges();
+    const labels = [...fixture.nativeElement.querySelectorAll('.profile button[aria-label]')].map((b: Element) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['編輯：中文科學', '停用：中文科學', '刪除：中文科學']);
+  });
+
   it('allows explicitly applying unchanged defaults without writes during page load', () => {
     const { fixture, component, writes } = setup();
     expect(component.dirty()).toBe(false);

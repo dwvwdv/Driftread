@@ -229,4 +229,12 @@ describe('AdminFeeds active paging', () => {
       last_fetch_result: { outcome: 'excluded', at: '2026-10-16T00:00:00Z' },
     })).toBe('已人工核准，等待重新抓取');
   });
+
+  it('names the source in each row button', () => {
+    const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    const labels = [...fixture.nativeElement.querySelectorAll('button[aria-label]')].map((b: Element) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(expect.arrayContaining(['來源設定：信息源 1', '更新文章：信息源 1', '封存：信息源 1']));
+  });
 });
