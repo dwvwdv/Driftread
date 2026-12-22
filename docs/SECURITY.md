@@ -402,6 +402,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **問題**：`frontend` 容器啟動時把 `SUPABASE_ANON_KEY` 原樣寫進 `env.js`，每位訪客都能下載。`.env` 裡同時有 backend 的 `SUPABASE_KEY`（service_role），兩者只差幾個字；部署者把 service_role 或新的 `sb_secret_` key 填進 `SUPABASE_ANON_KEY`，就等於把可繞過 RLS 的金鑰公開到網路上，而且一切看起來運作正常，沒有任何警告。
 - **修法**：`frontend/docker-entrypoint.d/15-render-driftread-env.sh` 在產生 `env.js` 之前檢查：`sb_secret_` 開頭，或舊式 JWT 的 payload `role` 是 `service_role`，就印出原因（不印 key）並以 1 結束，nginx 不會啟動，`env.js` 不會產生。`scripts/gen_env.py` 產生 `.env` 時也對同樣的情況（以及和 `SUPABASE_KEY` 相同）提出警告。
 - **限制**：只擋得住看得出是伺服器端 key 的值；JWT 只解 payload、不驗簽。瀏覽器擴充的 key 由使用者在擴充設定填入，不經過這個容器。
+- **後續（擴充）**：瀏覽器擴充的設定頁要貼登入帳號的 Access Token；貼上同樣看得出是伺服器端的 key 時直接拒絕、清空欄位，不儲存也不送出任何請求（`extension/offline.js::serverKeyKind`、`extension/options.js`，`extension/tests/` 覆蓋）。
 - **測試**：`backend/tests/test_frontend_env_guard.py` 實際執行這支 sh：兩種伺服器 key 都拒絕、stderr 不含 key、不產生檔案；anon JWT、publishable key、無法解析的值與空值照常輸出（需要 `envsubst`，CI 有）。
 
 ## 目前的防線總覽

@@ -178,3 +178,14 @@ test('queue bounds pending article IDs while allowing all actions on the existin
   assert.throws(()=>Offline.queue(queued,'100','read',true),/100/);
   assert.equal(Offline.queue(queued,'0','favorite',true).pending.length,101);
 });
+
+test('recognises Supabase server keys pasted as an account token', () => {
+  const jwt = role => ['{"alg":"HS256"}', JSON.stringify({ iss: 'supabase', role }), ''].map((part, i) =>
+    i === 2 ? 'sig' : Buffer.from(part).toString('base64url')).join('.');
+  assert.equal(Offline.serverKeyKind('sb_secret_abc'), 'secret');
+  assert.equal(Offline.serverKeyKind(` ${jwt('service_role')} `), 'service_role');
+  assert.equal(Offline.serverKeyKind(jwt('authenticated')), null);
+  assert.equal(Offline.serverKeyKind('sb_publishable_abc'), null);
+  assert.equal(Offline.serverKeyKind('a.!!!.c'), null);
+  assert.equal(Offline.serverKeyKind(''), null);
+});

@@ -18,5 +18,22 @@ const DriftreadOffline = {
   usable(state, account, now = Date.now()) {
     return Boolean(state && account) && state.account === account && now - state.updatedAt < 24 * 60 * 60 * 1000;
   },
+  // A Supabase server key pasted where the account token goes (docs/SECURITY.md
+  // #39). Caught before it is stored or sent anywhere: 'secret' for sb_secret_
+  // keys, 'service_role' for a legacy JWT with that role, else null. The JWT
+  // payload is only decoded, never trusted for anything else.
+  serverKeyKind(token) {
+    const value = String(token || '').trim();
+    if (value.startsWith('sb_secret_')) return 'secret';
+    const parts = value.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=');
+      const text = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+      return JSON.parse(text)?.role === 'service_role' ? 'service_role' : null;
+    } catch {
+      return null;
+    }
+  },
 };
 if (typeof module !== 'undefined') module.exports = DriftreadOffline;

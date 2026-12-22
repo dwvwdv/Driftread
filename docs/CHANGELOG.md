@@ -326,3 +326,24 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - `scripts/check_docs.py` 通過。
 - 未驗證：實際 build 的 nginx 映像（busybox `sh`／`base64`）中執行；腳本只用 POSIX sh 與 `cut`／`tr`／`sed`／`base64 -d`。
 
+## 階段一二五：瀏覽器擴充拒絕把伺服器金鑰當成帳號 token（PR #187，2026-12-22）
+
+### 為什麼
+
+階段一二四讓 frontend 容器不會公開填錯的 service_role key，但 TODO 的「任何 frontend／extension 都不得含 service_role 或 secret key」還剩擴充端。擴充的設定頁要貼「登入帳號的 Access Token」，旁邊說明寫著不要填 service_role key；真的貼錯時，擴充會把它存進瀏覽器的 session storage，並送到使用者填的 API 網址——網址填錯就等於把金鑰交給別人。
+
+### 做了什麼
+
+- `extension/offline.js` 新增純函式 `serverKeyKind()`：`sb_secret_` 開頭回 `secret`，舊式 JWT payload 的 `role` 是 `service_role` 回 `service_role`，其他（含解析不了的值）回 `null`；只解 payload、不驗簽。
+- `extension/options.js` 按「連線」時先檢查，是伺服器金鑰就清空欄位、顯示提示，不要求網域權限、不儲存、不送出任何請求。
+- `TODO.md` 對應項目打勾；`docs/SECURITY.md` #39 補上擴充端；`extension/README.md` 說明同步。
+
+### 沒做的事
+
+- 一般使用者的帳號 token 本身仍由使用者貼上，PKCE 登入（TODO 另一項）沒有做。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 全部通過（50 項，新增兩項：`serverKeyKind` 的各種輸入；設定頁對兩種伺服器金鑰都拒絕、沒有任何請求、session 沒有寫入）；`scripts/check_docs.py` 通過。
+- 未驗證：實際在瀏覽器載入擴充。
+

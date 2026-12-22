@@ -28,6 +28,12 @@ document.getElementById('disconnect').addEventListener('click', async () => {
 document.getElementById('save').addEventListener('click', async () => {
   const generation = ++connectionGeneration;
   const accessToken = tokenEl.value.trim();
+  if (DriftreadOffline.serverKeyKind(accessToken)) {
+    // Never store or send it: this is a key that bypasses every account's RLS.
+    tokenEl.value = '';
+    showFeedback('這是 Supabase 的伺服器金鑰（service_role／secret），不能貼在這裡；請貼上登入帳號的 Access Token');
+    return;
+  }
   const intent = crypto.randomUUID();
   const begun = storageMutation('intent', { intent });
   begun.catch(() => {}); // Permission validation may reject before this message finishes.
