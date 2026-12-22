@@ -322,3 +322,21 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 ### 驗證
 
 - 前端 `ng test`（957 passed）與擴充 `node --test`（59 passed）通過；`scripts/check_docs.py` 通過
+
+## 階段二四七：Atom 的純文字正文不再被當成 HTML（PR_TBD，2026-12-22）
+
+### 為什麼
+
+Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：內文提到 `<script>` 之類的字會被前端的 sanitizer 當成標籤吃掉，空行分段也全部擠成一段
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_atom_html()`：`type="text"` 的正文轉義後依空行分段成 `<p>`；`html`／`xhtml` 照舊。規格上沒寫 type 時預設是文字，但有些產生器在 HTML 正文上省略 type，所以沒寫 type 且看起來是 HTML 的仍當 HTML
+- 帶 `src` 的 `<content>`（正文在外部檔案，例如影片）明確不當正文，即使元素裡夾著文字
+- 摘要的處理不變（純文字摘要不會被升級成正文）
+- `docs/CRAWLER_OPERATIONS.md` 的「支援的格式」補上；測試覆蓋純文字的轉義與分段、沒寫 type 的 HTML、外部 `src`
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2119 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實使用純文字正文的 Atom 來源

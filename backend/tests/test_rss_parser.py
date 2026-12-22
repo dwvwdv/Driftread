@@ -824,3 +824,22 @@ def test_podcast_episode_summary_from_itunes_tags():
       <item><title>Ep 3</title><link>https://p.example/3</link><description>Own</description><itunes:summary>ignored</itunes:summary></item>
     </channel></rss>"""
     assert [a.summary for a in parse_feed(rss).articles] == ["Guest talk & news", "Short one", "Own"]
+
+
+def test_atom_text_content_is_escaped_into_paragraphs():
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+      <entry><title>t</title><id>1</id><link href="https://a.example/1"/>
+        <content type="text">Use &lt;script&gt; carefully.
+
+Second paragraph &amp; more</content></entry>
+      <entry><title>u</title><id>2</id><link href="https://a.example/2"/>
+        <content>&lt;p&gt;Untyped but HTML&lt;/p&gt;</content></entry>
+      <entry><title>v</title><id>3</id><link href="https://a.example/3"/>
+        <content src="https://a.example/3.mp4" type="video/mp4"/><summary>Video</summary></entry>
+    </feed>"""
+    first, second, third = parse_feed(atom).articles
+
+    assert first.content == "<p>Use &lt;script&gt; carefully.</p><p>Second paragraph &amp; more</p>"
+    assert first.summary == "Use <script> carefully. Second paragraph & more"
+    assert second.content == "<p>Untyped but HTML</p>"
+    assert (third.content, third.summary) == (None, "Video")

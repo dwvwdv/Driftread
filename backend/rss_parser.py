@@ -262,6 +262,31 @@ def _media_fallback(el: ET.Element) -> tuple[str | None, str | None]:
     return summary, "".join(parts) or None
 
 
+def _atom_html(el: ET.Element | None) -> str | None:
+    """An Atom text construct as HTML source.
+
+    `type="text"` is plain text: a literal "<" in it is a character, not a
+    tag, and its blank lines are paragraph breaks. It used to be stored as if
+    it were HTML, so such text could lose words to the sanitizer and ran
+    together as one block. Escaped and split into paragraphs here; html and
+    xhtml are returned as before. RFC 4287 makes text the default when no
+    type is given, but some generators leave the type off HTML bodies, so an
+    untyped body that looks like markup is still taken as HTML.
+    """
+    if el is None:
+        return None
+    declared = el.get("type")
+    kind = (declared or "text").lower()
+    if kind not in ("text", "text/plain"):
+        return _inner_html(el)
+    if declared is None and _looks_like_markup(_inner_html(el)):
+        return _inner_html(el)
+    text = _text(el)
+    if not text:
+        return None
+    return "".join(f"<p>{html_lib.escape(part.strip())}</p>" for part in re.split(r"\n\s*\n", text) if part.strip())
+
+
 def _title_text(el: ET.Element | None) -> str | None:
     """A title as plain text.
 
@@ -537,7 +562,10 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
             elink = _text(entry.find(_tag(ns, "id"))) or ""
 
         summary_html = _inner_html(entry.find(_tag(ns, "summary")))
-        content = _inner_html(entry.find(_tag(ns, "content")))
+        content_el = entry.find(_tag(ns, "content"))
+        # An out-of-line <content src="…"/> has no body here; only text kinds
+        # and HTML are bodies.
+        content = None if content_el is not None and content_el.get("src") else _atom_html(content_el)
         # Same reasoning as the RSS branch: an entry with only a markup
         # <summary> is an entry whose body is that summary.
         if not content and _looks_like_markup(summary_html):
