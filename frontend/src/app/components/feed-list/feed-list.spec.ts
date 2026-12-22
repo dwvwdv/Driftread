@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { of } from 'rxjs';
 import { FeedList } from './feed-list';
 import { FeedService } from '../../services/feed';
@@ -179,5 +180,104 @@ describe('FeedList combined category/language/tag filtering', () => {
     expect(component.language).toBe('');
     expect(component.tag).toBe('');
     expect(component.hasFilters).toBe(false);
+  });
+});
+
+describe('FeedList URL state', () => {
+  let calls: unknown[][];
+  let responses: Subject<PaginatedFeeds>[];
+  let navigations: { queryParams: Record<string, unknown>; replaceUrl: boolean }[];
+  let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+
+  function setup(initial: Record<string, string> = {}) {
+    calls = [];
+    responses = [];
+    navigations = [];
+    params = new BehaviorSubject(convertToParamMap(initial));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedList],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
+        {
+          provide: Router,
+          useValue: {
+            url: '/?tag=x',
+            navigate: (_c: unknown[], extras: { queryParams: Record<string, unknown>; replaceUrl: boolean }) => {
+              navigations.push(extras);
+              return Promise.resolve(true);
+            },
+          },
+        },
+        {
+          provide: FeedService,
+          useValue: {
+            getFeeds: (...args: unknown[]) => {
+              calls.push(args);
+              const subject = new Subject<PaginatedFeeds>();
+              responses.push(subject);
+              return subject;
+            },
+            getCategories: () => of([]),
+            getLanguages: () => of([]),
+          },
+        },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: ToastService, useValue: { danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedList);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  const result = (id: string): PaginatedFeeds => ({ items: [feed(id)], total: 1, page: 1, page_size: 20 });
+
+  it('loads the page and filters named in the URL, once', () => {
+    const list = setup({ q: 'rust', category: 'Tech', tag: 'go', page: '3', size: '50' });
+    expect(calls).toEqual([[3, 50, 'Tech', undefined, 'go', 'rust']]);
+    expect(list.search).toBe('rust');
+  });
+
+  it('ignores a page or size it cannot use', () => {
+    setup({ page: '-2', size: '7' });
+    expect(calls).toEqual([[1, 20, undefined, undefined, undefined, undefined]]);
+  });
+
+  it('writes filters and page back to the URL, replacing the entry', () => {
+    const list = setup();
+    list.category = 'News';
+    list.onSearch();
+    list.onPage(2);
+    expect(navigations).toEqual([
+      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, page: null, size: null }, replaceUrl: true },
+      { relativeTo: expect.anything(), queryParams: { q: null, category: 'News', language: null, tag: null, page: 2, size: null }, replaceUrl: true },
+    ] as never);
+    params.next(convertToParamMap({ category: 'News', page: '2' }));
+    expect(calls).toHaveLength(3); // initial + two actions, no extra for the echo
+  });
+
+  it('follows a URL change under the page', () => {
+    const list = setup({ tag: 'go' });
+    params.next(convertToParamMap({}));
+    expect(list.tag).toBe('');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('drops a slower response for older filters', () => {
+    const list = setup();
+    list.search = 'a';
+    list.onSearch();
+    responses[1].next(result('new'));
+    responses[0].next(result('old'));
+    expect(list.feeds().map((f) => f.id)).toEqual(['new']);
+  });
+
+  it('returns to this catalogue page after signing in', () => {
+    const list = setup();
+    list.quickSubscribe(feed('a'));
+    expect(navigations.at(-1)).toEqual({ queryParams: { redirect: '/?tag=x', subscribeFeed: 'a' } } as never);
   });
 });
