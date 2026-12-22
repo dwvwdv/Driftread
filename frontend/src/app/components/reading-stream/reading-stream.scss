@@ -65,6 +65,11 @@
   color: var(--text-dim);
 }
 
+.list a.feed {
+  color: var(--text-dim);
+  font-weight: 700;
+}
+
 .load-more {
   display: flex;
   justify-content: center;

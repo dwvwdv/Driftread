@@ -125,6 +125,17 @@ describe('DailyDigest', () => {
     expect(fixture.nativeElement.querySelector('ob-list-row time')).toBeNull();
   });
 
+  it('links the source name to its page when the server names the source', () => {
+    const {api,fixture,component} = setup();
+    api.get.mockReturnValue(of({date:'2026-10-09',timezone:'UTC',truncated:false,items:[
+      {id:'x',title:'t',summary:null,feed_title:'來源甲',feed_id:'feed-9'},
+      {id:'y',title:'u',summary:null,feed_title:'來源乙'}]}));
+    component.load(); fixture.detectChanges();
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('ob-list-row a.feed');
+    expect(link.textContent).toBe('來源甲');
+    expect(link.getAttribute('href')).toBe('/feeds/feed-9');
+    expect(fixture.nativeElement.querySelectorAll('ob-list-row a.feed').length).toBe(1);
+  });
   it('shows each article\'s time in the digest\'s own time zone', () => {
     const {api,fixture,component} = setup();
     api.get.mockReturnValue(of({date:'2026-10-09',timezone:'Asia/Taipei',truncated:false,items:[

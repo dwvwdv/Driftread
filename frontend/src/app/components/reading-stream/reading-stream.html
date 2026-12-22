@@ -176,7 +176,8 @@
           </a>
           <div rowLines>
             <span>
-              {{ row.article.feed_title }}
+              <!-- Third-party name: interpolation only. -->
+              <a class="feed" [routerLink]="['/feeds', row.article.feed_id]">{{ row.article.feed_title }}</a>
               @if (row.article.author) {
                 ・ {{ row.article.author }}
               }

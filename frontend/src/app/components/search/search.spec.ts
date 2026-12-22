@@ -184,6 +184,16 @@ describe('Search', () => {
     expect(summary.querySelector('i')).toBeNull();
   });
 
+  it('links each result\'s source name to the source page', () => {
+    const p = setup();
+    p.query = 'rust';
+    p.submit();
+    articleResponses[0].next(resultPage([articleResult(1)]));
+    detect();
+    const link = root.querySelector('ob-list-row a.feed') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe(`/feeds/${articleResult(1).feed_id}`);
+  });
+
   it('searches articles on submit and populates results', () => {
     const p = setup();
     p.query = 'rust';
