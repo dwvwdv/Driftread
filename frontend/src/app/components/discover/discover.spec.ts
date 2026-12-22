@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { Discover } from './discover';
 import { DiscoverService } from '../../services/discover';
@@ -170,5 +170,53 @@ describe('Discover subscribe actions', () => {
     // The backend created this subscription for user-1, not whoever is
     // signed in when the (slow) response happens to arrive.
     expect(subs.markSubscribedCalls).toEqual([]);
+  });
+});
+
+describe('Discover prefill and import links', () => {
+  function setup(query: Record<string, string>, discover = vi.fn()) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Discover],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        { provide: DiscoverService, useValue: { discover, importByUrl: () => of(feed) } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        {
+          provide: SubscriptionService,
+          useValue: { isSubscribed: () => false, isPending: () => false, markSubscribed: () => {} },
+        },
+        { provide: ToastService, useValue: { danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Discover);
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance, discover };
+  }
+
+  it('prefills the URL from the link but never starts discovery by itself', () => {
+    const { page, discover } = setup({ url: '  https://blog.example/  ' });
+    expect(page.url).toBe('https://blog.example/');
+    expect(discover).not.toHaveBeenCalled();
+  });
+
+  it('links an import to its reading stream and source page', () => {
+    const candidate = {
+      feed_url: feed.url,
+      title: feed.title,
+      website_url: null,
+      already_exists: false,
+      existing_feed_id: null,
+    };
+    const { fixture, page } = setup({}, vi.fn(() => of({ source_url: 'x', candidates: [candidate] })));
+    page.url = 'https://example.com';
+    page.run();
+    page.importFeed(candidate);
+    fixture.detectChanges();
+    const hrefs = Array.from(fixture.nativeElement.querySelectorAll('.card-actions a') as NodeListOf<HTMLAnchorElement>).map(
+      (a) => a.getAttribute('href'),
+    );
+    expect(hrefs).toEqual(['/me/stream?feed=feed-1', '/feeds/feed-1']);
   });
 });
