@@ -218,7 +218,7 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 - backend `pytest`（含真 PostgreSQL）2106 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實使用相對連結的來源
 
-## 階段二四一：CHANGELOG 歸檔階段二二一～二三〇（PR_TBD，2026-12-22）
+## 階段二四一：CHANGELOG 歸檔階段二二一～二三〇（PR #303，2026-12-22）
 
 ### 為什麼
 
