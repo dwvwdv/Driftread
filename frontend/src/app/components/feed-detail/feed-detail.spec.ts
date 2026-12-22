@@ -1,6 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { FeedDetail } from './feed-detail';
@@ -473,3 +474,66 @@ describe('FeedDetail article list', () => {
     expect(page.isReadPending('article-1')).toBe(false); // still not stuck
   });
 });
+
+describe('FeedDetail back link', () => {
+  const feed = {
+    id: 'feed-1', title: 'Feed', url: 'https://example.com/rss', description: null, website_url: null,
+    category: null, language: null, tags: [], article_count: 0, articles: [],
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+  } as unknown as FeedWithArticles;
+
+  function setup(navigationId: number | undefined) {
+    const backs: number[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
+        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: ArticleService, useValue: { getArticles: () => of({ items: [], next_cursor: null }) } },
+        { provide: MeService, useValue: {} },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: signal(null) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+        {
+          provide: Location,
+          useValue: {
+            getState: () => (navigationId === undefined ? null : { navigationId }),
+            back: () => backs.push(1),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    return { fixture, backs };
+  }
+
+  const click = (init: MouseEventInit = {}) => new MouseEvent('click', { button: 0, cancelable: true, ...init });
+
+  it('goes back in history when reached from inside the app', () => {
+    const { fixture, backs } = setup(4);
+    expect(fixture.nativeElement.querySelector('a.back').textContent.trim()).toBe('返回');
+    const event = click();
+    fixture.componentInstance.back(event);
+    expect(backs).toEqual([1]);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('keeps the catalogue link for a direct visit and for modified clicks', () => {
+    const direct = setup(1);
+    expect(direct.fixture.nativeElement.querySelector('a.back').textContent.trim()).toBe('返回信息源');
+    const event = click();
+    direct.fixture.componentInstance.back(event);
+    expect(event.defaultPrevented).toBe(false);
+
+    const inside = setup(2);
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { button: 1 }]) {
+      inside.fixture.componentInstance.back(click(init));
+    }
+    expect(inside.backs).toEqual([]);
+  });
+});
+
