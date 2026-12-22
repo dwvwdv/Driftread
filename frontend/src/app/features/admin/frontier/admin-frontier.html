@@ -82,6 +82,7 @@
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
+                [attr.aria-label]="(source.enabled ? '停用：' : '啟用：') + (source.label || source.url)"
                 (click)="toggleSource(source)"
               >
                 {{ source.enabled ? '停用' : '啟用' }}
@@ -143,7 +144,12 @@
           <div rowMeta>
             <span class="ob-chip ob-chip--neutral">{{ target.status }}</span>
             @if (target.status !== 'blocked') {
-              <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="block(target)">
+              <button
+                type="button"
+                class="ob-btn ob-btn--ghost ob-btn--sm"
+                [attr.aria-label]="'封鎖網域：' + target.host"
+                (click)="block(target)"
+              >
                 <ob-icon name="block" [size]="14" />
                 封鎖網域
               </button>

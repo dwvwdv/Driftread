@@ -74,10 +74,19 @@
                 }
               </div>
               <div rowMeta>
-                <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="savingSource()" (click)="editSource(feed)">來源設定</button>
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="'來源設定：' + feed.title"
+                  [disabled]="savingSource()"
+                  (click)="editSource(feed)"
+                >
+                  來源設定
+                </button>
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="(isBusy(feed.id) ? '更新中：' : '更新文章：') + feed.title"
                   [disabled]="isBusy(feed.id)"
                   (click)="refresh(feed.id, feed.title)"
                 >
@@ -86,6 +95,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="'封存：' + feed.title"
                   (click)="archive(feed)"
                 >
                   封存
@@ -126,6 +136,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="(isBusy(feed.id) ? '更新中：' : '更新文章：') + feed.title"
                   [disabled]="isBusy(feed.id)"
                   (click)="refresh(feed.id, feed.title)"
                 >
@@ -134,6 +145,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--primary ob-btn--sm"
+                  [attr.aria-label]="'恢復：' + feed.title"
                   (click)="unarchive(feed)"
                 >
                   恢復
@@ -167,6 +179,7 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="(isBusy(feed.id) ? '重試中：' : '立即重試：') + feed.title"
                   [disabled]="isBusy(feed.id)"
                   (click)="refresh(feed.id, feed.title)"
                 >

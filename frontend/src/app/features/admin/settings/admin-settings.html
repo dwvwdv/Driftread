@@ -137,6 +137,7 @@
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
               [disabled]="saving() || reviewSaving() || loading()"
+              [attr.aria-label]="'編輯：' + profile.name"
               (click)="edit(profile)"
             >
               編輯
@@ -145,6 +146,7 @@
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
               [disabled]="saving() || reviewSaving() || loading()"
+              [attr.aria-label]="(profile.enabled ? '停用：' : '啟用：') + profile.name"
               (click)="toggle(profile)"
             >
               {{ profile.enabled ? '停用' : '啟用' }}
@@ -153,6 +155,7 @@
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm"
               [disabled]="saving() || reviewSaving() || loading()"
+              [attr.aria-label]="'刪除：' + profile.name"
               (click)="remove(profile)"
             >
               刪除
