@@ -415,7 +415,7 @@
 - 前端 `ng test` 全部通過（新增一項：`?` 開啟、未登入不列 m、`Esc` 關閉、頁尾按鈕開啟與 `aria-expanded`）；`ng build` 通過（initial total 412.54 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
-## 階段一一九：OPML 匯入加上頻率上限（PR_TBD，2026-12-22）
+## 階段一一九：OPML 匯入加上頻率上限（PR #181，2026-12-22）
 
 ### 為什麼
 
