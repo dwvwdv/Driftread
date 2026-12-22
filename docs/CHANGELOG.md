@@ -412,7 +412,7 @@
 
 - `tsc -p tsconfig.app.json` 與 `tsconfig.spec.json` 無錯誤；前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
 
-## 階段一四九：收藏查詢回應的型別修正，Pydantic 序列化警告改為讓測試失敗（PR_TBD，2026-12-22）
+## 階段一四九：收藏查詢回應的型別修正，Pydantic 序列化警告改為讓測試失敗（PR #211，2026-12-22）
 
 ### 為什麼
 
