@@ -90,5 +90,18 @@ describe('DailyDigest', () => {
     expect(text).toContain('來源甲');
     expect(text).toContain('超過 100 篇');
     expect(fixture.nativeElement.querySelector('ob-list-row b')).toBeNull();
+    // No stream time from the server: no time shown.
+    expect(fixture.nativeElement.querySelector('ob-list-row time')).toBeNull();
+  });
+
+  it('shows each article\'s time in the digest\'s own time zone', () => {
+    const {api,fixture,component} = setup();
+    api.get.mockReturnValue(of({date:'2026-10-09',timezone:'Asia/Taipei',truncated:false,items:[
+      {id:'x',title:'T',summary:null,feed_title:null,timeline_at:'2026-10-09T01:05:00Z'},
+      {id:'y',title:'U',summary:null,feed_title:null,timeline_at:null,published_at:'2026-10-08T23:30:00Z'}]}));
+    component.load(); fixture.detectChanges();
+    const times = Array.from(fixture.nativeElement.querySelectorAll('ob-list-row time') as NodeListOf<HTMLTimeElement>);
+    expect(times.map((t) => t.textContent?.trim())).toEqual(['09:05', '07:30']);
+    expect(times[0].getAttribute('datetime')).toBe('2026-10-09T01:05:00Z');
   });
 });

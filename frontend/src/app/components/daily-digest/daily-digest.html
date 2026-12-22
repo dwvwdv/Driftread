@@ -72,6 +72,9 @@
             <!-- Third-party title/summary: interpolation only. -->
             <a rowTitle [routerLink]="['/articles', row.article.id]">{{ row.article.title }}</a>
             <div rowLines>
+              @if (row.time) {
+                <time class="time" [attr.datetime]="row.datetime">{{ row.time }}</time>
+              }
               @if (row.article.feed_title) {
                 <span class="feed">{{ row.article.feed_title }}</span>
               }
