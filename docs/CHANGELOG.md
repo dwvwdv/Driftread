@@ -261,7 +261,7 @@
 - backend `pytest`（含真 PostgreSQL，2091 passed，4 skipped）、前端 `ng test`（918 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器操作
 
-## 階段二一一：CHANGELOG 歸檔階段一九一～二〇〇（PR_TBD，2026-12-22）
+## 階段二一一：CHANGELOG 歸檔階段一九一～二〇〇（PR #273，2026-12-22）
 
 ### 為什麼
 
