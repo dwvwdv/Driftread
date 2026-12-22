@@ -4,7 +4,7 @@ import json
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit
 
@@ -342,18 +342,36 @@ def _plain_text(markup: str | None) -> str | None:
     return text or None
 
 
-def _parse_date(s: str | None) -> datetime | None:
+# UTC offsets for feeds that write dates with no time zone at all
+# ("2024-05-01 10:00:00"), by language. Chinese and Japanese/Korean feeds do
+# this often, and the dates are local time; read as UTC they came out 8–9
+# hours late. Every other language keeps UTC.
+_LANGUAGE_OFFSETS = {"zh": 8, "ja": 9, "ko": 9}
+
+
+def _naive_zone(language: str | None) -> timezone:
+    hours = _LANGUAGE_OFFSETS.get((language or "").strip().lower()[:2])
+    return timezone(timedelta(hours=hours)) if hours else timezone.utc
+
+
+def _parse_date(s: str | None, naive_zone: timezone = timezone.utc) -> datetime | None:
+    """A feed date in UTC. A date that names no zone at all is taken in
+    `naive_zone`. RFC 822's "-0000" parses as naive too, but it does name UTC,
+    so it stays UTC."""
     if not s:
         return None
     s = s.strip()
+    parsed: datetime | None = None
     try:
-        return parsedate_to_datetime(s).astimezone(timezone.utc)
+        parsed = parsedate_to_datetime(s)
     except Exception:
-        pass
-    try:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(timezone.utc)
-    except Exception:
-        return None
+        try:
+            parsed = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        except Exception:
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc if s.endswith("-0000") else naive_zone)
+    return parsed.astimezone(timezone.utc)
 
 
 def _tag(ns: str, name: str) -> str:
@@ -400,7 +418,9 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
         # dc:date (ISO 8601) and no pubDate at all.
-        pub_date = _parse_date(_text(item.find("pubDate")) or _text(item.find(_tag(DC_NS, "date"))))
+        pub_date = _parse_date(
+            _text(item.find("pubDate")) or _text(item.find(_tag(DC_NS, "date"))), _naive_zone(feed.language)
+        )
 
         feed.articles.append(ParsedArticle(
             title=title,
@@ -448,7 +468,7 @@ def _parse_rdf(root: ET.Element) -> ParsedFeed:
             summary=summary,
             content=content,
             author=_text(item.find(_tag(DC_NS, "creator"))),
-            published_at=_parse_date(_text(item.find(_tag(DC_NS, "date")))),
+            published_at=_parse_date(_text(item.find(_tag(DC_NS, "date"))), _naive_zone(feed.language)),
         ))
     return feed
 
@@ -525,7 +545,9 @@ def _parse_json_feed(text: str) -> ParsedFeed:
             summary=summary,
             content=content,
             author=_json_author(item, data),
-            published_at=_parse_date(_json_str(item.get("date_published")) or _json_str(item.get("date_modified"))),
+            published_at=_parse_date(
+                _json_str(item.get("date_published")) or _json_str(item.get("date_modified")), _naive_zone(feed.language)
+            ),
         ))
     return feed
 
