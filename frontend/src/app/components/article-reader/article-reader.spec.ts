@@ -1106,3 +1106,45 @@ describe('ArticleReader share', () => {
     }
   });
 });
+
+describe('ArticleReader back with u', () => {
+  function setup(navigationId: number) {
+    const backs: number[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        provideRouter([]),
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
+        {
+          provide: ReadingStreamService,
+          useValue: { items: () => [], hasMore: () => false, loadingMore: () => false, selectedId: signal(null) },
+        },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: ARTICLE.id })) } },
+        { provide: Location, useValue: { getState: () => ({ navigationId }), back: () => backs.push(1) } },
+      ],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { backs, navigate };
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('goes back to the list it was opened from', () => {
+    const { backs, navigate } = setup(3);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u' }));
+    expect(backs).toEqual([1]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens the source page when there is nothing to go back to', () => {
+    const { backs, navigate } = setup(1);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u' }));
+    expect(backs).toEqual([]);
+    expect(navigate).toHaveBeenCalledWith(['/feeds', 'feed-1']);
+  });
+});

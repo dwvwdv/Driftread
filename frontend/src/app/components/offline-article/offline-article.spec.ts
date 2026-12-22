@@ -151,6 +151,12 @@ describe('OfflineArticle neighbours', () => {
     expect(navigate).toHaveBeenLastCalledWith(['/me/offline', 'a'], { replaceUrl: true });
   });
 
+  it('goes back to the list with u', () => {
+    const { navigate } = setup('b');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'u' }));
+    expect(navigate).toHaveBeenCalledWith(['/me/offline']);
+  });
+
   it('shows only the neighbour there is at the ends of the list', () => {
     const { root, navigate } = setup('a');
     expect(root.querySelector('.walk .prev')).toBeNull();

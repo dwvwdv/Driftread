@@ -64,8 +64,14 @@ export class OfflineArticle {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (event.key !== 'j' && event.key !== 'k') return;
+    if (event.key !== 'j' && event.key !== 'k' && event.key !== 'u') return;
     if (ignoreShortcut(event, this.document)) return;
+    if (event.key === 'u') {
+      // Back to 離線閱讀, as the 返回 link does.
+      event.preventDefault();
+      void this.router.navigate(['/me/offline']);
+      return;
+    }
     const target = event.key === 'j' ? this.next() : this.prev();
     if (!target) return;
     event.preventDefault();
