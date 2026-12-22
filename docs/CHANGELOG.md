@@ -287,7 +287,7 @@
 - backend `pytest`（含真 PostgreSQL，2100 passed、4 skipped）；前端 `ng test`（951 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：真 Supabase／PostgREST 上的 `ilike` 查詢與實際後台畫面
 
-## 階段二三五：猜你喜歡可以復原上一張的選擇（PR_TBD，2026-12-22）
+## 階段二三五：猜你喜歡可以復原上一張的選擇（PR #297，2026-12-22）
 
 ### 為什麼
 
