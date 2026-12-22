@@ -94,6 +94,14 @@ export class ArticleReader implements OnInit {
    * mid-article unasked is disorienting. Cleared once used or scrolled past.
    */
   resumeAt = signal<number | null>(null);
+  /** How far down the page the reader is, for the progress bar. */
+  readonly scrolled = signal(0);
+  /** Minutes left from the saved place, rounded up, when the length is known. */
+  readonly resumeMinutesLeft = computed(() => {
+    const at = this.resumeAt();
+    const minutes = this.readingTime();
+    return at !== null && minutes ? Math.max(1, Math.ceil(minutes * (1 - at))) : null;
+  });
   /** The fraction last saved, so scrolling writes only on real movement. */
   private savedFraction = -1;
 
@@ -544,6 +552,7 @@ export class ArticleReader implements OnInit {
     if (!a || this.loading()) return;
     const fraction = this.scrollFraction();
     if (fraction === null) return;
+    this.scrolled.set(Math.min(Math.max(fraction, 0), 1));
     const resume = this.resumeAt();
     if (resume !== null && fraction >= resume - 0.02) this.resumeAt.set(null);
     if (Math.abs(fraction - this.savedFraction) < 0.02) return;
@@ -610,6 +619,7 @@ export class ArticleReader implements OnInit {
         if (generation !== this.loadGeneration) return;
         this.article.set(a);
         this.savedFraction = -1;
+        this.scrolled.set(0);
         this.resumeAt.set(this.progress.get(this.owner(), a.id));
         // The tab, history and screen readers name the article, not 「文章」.
         this.title.setTitle(pageTitle(a.title, '文章'));

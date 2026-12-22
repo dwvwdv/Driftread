@@ -9,6 +9,8 @@
     <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
   </ob-error>
 } @else if (article(); as a) {
+  <!-- Decorative: the scroll position is already the reader's own. -->
+  <div class="progress" aria-hidden="true" [style.transform]="'scaleX(' + scrolled() + ')'"></div>
   <div class="bar">
     <a class="back" [routerLink]="['/feeds', a.feed_id]" (click)="back($event)">
       <ob-icon name="arrow-left" [size]="14" />
@@ -83,7 +85,7 @@
     @if (resumeAt(); as at) {
       <p class="resume">
         <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="resume()">
-          從上次讀到的地方繼續（約 {{ at * 100 | number: '1.0-0' }}%）
+          從上次讀到的地方繼續（約 {{ at * 100 | number: '1.0-0' }}%@if (resumeMinutesLeft(); as left) {，剩約 {{ left }} 分鐘}）
         </button>
       </p>
     }
