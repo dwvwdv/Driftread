@@ -136,7 +136,7 @@ def update_subscription(
         .execute()
     )
     if not existing or not existing.data:
-        raise HTTPException(status_code=404, detail="Not subscribed to this feed")
+        raise HTTPException(status_code=404, detail="沒有訂閱這個信息源")
 
     updates: dict[str, str | None] = {}
     if "custom_title" in body.model_fields_set:
@@ -155,7 +155,7 @@ def update_subscription(
                 .execute()
             )
             if not folder or not folder.data:
-                raise HTTPException(status_code=404, detail="Folder not found")
+                raise HTTPException(status_code=404, detail="找不到這個資料夾")
         updates["folder_id"] = str(body.folder_id) if body.folder_id else None
 
     if not updates:

@@ -48,7 +48,7 @@ def search_articles(
     if subscribed_only and user is None:
         # 「只搜我訂閱的來源」 needs to know whose subscriptions; an anonymous
         # caller has none, so say so instead of returning an empty page.
-        raise HTTPException(status_code=401, detail="Sign in to search your subscriptions")
+        raise HTTPException(status_code=401, detail="登入後才能只搜尋訂閱的來源")
     # The flag joins the scope only when set, so cursors handed out for the
     # public search before this option existed stay valid.
     extra = {"subscribed_only": True} if subscribed_only else {}

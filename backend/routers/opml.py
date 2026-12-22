@@ -65,7 +65,7 @@ async def import_opml(
 ) -> OpmlImportResult:
     raw = await file.read()
     if len(raw) > MAX_OPML_BYTES:
-        raise HTTPException(status_code=413, detail="OPML file too large")
+        raise HTTPException(status_code=413, detail="OPML 檔案太大")
     try:
         # defusedxml rejects DTD entity declarations and external references,
         # closing the billion-laughs / quadratic-blowup and XXE holes that
@@ -73,11 +73,11 @@ async def import_opml(
         # authenticated-but-untrusted upload.
         root = safe_fromstring(raw)
     except (ET.ParseError, DefusedXmlException) as e:
-        raise HTTPException(status_code=400, detail=f"Invalid OPML: {e}")
+        raise HTTPException(status_code=400, detail="OPML 檔案格式不正確") from e
 
     body = root.find("body")
     if body is None:
-        raise HTTPException(status_code=400, detail="OPML missing <body>")
+        raise HTTPException(status_code=400, detail="OPML 檔案缺少 <body>")
 
     all_outlines = _collect_outlines(body)
     outlines = all_outlines[:MAX_OPML_OUTLINES]

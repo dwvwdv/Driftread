@@ -257,3 +257,24 @@
 
 - `scripts/check_docs.py` 通過
 - 歸檔內容與 master 原文逐字比對一致
+
+## 階段一五二：一般使用者看得到的 API 錯誤訊息改成中文，OPML 解析錯誤不再帶出解析器內部訊息（PR_TBD，2026-12-22）
+
+### 為什麼
+
+前端把 API 回傳的 `detail` 直接顯示在錯誤訊息或 toast 裡，但幾個一般使用者會碰到的錯誤仍是英文：Auto-discover 匯入失敗的「Failed to fetch feed」「Comment feeds cannot be imported」「Feed not available」，OPML 匯入的「OPML file too large」「Invalid OPML: …」「OPML missing <body>」，以及資料夾、靜音關鍵字與「只搜尋訂閱的來源」的錯誤。其中「Invalid OPML: …」還把 XML 解析器的例外文字原樣帶給使用者
+
+### 做了什麼
+
+- 上述訊息改成中文，例如「無法抓取這個 feed，請確認網址是 RSS／Atom」「這是留言的 feed，不能匯入」「OPML 檔案格式不正確」「找不到這個資料夾」
+- OPML 格式錯誤只回固定訊息，不再附上解析器的例外文字
+- `test_opml.py` 檢查格式錯誤的訊息，以及 entity 展開被擋下時訊息裡沒有解析器細節
+
+### 沒做的事
+
+- 後台 API 的訊息、網址驗證（SSRF 守門）回傳的訊息、OPML 匯入結果裡逐筆的失敗原因、「Invalid cursor」等只有程式錯誤才會看到的訊息沒有改
+- 沒有改 HTTP 狀態碼與回應結構；擴充與前端都沒有依賴這些英文字串
+
+### 驗證
+
+- backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過

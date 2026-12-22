@@ -48,6 +48,8 @@ def test_import_opml_invalid_xml(client):
         files={"file": ("bad.opml", b"<not xml", "text/x-opml")},
     )
     assert resp.status_code == 400
+    # Shown to the reader as is: their language, and no parser internals.
+    assert resp.json()["detail"] == "OPML 檔案格式不正確"
 
 
 def test_import_opml_rejects_private_outline_url(client):
@@ -88,6 +90,7 @@ def test_import_opml_rejects_entity_expansion(client):
     )
     assert resp.status_code == 400
     mock_db.table.assert_not_called()
+    assert "entity" not in resp.json()["detail"].lower()
 
 
 def test_import_opml_caps_outline_count(client):

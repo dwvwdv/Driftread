@@ -98,7 +98,7 @@ async def discover_and_import(
     try:
         parsed = await fetch_and_parse(safe_url)
     except Exception:
-        raise HTTPException(status_code=400, detail="Failed to fetch feed")
+        raise HTTPException(status_code=400, detail="無法抓取這個 feed，請確認網址是 RSS／Atom")
 
     return await asyncio.to_thread(_store_discovered, db, user, safe_url, parsed)
 
@@ -107,7 +107,7 @@ def _store_discovered(db: Client, user: AuthUser, safe_url: str, parsed) -> Feed
     """All PostgREST work of an import, in one worker thread off the event loop."""
     screened = screen_new_source(db, safe_url, parsed)
     if screened and screened[0] == "comment_feed":
-        raise HTTPException(status_code=422, detail="Comment feeds cannot be imported")
+        raise HTTPException(status_code=422, detail="這是留言的 feed，不能匯入")
     if screened:
         # Same items as a source already in the catalog (e.g. /feed vs /rss):
         # subscribe the reader to that source instead of storing a copy.
@@ -127,7 +127,7 @@ def _store_discovered(db: Client, user: AuthUser, safe_url: str, parsed) -> Feed
     }
     row = import_readable_source(db, feed_data)
     if not row:
-        raise HTTPException(status_code=404, detail="Feed not available")
+        raise HTTPException(status_code=404, detail="這個來源目前不開放匯入")
     feed = Feed(**row)
     db.rpc("record_source_fetch", {"p_feed_id": str(feed.id), "p_at": datetime.now(timezone.utc).isoformat(), "p_ok": True}).execute()
 
