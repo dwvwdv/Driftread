@@ -1,22 +1,87 @@
-<h1>每日閱讀</h1>
-<p>彙整你訂閱來源提供的摘要與文章連結；靜音來源與歷史匯入不列入。</p>
 @if (!auth.session()) {
-  <a class="ob-btn" routerLink="/login" [queryParams]="{redirect: '/me/digest'}">登入以查看每日閱讀</a>
+  <ob-empty message="請先登入才能查看每日閱讀。">
+    <a class="ob-btn ob-btn--primary" routerLink="/login" [queryParams]="{ redirect: '/me/digest' }"
+      >前往登入</a
+    >
+  </ob-empty>
 } @else {
+  <ob-page-header
+    kicker="DIGEST"
+    heading="每日閱讀"
+    subtitle="彙整你訂閱的來源在這一天的文章；靜音來源與歷史匯入不列入"
+  >
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="downloadRss()">
+      下載個人 RSS
+    </button>
+  </ob-page-header>
+
   <form class="controls" (ngSubmit)="load()">
-    <label>日期 <input class="ob-input" type="date" name="day" [(ngModel)]="day" required /></label>
-    <label>時區 <input class="ob-input" name="timezone" [(ngModel)]="timezone" required /></label>
-    <button class="ob-btn" type="submit" [disabled]="loading()">查看</button>
-    <button class="ob-btn ob-btn--ghost" type="button" (click)="downloadRss()">下載個人 RSS</button>
+    <div class="days" role="group" aria-label="切換日期">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="shiftDay(-1)">
+        前一天
+      </button>
+      <label>
+        <span class="ob-visually-hidden">日期</span>
+        <input
+          class="ob-input"
+          type="date"
+          name="day"
+          [max]="today"
+          [ngModel]="day()"
+          (ngModelChange)="setDay($event)"
+          required
+        />
+      </label>
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        [disabled]="isToday()"
+        (click)="shiftDay(1)"
+      >
+        後一天
+      </button>
+    </div>
+    <label class="zone">
+      <span class="ob-label">時區</span>
+      <input class="ob-input" name="timezone" [(ngModel)]="timezone" required />
+    </label>
+    <button class="ob-btn ob-btn--subtle ob-btn--sm" type="submit" [disabled]="loading()">
+      重新整理
+    </button>
   </form>
-  @if (loading()) { <p role="status">載入中…</p> }
-  @if (error()) { <p role="alert">{{ error() }}</p> }
-  @if (result(); as digest) {
-    <p>{{ digest.date }} · {{ digest.timezone }} · {{ digest.items.length }} 篇</p>
-    @if (digest.truncated) { <p>本日超過 100 篇，顯示最近 100 篇；其餘文章可至我的閱讀瀏覽。</p> }
-    @for (article of digest.items; track article.id) {
-      <article><a [routerLink]="['/articles', article.id]">{{ article.title }}</a>
-        <p>{{ article.feed_title }}</p><p>{{ article.summary }}</p></article>
-    } @empty { <p>這一天沒有符合條件的文章。</p> }
+
+  @if (loading()) {
+    <ob-loading label="讀取每日閱讀中" />
+  } @else if (error()) {
+    <ob-error [message]="error()">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+    </ob-error>
+  } @else if (result(); as digest) {
+    <p class="summary">{{ digest.date }}・{{ digest.timezone }}・{{ digest.items.length }} 篇</p>
+    @if (digest.truncated) {
+      <p class="summary">本日超過 100 篇，顯示最近 100 篇；其餘文章可至我的閱讀瀏覽。</p>
+    }
+    @if (rows().length === 0) {
+      <ob-empty message="這一天沒有符合條件的文章。">
+        <a class="ob-btn ob-btn--ghost" routerLink="/me/stream">前往我的閱讀</a>
+      </ob-empty>
+    } @else {
+      <div class="list">
+        @for (row of rows(); track row.article.id) {
+          <ob-list-row>
+            <!-- Third-party title/summary: interpolation only. -->
+            <a rowTitle [routerLink]="['/articles', row.article.id]">{{ row.article.title }}</a>
+            <div rowLines>
+              @if (row.article.feed_title) {
+                <span class="feed">{{ row.article.feed_title }}</span>
+              }
+              @if (row.preview) {
+                <span class="preview">{{ row.preview }}</span>
+              }
+            </div>
+          </ob-list-row>
+        }
+      </div>
+    }
   }
 }

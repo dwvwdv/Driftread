@@ -1,15 +1,48 @@
-import { Component, effect, inject, OnDestroy, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
+import { stripHtml } from '../../shared/html';
+import { ObListRow } from '../../ui/list-row/list-row';
+import { ObPageHeader } from '../../ui/page-header/page-header';
+import { ObEmpty, ObError, ObLoading } from '../../ui/state/state';
 
+/** YYYY-MM-DD for a local calendar day. */
+function localDate(value: Date): string {
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+}
+
+/** Calendar arithmetic on the date string itself, in UTC, so a DST change in
+ * the browser's zone can never skip or repeat a day. */
+function shiftDate(day: string, delta: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, d + delta));
+  return shifted.toISOString().slice(0, 10);
+}
+
+/**
+ * One day of the reader's subscriptions, from GET /me/digest.
+ *
+ * Loads are keyed on the signed-in user id, not the session object: the
+ * session is replaced on every token refresh, which used to wipe the page and
+ * cancel an in-flight RSS download for the same reader.
+ */
 @Component({
   selector: 'app-daily-digest',
-  imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
   templateUrl: './daily-digest.html',
-  styles: [':host{display:block;max-width:900px;margin:2rem auto;padding:1rem} .controls{display:flex;gap:1rem;flex-wrap:wrap} article{border-bottom:1px solid var(--border);padding:1rem 0}'],
+  styleUrl: './daily-digest.scss',
 })
 export class DailyDigest implements OnDestroy {
   readonly auth = inject(AuthService);
@@ -17,43 +50,90 @@ export class DailyDigest implements OnDestroy {
   readonly result = signal<DailyDigestResult | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly today = localDate(new Date());
   timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  day = this.localDate(new Date());
+  readonly day = signal(this.today);
+  readonly isToday = computed(() => this.day() >= this.today);
+
+  /** Preview text derived once per result, never markup in a list row. */
+  readonly rows = computed(() =>
+    (this.result()?.items ?? []).map((article) => ({ article, preview: stripHtml(article.summary) })),
+  );
+
   private request?: Subscription;
   private generation = 0;
   private rssRequest?: Subscription;
+  private loadedFor: string | null = null;
+
   constructor() {
     effect(() => {
-      const session = this.auth.session();
+      const userId = this.auth.session()?.user?.id ?? null;
+      if (userId === this.loadedFor) return;
+      this.loadedFor = userId;
       this.generation++;
-      this.request?.unsubscribe(); this.rssRequest?.unsubscribe(); this.result.set(null); this.error.set('');
-      if (session) this.load(); else this.loading.set(false);
+      this.request?.unsubscribe();
+      this.rssRequest?.unsubscribe();
+      this.result.set(null);
+      this.error.set('');
+      if (userId) this.load();
+      else this.loading.set(false);
     });
   }
-  private localDate(value: Date) {
-    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+
+  setDay(value: string): void {
+    if (!value) return;
+    this.day.set(value > this.today ? this.today : value);
+    this.load();
   }
-  load() {
+
+  shiftDay(delta: -1 | 1): void {
+    this.setDay(shiftDate(this.day(), delta));
+  }
+
+  load(): void {
     if (!this.auth.session()) return;
     const generation = ++this.generation;
-    this.request?.unsubscribe(); this.loading.set(true); this.error.set(''); this.result.set(null);
-    this.request = this.api.get(this.day, this.timezone).subscribe({
-      next: (result) => { if (generation === this.generation) { this.result.set(result); this.loading.set(false); } },
-      error: () => { if (generation === this.generation) { this.error.set('無法載入每日閱讀，請確認日期與時區後重試。'); this.loading.set(false); } },
+    this.request?.unsubscribe();
+    this.loading.set(true);
+    this.error.set('');
+    this.result.set(null);
+    this.request = this.api.get(this.day(), this.timezone).subscribe({
+      next: (result) => {
+        if (generation !== this.generation) return;
+        this.result.set(result);
+        this.loading.set(false);
+      },
+      error: () => {
+        if (generation !== this.generation) return;
+        this.error.set('無法載入每日閱讀，請確認日期與時區後重試。');
+        this.loading.set(false);
+      },
     });
   }
-  downloadRss() {
+
+  downloadRss(): void {
     const owner = this.auth.session()?.user.id;
     if (!owner) return;
     this.rssRequest?.unsubscribe();
-    this.rssRequest = this.api.rss().subscribe({ next: (xml) => {
-      if (owner !== this.auth.session()?.user.id) return;
-      const url = URL.createObjectURL(new Blob([xml], { type: 'application/rss+xml' }));
-      const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'driftread-personal.rss'; anchor.click();
-      URL.revokeObjectURL(url);
-    }, error: () => { if (owner === this.auth.session()?.user.id) this.error.set('無法下載個人 RSS，請重試。'); } });
+    this.rssRequest = this.api.rss().subscribe({
+      next: (xml) => {
+        if (owner !== this.auth.session()?.user.id) return;
+        const url = URL.createObjectURL(new Blob([xml], { type: 'application/rss+xml' }));
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'driftread-personal.rss';
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => {
+        if (owner === this.auth.session()?.user.id) this.error.set('無法下載個人 RSS，請重試。');
+      },
+    });
   }
-  ngOnDestroy() {
-    this.generation++; this.request?.unsubscribe(); this.rssRequest?.unsubscribe();
+
+  ngOnDestroy(): void {
+    this.generation++;
+    this.request?.unsubscribe();
+    this.rssRequest?.unsubscribe();
   }
 }

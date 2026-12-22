@@ -438,7 +438,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下）|
 | `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口）|
 | `/me/bookmarks` | `bookmarks` |
-| `/me/digest` | `daily-digest`（登入後的每日摘要） |
+| `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；摘要以純文字預覽顯示） |
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）|
 | `/me/offline/:id` | `offline-article`（單篇離線摘要，連線時連到 `/articles/:id`）|
 | `/me/preferences` | `preferences` |

@@ -21,7 +21,7 @@ describe('DailyDigest', () => {
   });
   it('sends date and IANA timezone and renders empty state', () => {
     const {api,fixture,component} = setup();
-    component.day='2026-10-09'; component.timezone='Asia/Taipei'; component.load(); fixture.detectChanges();
+    component.timezone='Asia/Taipei'; component.setDay('2026-10-09'); fixture.detectChanges();
     expect(api.get).toHaveBeenLastCalledWith('2026-10-09','Asia/Taipei');
     expect(fixture.nativeElement.textContent).toContain('沒有符合條件');
   });
@@ -55,5 +55,40 @@ describe('DailyDigest', () => {
   it('shows query errors without stale data', () => {
     const {api,component} = setup(); api.get.mockReturnValue(throwError(() => new Error('bad zone'))); component.load();
     expect(component.result()).toBeNull(); expect(component.error()).toContain('無法載入');
+  });
+  it('keeps the page across a token refresh for the same reader', () => {
+    const {api,session,fixture,component} = setup();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    const rss = new Subject<string>(); api.rss.mockReturnValue(rss); component.downloadRss();
+    session.set({user:{id:'a'}}); fixture.detectChanges();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(rss.observed).toBe(true);
+    expect(component.result()).not.toBeNull();
+  });
+  it('steps between days and never past today', () => {
+    const {api,component} = setup();
+    const today = component.today;
+    component.shiftDay(1);
+    expect(component.day()).toBe(today);
+    expect(component.isToday()).toBe(true);
+    component.setDay('2026-03-01'); component.shiftDay(-1);
+    expect(component.day()).toBe('2026-02-28');
+    component.setDay('2024-03-01'); component.shiftDay(-1);
+    expect(component.day()).toBe('2024-02-29');
+    component.setDay('2026-12-31'); component.shiftDay(1);
+    expect(component.day() <= today).toBe(true);
+    expect(api.get).toHaveBeenLastCalledWith(component.day(), component.timezone);
+  });
+  it('renders rows with the source and a plain-text preview', () => {
+    const {api,fixture,component} = setup();
+    api.get.mockReturnValue(of({date:'2026-10-09',timezone:'UTC',truncated:true,items:[
+      {id:'x',title:'<i>標題</i>',summary:'<p>內文 <b>重點</b></p>',feed_title:'來源甲'}]}));
+    component.load(); fixture.detectChanges();
+    const text: string = fixture.nativeElement.textContent;
+    expect(text).toContain('<i>標題</i>');
+    expect(text).toContain('內文 重點');
+    expect(text).toContain('來源甲');
+    expect(text).toContain('超過 100 篇');
+    expect(fixture.nativeElement.querySelector('ob-list-row b')).toBeNull();
   });
 });
