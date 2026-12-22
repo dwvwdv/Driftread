@@ -385,4 +385,20 @@ describe('DailyDigest one row read', () => {
     fixture.componentInstance.onListKey({ key: 'm', index: 0 });
     expect(calls).toEqual([]);
   });
+
+  it('隱藏已讀 narrows the list on screen, and m acts on the row shown', () => {
+    const { fixture, calls, root } = setup([item('a', true), item('b', false), item('c', false)]);
+    const titles = () => Array.from(root.querySelectorAll('a[rowTitle]')).map((a) => a.textContent?.trim());
+    (root.querySelector('.summary-row input[type=checkbox]') as HTMLInputElement).click();
+    fixture.detectChanges();
+    expect(titles()).toEqual(['標題 b', '標題 c']);
+    fixture.componentInstance.onListKey({ key: 'm', index: 1 });
+    fixture.detectChanges();
+    expect(calls).toEqual(['read:c']);
+    expect(titles()).toEqual(['標題 b']);
+    fixture.componentInstance.toggleRead(fixture.componentInstance.visibleRows()[0].article);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('這一天的文章都讀過了');
+    expect(fixture.componentInstance.result()!.items.length).toBe(3);
+  });
 });
