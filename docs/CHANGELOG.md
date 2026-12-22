@@ -366,3 +366,25 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 
 - `scripts/check_docs.py` 通過。
 
+## 階段一二七：擴充 popup 的「加入 Driftread」失敗後可以重試，並念出來源名稱（PR #189，2026-12-22）
+
+### 為什麼
+
+擴充 popup 會列出目前頁面偵測到的 feed，每個都有「加入 Driftread」。按下後若失敗（網路中斷、token 過期），按鈕會停在「失敗」並保持停用，只能關掉 popup 再開一次才能重試。頁面上有多個 feed 時，每個按鈕都叫「加入 Driftread」，螢幕閱讀器分不出是哪一個。列表原本用 `innerHTML` 組範本再填文字，雖然標題與網址最後都是 `textContent`，但這段結構不必經過 HTML 解析。
+
+### 做了什麼
+
+- 失敗時按鈕改為「失敗，重試」並重新啟用，`title` 顯示錯誤訊息；成功時維持「已加入 ✓」與停用。
+- 每個按鈕的 `aria-label` 為「把「feed 標題」加入 Driftread」（沒有標題時用「(無標題)」）。
+- 列表改用 `createElement` 建立，頁面提供的標題與網址只以文字放入。
+- 新增 `extension/tests/popup-feeds.test.js`。
+
+### 沒做的事
+
+- 沒有改匯入本身的 API 呼叫或錯誤訊息內容。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 全部通過（52 項，新增兩項：惡意標題只以文字呈現且按鈕帶名稱、失敗後可重試且第二次成功後停用）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器載入擴充。
+
