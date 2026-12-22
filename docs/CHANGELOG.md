@@ -278,7 +278,7 @@ Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影�
 - backend `pytest`（含真 PostgreSQL）2120 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實中文、日文來源的重抓結果
 
-## 階段二五四：個人 RSS 的項目標出來源與作者（PR_TBD，2026-12-22）
+## 階段二五四：個人 RSS 的項目標出來源與作者（PR #316，2026-12-22）
 
 ### 為什麼
 
