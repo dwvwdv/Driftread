@@ -10,7 +10,9 @@ import {
   untracked,
   WritableSignal,
 } from '@angular/core';
-import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, ParamMap, Router, RouterLink } from '@angular/router';
+import { Title } from '@angular/platform-browser';
+import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
@@ -21,6 +23,7 @@ import { BookmarkType, StreamArticle, UNFILED_FOLDER, UserFolder } from '../../m
 import { apiMessage } from '../../shared/http-errors';
 import { isWebUrl, stripHtml } from '../../shared/html';
 import { dayLabel } from '../../shared/day-label';
+import { pageTitle } from '../../shared/page-title';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ObIcon } from '../../ui/icon/icon';
@@ -66,6 +69,7 @@ export class ReadingStream {
   private document = inject(DOCUMENT);
   private me = inject(MeService);
   private route = inject(ActivatedRoute);
+  private title = inject(Title);
 
   readonly unfiled = UNFILED_FOLDER;
   feedId = signal<string | null>(null);
@@ -165,7 +169,25 @@ export class ReadingStream {
    * a direct visit and never run again. */
   private loadedFor: string | null = null;
 
+  /** The tab reads 「(12) 我的閱讀」 while anything is unread, so a stream
+   * left open in a background tab shows what is waiting. */
+  private tabTitle(): string {
+    const unread = this.auth.session() ? this.stream.totalUnread() : 0;
+    const count = unread > 999 ? '999+' : String(unread);
+    return pageTitle(unread > 0 ? `(${count}) 我的閱讀` : '我的閱讀', '我的閱讀');
+  }
+
   constructor() {
+    // The router puts the route's own title back after every navigation, and
+    // changing a filter is one (filters live in the URL), so re-apply after it.
+    effect(() => this.title.setTitle(this.tabTitle()));
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.title.setTitle(this.tabTitle()));
+
     // Opening an article right after scrolling still records what was
     // scrolled past; the service outlives this page.
     inject(DestroyRef).onDestroy(() => this.flushAutoRead());

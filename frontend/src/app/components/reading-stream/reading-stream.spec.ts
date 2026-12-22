@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Observable, Subject, throwError } from 'rxjs';
 import { of } from 'rxjs';
@@ -119,6 +120,17 @@ describe('ReadingStream', () => {
 
     expect(stream.items().map((a) => a.id)).toEqual(['a', 'b']);
     expect(stream.totalUnread()).toBe(1);
+  });
+
+  it('puts the unread count in the tab title and drops it at zero', () => {
+    const { page } = setup();
+    const title = TestBed.inject(Title);
+    TestBed.flushEffects();
+    expect(title.getTitle()).toBe('(1) 我的閱讀 — 漂流閱讀 Driftread');
+
+    page.toggleRead(page.visibleItems()[0]);
+    TestBed.flushEffects();
+    expect(title.getTitle()).toBe('我的閱讀 — 漂流閱讀 Driftread');
   });
 
   it('hideRead filters already-read rows out of the rendered list', () => {
@@ -502,6 +514,7 @@ describe('ReadingStream URL filters', () => {
         {
           provide: Router,
           useValue: {
+            events: of(),
             navigate: (_c: unknown[], extras: { queryParams: Record<string, string | null>; replaceUrl: boolean }) => {
               expect(extras.replaceUrl).toBe(true);
               navigations.push(extras.queryParams);
