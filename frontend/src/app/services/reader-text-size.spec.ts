@@ -44,4 +44,17 @@ describe('ReaderTextSizeService', () => {
     localStorage.setItem(KEY, 'big');
     expect(create().scale()).toBe(1);
   });
+
+  it('switches the column to 黑體 and remembers it', () => {
+    localStorage.removeItem('driftread_reader_font');
+    const size = create();
+    expect(size.sans()).toBe(false);
+    expect(size.fontFamily()).toBeNull();
+    size.toggleFont();
+    expect(size.fontFamily()).toBe('var(--font-sans)');
+    expect(create().sans()).toBe(true);
+    size.toggleFont();
+    expect(localStorage.getItem('driftread_reader_font')).toBeNull();
+    expect(create().sans()).toBe(false);
+  });
 });

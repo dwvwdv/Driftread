@@ -13,6 +13,7 @@ import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ReadingProgressService } from '../../services/reading-progress';
+import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
@@ -1016,6 +1017,17 @@ describe('ArticleReader reading progress', () => {
   it('offers nothing for an article without a saved place', () => {
     const { root } = setup(null);
     expect(root.querySelector('.resume')).toBeNull();
+  });
+
+  it('sets the reading column in 黑體 when chosen', () => {
+    localStorage.removeItem('driftread_reader_font');
+    const { fixture, root } = setup(null);
+    const column = () => root.querySelector<HTMLElement>('article.reader')!.style.getPropertyValue('--font-read');
+    expect(column()).toBe('');
+    TestBed.inject(ReaderTextSizeService).toggleFont();
+    fixture.detectChanges();
+    expect(column()).toBe('var(--font-sans)');
+    localStorage.removeItem('driftread_reader_font');
   });
 
   it('saves the place as the reader scrolls, only on real movement', () => {

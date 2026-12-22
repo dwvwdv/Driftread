@@ -57,7 +57,7 @@
     }
   </div>
 
-  <article class="reader" [style.--read-scale]="textSize.scale()">
+  <article class="reader" [style.--read-scale]="textSize.scale()" [style.--font-read]="textSize.fontFamily()">
     <header class="head">
       <h1>{{ a.title }}</h1>
       <p class="meta">

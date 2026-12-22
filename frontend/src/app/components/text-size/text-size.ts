@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 
-/** A−／A+ for the article body, shared by the reader and the offline reader. */
+/** A−／A+ and 黑體 for the article body, shared by the reader and the offline reader. */
 @Component({
   selector: 'app-text-size',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="size" role="group" aria-label="文字大小">
+    <div class="size" role="group" aria-label="文字大小與字型">
       <button
         type="button"
         class="ob-btn ob-btn--ghost ob-btn--sm"
@@ -28,6 +28,15 @@ import { ReaderTextSizeService } from '../../services/reader-text-size';
         (click)="size.grow()"
       >
         A+
+      </button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        [attr.aria-pressed]="size.sans()"
+        [title]="size.sans() ? '改回明體' : '改用黑體'"
+        (click)="size.toggleFont()"
+      >
+        黑體
       </button>
     </div>
   `,
