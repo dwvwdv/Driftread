@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,6 +11,7 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { ArticleSummary, BookmarkType, BookmarkedArticle } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
@@ -36,12 +37,18 @@ const MAX_REFRESH = 100;
 @Component({
   selector: 'app-bookmarks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ListKeys, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
+  imports: [ListKeys, RouterLink, DatePipe, DecimalPipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
   templateUrl: './bookmarks.html',
   styleUrl: './bookmarks.scss',
 })
 export class Bookmarks {
   protected auth = inject(AuthService);
+  private progress = inject(ReadingProgressService);
+
+  /** How far the reader got in an article they left half read, for its row. */
+  progressOf(articleId: string): number | null {
+    return this.progress.get(this.auth.session()?.user?.id ?? null, articleId);
+  }
   private me = inject(MeService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);

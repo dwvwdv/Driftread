@@ -4,6 +4,7 @@ import { BehaviorSubject, Observable, Subject, throwError } from 'rxjs';
 import { of } from 'rxjs';
 import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { Overlay } from '@angular/cdk/overlay';
@@ -643,6 +644,20 @@ describe('ReadingStream save for later', () => {
     fixture.detectChanges();
     return { fixture, page: fixture.componentInstance };
   }
+
+  it('marks a row the reader left half read', () => {
+    localStorage.clear();
+    TestBed.inject(ReadingProgressService).save('user-1', 'b', 0.3);
+    const { fixture } = setup();
+    fixture.detectChanges();
+    const chips = (id: string) =>
+      Array.from(fixture.nativeElement.querySelectorAll(`#stream-row-${id} .ob-chip`) as NodeListOf<HTMLElement>).map(
+        (chip) => chip.textContent?.trim(),
+      );
+    expect(chips('b')).toContain('讀到 30%');
+    expect(chips('a')).not.toContain('讀到 30%');
+    localStorage.clear();
+  });
 
   it('looks up the rows once and shows what is already saved', () => {
     const { fixture, page } = setup(['b']);
