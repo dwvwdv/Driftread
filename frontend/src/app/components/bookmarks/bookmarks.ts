@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
 import { ArticleSummary, BookmarkType, BookmarkedArticle } from '../../models';
@@ -36,9 +36,12 @@ export class Bookmarks {
   protected auth = inject(AuthService);
   private me = inject(MeService);
   private toast = inject(ToastService);
+  private route = inject(ActivatedRoute);
+  private router = inject(Router);
 
   protected readonly tabs = ['收藏', '稍後閱讀'] as const;
-  tabIndex = signal(0);
+  /** From ?tab=later, so returning from an article lands on the tab it was opened from. */
+  tabIndex = signal(this.route.snapshot.queryParamMap.get('tab') === 'later' ? 1 : 0);
   items = signal<BookmarkedArticle[]>([]);
   loading = signal(false);
   /** Why the first page of the current tab didn't load; '' when it did. */
@@ -92,6 +95,11 @@ export class Bookmarks {
 
   onTab(index: number): void {
     this.tabIndex.set(index);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: index === 1 ? 'later' : null },
+      replaceUrl: true,
+    });
     // Tab changes load directly: the effect is keyed on identity, not on the tab.
     if (this.auth.session()) this.load();
   }

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { Bookmarks } from './bookmarks';
 import { AuthService } from '../../services/auth';
@@ -188,5 +188,49 @@ describe('Bookmarks paging', () => {
     fixture.detectChanges();
     expect(page.error()).toBe('');
     expect(fixture.nativeElement.textContent).toContain(article(3).title);
+  });
+});
+
+describe('Bookmarks tab in the URL', () => {
+  function setup(query: Record<string, string>) {
+    const types: BookmarkType[] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Bookmarks],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        {
+          provide: MeService,
+          useValue: {
+            listBookmarksPage: (type: BookmarkType) => {
+              types.push(type);
+              return of({ items: [], next_cursor: null });
+            },
+          },
+        },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Bookmarks);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, types, navigate };
+  }
+
+  it('opens on 稍後閱讀 from ?tab=later, so returning from an article keeps the tab', () => {
+    const { page, types } = setup({ tab: 'later' });
+    expect(page.tabIndex()).toBe(1);
+    expect(types).toEqual(['read_later']);
+  });
+
+  it('writes the tab back without adding history, leaving 收藏 out', () => {
+    const { page, navigate } = setup({});
+    expect(page.tabIndex()).toBe(0);
+    page.onTab(1);
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({ queryParams: { tab: 'later' }, replaceUrl: true });
+    page.onTab(0);
+    expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ tab: null });
   });
 });
