@@ -248,7 +248,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16，1977 項）；`routers/admin.py` 覆蓋率由 81% 升到 97%（本機 `coverage`，不進 CI）；`scripts/check_docs.py` 通過。
 
-## 階段一〇三：顯示過通知後，我的閱讀的快捷鍵不再全部失效（PR_TBD，2026-12-22）
+## 階段一〇三：顯示過通知後，我的閱讀的快捷鍵不再全部失效（PR #165，2026-12-22）
 
 ### 為什麼
 
