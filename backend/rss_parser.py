@@ -187,6 +187,30 @@ def _looks_like_markup(s: str | None) -> bool:
 
 _FALLBACK_TITLE_CHARS = 80
 
+# RSS 2.0's <author> is an e-mail address, usually written "addr (Name)".
+_AUTHOR_WITH_NAME = re.compile(r"^\s*[^\s@()]+@[^\s()]+\s*\((.+)\)\s*$")
+_BARE_EMAIL = re.compile(r"^\s*[^\s@()]+@[^\s@()]+\s*$")
+
+
+def _clean_author(author: str | None) -> str | None:
+    """The name to show for an RSS <author>.
+
+    RSS 2.0 defines the element as an e-mail address, so feeds send
+    "noreply@blogger.com (Jane Doe)" — and the reader, the lists and the
+    author search showed the whole string, address included. Keep the name in
+    the brackets; a bare address names nobody (often a no-reply mailbox), so
+    it is dropped rather than published on every article. Anything else
+    (most feeds just write a name) is kept as is.
+    """
+    if not author:
+        return None
+    named = _AUTHOR_WITH_NAME.match(author)
+    if named:
+        return named.group(1).strip() or None
+    if _BARE_EMAIL.match(author):
+        return None
+    return author
+
 
 def _fallback_title(summary: str | None) -> str:
     """A title for an item that sent none: the start of its text.
@@ -277,7 +301,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
             content = desc_html
         summary = _plain_text(desc_html) or _plain_text(content)
         title = title or _fallback_title(summary)
-        author = _text(item.find("author")) or _text(item.find(_tag(DC_NS, "creator")))
+        author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         pub_date = _parse_date(_text(item.find("pubDate")))
 
         feed.articles.append(ParsedArticle(

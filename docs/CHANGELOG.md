@@ -340,3 +340,21 @@ Mastodon、Bluesky 橋接、狀態頁等微網誌型 feed 的項目刻意不給 
 
 - backend `pytest`（含真 PostgreSQL）2102 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實微網誌 feed 的重抓與正式資料庫的標題更新
+
+## 階段二三八：RSS 的作者欄位只顯示名字，不顯示 e-mail 位址（PR #300，2026-12-22）
+
+### 為什麼
+
+RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogger.com (王小明)`；這整串原樣存進作者欄位，文章頁、列表與「這位作者的文章」搜尋都帶著位址，有些來源還會因此公開作者的真實信箱
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_clean_author()`：`位址 (名字)` 只留名字；只有位址時不存（有 `dc:creator` 就用它）；沒有 `@` 的一般寫法照原樣保留（例如 `Alice (editor)`）
+- Atom 的 `<author><name>` 本來就是名字，不受影響
+- 已入庫的文章在下次重抓時更新作者，依版本規則每篇新增一次版本；`docs/CRAWLER_OPERATIONS.md` 的段落改名為「沒有標題的項目與作者欄位」並補上說明
+- 測試覆蓋帶名字的位址、只有位址、退回 `dc:creator` 與一般含括號的名字
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2103 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實 Blogger 等來源的重抓結果
