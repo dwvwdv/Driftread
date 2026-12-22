@@ -226,7 +226,7 @@ def test_list_bookmarks_omits_article_content(client):
     full cached article HTML in `content` would bloat every fetch for data the
     list never renders."""
     c, mock_db = client
-    mock_db.rpc.return_value.execute.return_value = MagicMock(
+    mock_db.rpc.return_value.limit.return_value.execute.return_value = MagicMock(
         data=[
                 {
                     "id": "11111111-1111-1111-1111-111111111111",
@@ -251,6 +251,8 @@ def test_list_bookmarks_omits_article_content(client):
     assert "fetched_at" not in body[0]
 
     assert mock_db.rpc.call_args[0] == ("list_bookmark_publications", {"p_user_id": "user-abc", "p_bookmark_type": "favorite"})
+    # The legacy whole-list endpoint is bounded.
+    mock_db.rpc.return_value.limit.assert_called_with(500)
 
 
 def _bookmark_row(article_id, bookmarked_at):

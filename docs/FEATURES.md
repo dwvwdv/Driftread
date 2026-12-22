@@ -328,7 +328,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/reads/mark-all` | 批次標已讀：帶 `article_ids` 為明確清單（目前頁面，已被文章上限刪除的 id 會略過，`marked` 只算實際存在的），省略則依 `feed_id`／`before`／`folder_id`／`unfiled` 篩選（明確範圍；`folder_id` 與 `unfiled` 同時給回 422），全部皆空即整個閱讀流全部標已讀。回傳 `{marked}` |
 | GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，`folder_id` 只看自己某個資料夾、`unfiled=true` 只看未分類（兩者同時給回 422，別人的資料夾 id 只會得到空結果），每筆帶 `is_read`／`read_at` |
 | GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
-| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）的完整清單；舊端點，前端改用下面的分頁版 |
+| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）最新的 500 筆；舊端點，前端改用下面的分頁版 |
 | GET | `/me/bookmarks/page` | 收藏 / 稍後讀的 keyset 分頁，最新收藏在前；`bookmark_type`、`cursor`、`limit`（1–100，預設 50）；cursor 綁定呼叫者與收藏類型 |
 | POST | `/me/bookmarks/lookup` | body `{article_ids}`（最多 200 個 UUID），回呼叫者在其中有收藏與稍後讀的 id `{favorite, read_later}`；給沒有收藏狀態的列表（我的閱讀）一次查詢一頁 |
 | GET | `/me/articles/{article_id}/bookmarks` | 呼叫者自己對單篇文章的收藏狀態 `{favorite, read_later}`；閱讀頁用它取代讀兩份完整清單，文章不存在時回兩個 false |

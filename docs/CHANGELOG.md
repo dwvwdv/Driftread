@@ -535,3 +535,21 @@ PR #150 讓我的閱讀每列可以加入稍後讀，但閱讀流的資料沒有
 
 - 前端 `ng test` 全部通過（新增兩項：預填網址但不呼叫探測、匯入後的兩個連結）；`ng build` 通過（initial total 412.16 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
+
+## 階段九十五：舊的收藏清單端點加上 500 筆上限（PR #157，2026-12-22）
+
+### 為什麼
+
+PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/bookmarks` 仍一次回傳整份清單，`list_bookmark_publications` 沒有 LIMIT。它還留著給 service worker 快取的舊版前端，沒有理由繼續無上限。
+
+### 做了什麼
+
+- `GET /me/bookmarks` 在 RPC 呼叫加上 `.limit(500)`（函式本身依收藏時間新到舊排序），只回最新 500 筆。沒有改 SQL 函式，不需要 migration。
+
+### 沒做的事
+
+- 沒有移除這個端點；確定沒有舊前端在用之後再另案移除。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；既有的清單與隔離測試改為經過 `limit`，並斷言上限是 500。`scripts/check_docs.py` 通過。
