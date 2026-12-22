@@ -14,7 +14,7 @@ import { ArticleSummary, BookmarkType, BookmarkedArticle } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ObLoading, ObEmpty } from '../../ui/state/state';
+import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
 import { ToastService } from '../../ui/toast/toast';
@@ -28,7 +28,7 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-bookmarks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObPageHeader, ObTabs],
+  imports: [RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
   templateUrl: './bookmarks.html',
   styleUrl: './bookmarks.scss',
 })
@@ -41,6 +41,8 @@ export class Bookmarks {
   tabIndex = signal(0);
   items = signal<BookmarkedArticle[]>([]);
   loading = signal(false);
+  /** Why the first page of the current tab didn't load; '' when it did. */
+  error = signal('');
   loadingMore = signal(false);
   nextCursor = signal<string | null>(null);
 
@@ -99,6 +101,10 @@ export class Bookmarks {
     this.loading.set(true);
     this.loadingMore.set(false);
     this.nextCursor.set(null);
+    this.error.set('');
+    // Never leave the other tab's (or the other account's) rows standing in
+    // for this one: a failed load would otherwise show them under this tab.
+    this.items.set([]);
     this.me.listBookmarksPage(this.tab).subscribe({
       next: (page) => {
         if (generation !== this.generation) return;
@@ -109,7 +115,7 @@ export class Bookmarks {
       error: (e: unknown) => {
         if (generation !== this.generation) return;
         this.loading.set(false);
-        this.toast.danger(apiMessage(e, '讀取失敗'));
+        this.error.set(apiMessage(e, '讀取失敗'));
       },
     });
   }

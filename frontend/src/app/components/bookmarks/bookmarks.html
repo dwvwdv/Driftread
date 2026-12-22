@@ -8,6 +8,10 @@
   <ob-tabs [tabs]="tabs" [selected]="tabIndex()" (selectedChange)="onTab($event)">
     @if (loading()) {
       <ob-loading label="讀取中" />
+    } @else if (error()) {
+      <ob-error [message]="error()">
+        <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+      </ob-error>
     } @else if (items().length === 0) {
       <ob-empty [message]="emptyMessage">
         <a class="ob-btn ob-btn--ghost" routerLink="/">去找些東西讀</a>

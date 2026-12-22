@@ -166,4 +166,27 @@ describe('Bookmarks paging', () => {
     expect(page.items().map((a) => a.id)).toEqual(['article-3']);
     expect(page.nextCursor()).toBeNull();
   });
+
+  it('shows a failed tab as an error with a retry, not as the other tab or an empty list', () => {
+    const { page, fixture } = setup();
+    requests[0].reply.next({ items: [article(1)], next_cursor: null });
+    page.onTab(1);
+    requests[1].reply.error({ status: 500 });
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent;
+    expect(page.items()).toEqual([]);
+    expect(text).not.toContain(article(1).title);
+    expect(text).not.toContain('稍後閱讀清單是空的');
+    expect(page.error()).toBeTruthy();
+
+    const retry = [...fixture.nativeElement.querySelectorAll('button')].find(
+      (b: HTMLButtonElement) => b.textContent?.trim() === '重試',
+    ) as HTMLButtonElement;
+    retry.click();
+    expect(requests[2].type).toBe('read_later');
+    requests[2].reply.next({ items: [article(3)], next_cursor: null });
+    fixture.detectChanges();
+    expect(page.error()).toBe('');
+    expect(fixture.nativeElement.textContent).toContain(article(3).title);
+  });
 });
