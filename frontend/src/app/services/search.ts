@@ -2,7 +2,18 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { PaginatedArticleSearchResults, PaginatedFeedSearchResults } from '../models';
+import {
+  ArticleSearchResult,
+  FeedSearchResult,
+  PaginatedArticleSearchResults,
+  PaginatedFeedSearchResults,
+} from '../models';
+import { PAGE_MEMORY_TTL_MS, PageMemory } from '../shared/page-memory';
+
+/** The results tab the search page last showed, every loaded page of it. */
+export type SearchResultsMemory =
+  | { kind: 'articles'; items: ArticleSearchResult[]; cursor: string | null }
+  | { kind: 'feeds'; items: FeedSearchResult[]; cursor: string | null };
 
 /**
  * Full-text search (TODO.md P2 「全文搜尋」). Two independent endpoints, not
@@ -13,6 +24,9 @@ import { PaginatedArticleSearchResults, PaginatedFeedSearchResults } from '../mo
 export class SearchService {
   private http = inject(HttpClient);
   private base = environment.apiUrl;
+
+  /** For the way back from a result to the search page (see shared/page-memory.ts). */
+  readonly results = new PageMemory<SearchResultsMemory>(PAGE_MEMORY_TTL_MS);
 
   searchArticles(
     q: string,

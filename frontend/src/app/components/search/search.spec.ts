@@ -8,6 +8,7 @@ import { Search } from './search';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
 import { SearchService } from '../../services/search';
+import { PageMemory } from '../../shared/page-memory';
 import { ToastService } from '../../ui/toast/toast';
 import {
   ArticleSearchResult,
@@ -76,6 +77,7 @@ describe('Search', () => {
     session = signal<{ user: { id: string } } | null>(null);
 
     const search = {
+      results: new PageMemory(-1),
       searchArticles: (
         q: string,
         language?: string | null,
@@ -377,6 +379,7 @@ describe('Search URL state', () => {
         {
           provide: SearchService,
           useValue: {
+            results: new PageMemory(-1),
             searchArticles: (q: string, language: string | null, _c: unknown, _l: unknown, mine = false) => {
               articleCalls.push({ q, language, scope: mine });
               return new Subject<PaginatedArticleSearchResults>();
@@ -481,5 +484,97 @@ describe('Search URL state', () => {
 
     expect(page.subscribedOnly()).toBe(false);
     expect(articleCalls).toEqual([{ q: 'rust', language: null, scope: false }]);
+  });
+});
+
+describe('Search back from a result', () => {
+  let memory: PageMemory<import('../../services/search').SearchResultsMemory>;
+  let articleCalls: (string | null | undefined)[];
+  let feedCalls: (string | null | undefined)[];
+  let session: { user: { id: string } } | null;
+
+  beforeEach(() => {
+    memory = new PageMemory(60_000);
+    session = { user: { id: 'user-1' } };
+  });
+
+  function render(query: Record<string, string>) {
+    articleCalls = [];
+    feedCalls = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Search],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap(query)) } },
+        { provide: AuthService, useValue: { session: signal(session), ready: Promise.resolve() } },
+        {
+          provide: SearchService,
+          useValue: {
+            results: memory,
+            searchArticles: (_q: string, _l: unknown, cursor?: string | null) => {
+              articleCalls.push(cursor);
+              return of(
+                cursor
+                  ? resultPage([articleResult(2)])
+                  : resultPage([articleResult(1)], 'cursor-1'),
+              );
+            },
+            searchFeeds: (_q: string, _l: unknown, cursor?: string | null) => {
+              feedCalls.push(cursor);
+              return of(resultPage([feedResult(1)]));
+            },
+          },
+        },
+        { provide: FeedService, useValue: { getLanguages: () => of([]) } },
+        { provide: ToastService, useValue: { danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Search);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const titles = (fixture: ReturnType<typeof render>) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[rowTitle]')).map((a) =>
+      a.textContent?.trim(),
+    );
+
+  it('shows every loaded page of articles again without searching again', () => {
+    const first = render({ q: 'rust' });
+    first.componentInstance.loadMoreArticles();
+    first.detectChanges();
+    expect(titles(first)).toEqual(['文章 1', '文章 2']);
+    first.destroy();
+
+    const back = render({ q: 'rust' });
+    expect(articleCalls).toEqual([]);
+    expect(titles(back)).toEqual(['文章 1', '文章 2']);
+  });
+
+  it('shows the article that was opened as read', () => {
+    const first = render({ q: 'rust' });
+    first.componentInstance.opened(first.componentInstance.articleItems()[0]);
+    first.destroy();
+
+    const back = render({ q: 'rust' });
+    expect(back.componentInstance.articleItems()[0].is_read).toBe(true);
+  });
+
+  it('restores the source tab after opening a source', () => {
+    render({ q: 'rust', tab: 'feeds' }).destroy();
+    render({ q: 'rust', tab: 'feeds' });
+    expect(feedCalls).toEqual([]);
+  });
+
+  it('searches again for another query or another reader', () => {
+    render({ q: 'rust' }).destroy();
+    render({ q: 'go' });
+    expect(articleCalls).toEqual([null]);
+
+    render({ q: 'go' }).destroy();
+    session = { user: { id: 'user-2' } };
+    render({ q: 'go' });
+    expect(articleCalls).toEqual([null]);
   });
 });

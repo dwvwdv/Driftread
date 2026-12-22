@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, ParamMap, Router, RouterLink } from '@angular/router';
@@ -155,6 +155,22 @@ export class Search {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.title.setTitle(this.pageName(this.activeQuery())));
+
+    // Keep what is on screen for the way back from a result.
+    effect(() => {
+      this.articleItems();
+      this.articleCursor();
+      this.articleLoading();
+      this.articleError();
+      untracked(() => this.rememberArticles());
+    });
+    effect(() => {
+      this.feedItems();
+      this.feedCursor();
+      this.feedLoading();
+      this.feedError();
+      untracked(() => this.rememberFeeds());
+    });
 
     // The language filter is a convenience narrowing, not a required part of
     // the page — leaving it unpopulated on failure still leaves search itself
@@ -316,10 +332,75 @@ export class Search {
 
   private loadActiveTab(): void {
     if (this.tabIndex() === 0) {
-      if (this.articleLoadedForKey !== this.searchKey) this.loadArticles();
-    } else if (this.feedLoadedForKey !== this.searchKey) {
+      if (this.articleLoadedForKey !== this.searchKey && !this.restoreArticles()) this.loadArticles();
+    } else if (this.feedLoadedForKey !== this.searchKey && !this.restoreFeeds()) {
       this.loadFeeds();
     }
+  }
+
+  private get owner(): string | null {
+    return this.auth.session()?.user?.id ?? null;
+  }
+
+  /** Coming back from a result: the rows (and loaded pages) that were on
+   * screen, shown before the router restores the scroll position. */
+  private restoreArticles(): boolean {
+    const key = this.searchKey;
+    const memo = this.search.results.restore(`articles\u0000${key}`, this.owner);
+    if (memo?.kind !== 'articles') return false;
+    this.articleGeneration++;
+    this.articleLoadedForKey = key;
+    this.articleItems.set(memo.items);
+    this.articleCursor.set(memo.cursor);
+    this.articleLoading.set(false);
+    this.articleLoadingMore.set(false);
+    this.articleError.set('');
+    return true;
+  }
+
+  private restoreFeeds(): boolean {
+    const key = this.searchKey;
+    const memo = this.search.results.restore(`feeds\u0000${key}`, this.owner);
+    if (memo?.kind !== 'feeds') return false;
+    this.feedGeneration++;
+    this.feedLoadedForKey = key;
+    this.feedItems.set(memo.items);
+    this.feedCursor.set(memo.cursor);
+    this.feedLoading.set(false);
+    this.feedLoadingMore.set(false);
+    this.feedError.set('');
+    return true;
+  }
+
+  private rememberArticles(): void {
+    const key = this.articleLoadedForKey;
+    if (!key || this.articleLoading() || this.articleError()) return;
+    this.search.results.remember(`articles\u0000${key}`, this.owner, {
+      kind: 'articles',
+      items: this.articleItems(),
+      cursor: this.articleCursor(),
+    });
+  }
+
+  private rememberFeeds(): void {
+    const key = this.feedLoadedForKey;
+    if (!key || this.feedLoading() || this.feedError()) return;
+    this.search.results.remember(`feeds\u0000${key}`, this.owner, {
+      kind: 'feeds',
+      items: this.feedItems(),
+      cursor: this.feedCursor(),
+    });
+  }
+
+  /** Opening an article signed in marks it read (the reader does that), so the
+   * row kept for the way back already shows it read. */
+  opened(article: ArticleSearchResult): void {
+    if (!this.signedIn() || article.is_read) return;
+    this.articleItems.update((items) =>
+      items.map((a) => (a.id === article.id ? { ...a, is_read: true } : a)),
+    );
+    // The page may be torn down before the effect runs again.
+    this.rememberArticles();
   }
 
   loadArticles(): void {
