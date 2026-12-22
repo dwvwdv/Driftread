@@ -108,7 +108,7 @@
         globally: view encapsulation tags component styles with an _ngcontent
         attribute that injected HTML never receives.
       -->
-      <div class="prose" [innerHTML]="a.content" [obContentLinks]="a.content"></div>
+      <div class="prose" [innerHTML]="a.content" [obContentLinks]="a.content" [obContentBase]="a.url"></div>
     } @else if (a.summary) {
       @if (summaryIsHtml()) {
         <!--
@@ -116,7 +116,7 @@
           body is sitting in `summary` as markup. Interpolating it printed the
           tags on screen, so render it the same sanitized way as `content`.
         -->
-        <div class="prose" [innerHTML]="a.summary" [obContentLinks]="a.summary"></div>
+        <div class="prose" [innerHTML]="a.summary" [obContentLinks]="a.summary" [obContentBase]="a.url"></div>
       } @else {
         <div class="prose">
           <p>{{ a.summary }}</p>
