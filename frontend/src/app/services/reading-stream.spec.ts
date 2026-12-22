@@ -170,6 +170,16 @@ describe('ReadingStreamService', () => {
     expect(svc.hasMore()).toBe(false);
   });
 
+  it('continueLoaded() pages the loaded list with its own filters', () => {
+    const svc = setup();
+    streamPage = { items: [article('a')], next_cursor: 'cursor-1' };
+    svc.load({ feedId: 'feed-9', unreadOnly: true });
+    streamPage = { items: [article('b')], next_cursor: null };
+    svc.continueLoaded();
+    expect(svc.items().map((a) => a.id)).toEqual(['a', 'b']);
+    expect(streamCalls.at(-1)).toMatchObject({ cursor: 'cursor-1', feedId: 'feed-9', unreadOnly: true });
+  });
+
   it('loadMore() is a no-op without a next cursor', () => {
     const svc = setup();
     streamPage = { items: [article('a')], next_cursor: null };

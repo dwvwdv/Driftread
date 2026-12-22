@@ -148,7 +148,24 @@ export class ArticleReader implements OnInit {
   /** A read/unread write outside the stream is in flight. */
   private readPending = false;
 
+  private extendedAtLength = -1;
+
   constructor() {
+    // On the last article the stream has loaded, the next one may be on a page
+    // the stream hasn't fetched yet: fetch it, so 下一篇 and j keep going
+    // instead of stopping as if the stream had ended.
+    effect(() => {
+      const i = this.streamIndex();
+      if (i < 0 || i !== this.stream.items().length - 1) return;
+      if (!this.stream.hasMore() || this.stream.loadingMore()) return;
+      // Once per list length: a failed page leaves loadingMore false again,
+      // and retrying it on every change would never stop.
+      const length = this.stream.items().length;
+      if (length === this.extendedAtLength) return;
+      this.extendedAtLength = length;
+      untracked(() => this.stream.continueLoaded());
+    });
+
     // Reactive rather than sampled once inside the article callback.
     //
     // AuthService restores the persisted Supabase session asynchronously, and the

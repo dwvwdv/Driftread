@@ -356,6 +356,7 @@ export class ReadingStreamService {
     const generation = ++this._itemsGeneration;
     const asOf = this.beginFetch();
     const key = ReadingStreamService.filterKey(filters);
+    this._loadedFilters = filters;
     this._loadedPage = null;
     this._loading.set(true);
     // A fresh load supersedes any load-more in flight for the previous
@@ -384,6 +385,18 @@ export class ReadingStreamService {
         onError?.(err);
       },
     });
+  }
+
+  /** Filters of the list on screen, so a page that only reads it (the article
+   * reader's 上一篇／下一篇) can extend it the same way the stream page would. */
+  private _loadedFilters: StreamFilters | null = null;
+
+  /** Appends the next page of the list already loaded, with its own filters.
+   * Personal heat is one snapshot with no further pages, so it never pages. */
+  continueLoaded(onError?: (err: unknown) => void): void {
+    const filters = this._loadedFilters;
+    if (!filters || filters.mode === 'heat') return;
+    this.loadMore(filters, onError);
   }
 
   /** Appends the next page after the current cursor. No-op if there is no

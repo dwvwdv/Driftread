@@ -285,6 +285,8 @@ describe('ArticleReader back link', () => {
 });
 
 describe('ArticleReader stream navigation', () => {
+  let hasMore = false;
+  let continued = 0;
   const streamItem = (id: string, isRead = false) =>
     ({ id, feed_id: 'feed-1', title: `標題 ${id}`, url: `https://example.com/${id}`, is_read: isRead }) as const;
 
@@ -295,6 +297,7 @@ describe('ArticleReader stream navigation', () => {
     const streamReads: string[] = [];
     const meReads: string[] = [];
     const streamItems = signal(items);
+    continued = 0;
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -302,7 +305,15 @@ describe('ArticleReader stream navigation', () => {
       providers: [
         {
           provide: ReadingStreamService,
-          useValue: { items: streamItems, markRead: (id: string) => streamReads.push(id) },
+          useValue: {
+            items: streamItems,
+            markRead: (id: string) => streamReads.push(id),
+            hasMore: () => hasMore,
+            loadingMore: () => false,
+            continueLoaded: () => {
+              continued++;
+            },
+          },
         },
         {
           provide: ArticleService,
@@ -360,6 +371,31 @@ describe('ArticleReader stream navigation', () => {
 
     reader.goTo('c');
     expect(navigations).toEqual([{ commands: ['/articles', 'c'], extras: { replaceUrl: true } }]);
+  });
+
+  it('fetches the next stream page once when reading its last loaded article', () => {
+    hasMore = true;
+    try {
+      const { land } = setup([streamItem('a'), streamItem('b')]);
+      land('b');
+      expect(continued).toBe(1);
+    } finally {
+      hasMore = false;
+    }
+  });
+
+  it('does not page the stream when there is nothing more or the article is not last', () => {
+    hasMore = true;
+    try {
+      const { land } = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+      land('b');
+      expect(continued).toBe(0);
+    } finally {
+      hasMore = false;
+    }
+    const { land } = setup([streamItem('a'), streamItem('b')]);
+    land('b');
+    expect(continued).toBe(0);
   });
 
   it('walks with j and k and leaves typing alone', () => {
@@ -554,6 +590,9 @@ describe('ArticleReader read toggle', () => {
             isPending: () => false,
             markRead: (id: string) => calls.push(`stream:read:${id}`),
             markUnread: (id: string) => calls.push(`stream:unread:${id}`),
+            hasMore: () => false,
+            loadingMore: () => false,
+            continueLoaded: () => {},
           },
         },
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
