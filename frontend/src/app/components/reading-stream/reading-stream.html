@@ -134,6 +134,9 @@
   } @else {
     <div class="list">
       @for (row of rows(); track row.article.id) {
+        @if (row.day) {
+          <h2 class="day">{{ row.day }}</h2>
+        }
         <ob-list-row
           [attr.id]="'stream-row-' + row.article.id"
           [class.is-selected]="row.article.id === selectedId()"
