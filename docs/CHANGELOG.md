@@ -253,7 +253,7 @@
 - 前端 `ng test`（876 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中的捲動與按鈕位置
 
-## 階段一八一：CHANGELOG 歸檔階段一六一～一七〇（PR_TBD，2026-12-22）
+## 階段一八一：CHANGELOG 歸檔階段一六一～一七〇（PR #243，2026-12-22）
 
 ### 為什麼
 
