@@ -1,11 +1,20 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  WritableSignal,
+} from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService, streamTime } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
-import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
+import { BookmarkType, StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { isWebUrl, stripHtml } from '../../shared/html';
 import { dayLabel } from '../../shared/day-label';
@@ -122,6 +131,7 @@ export class ReadingStream {
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀' },
     { keys: 's', label: '加入／移出稍後讀' },
+    { keys: 'f', label: '收藏／取消收藏' },
     { keys: 'r', label: '重新整理' },
     { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
@@ -379,6 +389,12 @@ export class ReadingStream {
         this.saveForLater(article);
         return true;
       }
+      case 'f': {
+        const article = this.selectedArticle();
+        if (!article) return false;
+        this.toggleFavorite(article);
+        return true;
+      }
       case 'r':
         this.reload();
         return true;
@@ -439,23 +455,46 @@ export class ReadingStream {
   }
 
   /**
-   * The reader's 稍後讀 membership for the rows on screen. The stream RPCs
-   * carry no bookmark state, so each newly shown row is looked up once
-   * (POST /me/bookmarks/lookup, up to 200 ids a request); a toggle from this
-   * page updates it optimistically.
+   * The reader's 稍後讀 and 收藏 membership for the rows on screen. The
+   * stream RPCs carry no bookmark state, so each newly shown row is looked up
+   * once (POST /me/bookmarks/lookup, up to 200 ids a request, both kinds in
+   * one answer); a toggle from this page updates it optimistically.
    */
   savedIds = signal<ReadonlySet<string>>(new Set());
   savingIds = signal<ReadonlySet<string>>(new Set());
+  favoriteIds = signal<ReadonlySet<string>>(new Set());
+  favoritingIds = signal<ReadonlySet<string>>(new Set());
   /** Row ids already looked up (or being looked up) for the current reader. */
   private lookedUp = new Set<string>();
   /** Bumped per reader, so a lookup answered after a switch is dropped. */
   private lookupGeneration = 0;
 
+  private readonly bookmarkKinds: Record<BookmarkType, BookmarkKind> = {
+    read_later: {
+      ids: this.savedIds,
+      busy: this.savingIds,
+      added: '已加入稍後讀',
+      removed: '已移出稍後讀',
+      addFailed: '加入稍後讀失敗',
+      removeFailed: '移出稍後讀失敗',
+    },
+    favorite: {
+      ids: this.favoriteIds,
+      busy: this.favoritingIds,
+      added: '已收藏',
+      removed: '已取消收藏',
+      addFailed: '收藏失敗',
+      removeFailed: '取消收藏失敗',
+    },
+  };
+
   private resetSaved(): void {
     this.lookupGeneration++;
     this.lookedUp = new Set();
-    this.savedIds.set(new Set());
-    this.savingIds.set(new Set());
+    for (const kind of Object.values(this.bookmarkKinds)) {
+      kind.ids.set(new Set());
+      kind.busy.set(new Set());
+    }
   }
 
   private lookUpSaved(items: readonly StreamArticle[]): void {
@@ -468,19 +507,22 @@ export class ReadingStream {
       this.me.bookmarkLookup(chunk).subscribe({
         next: (membership) => {
           if (generation !== this.lookupGeneration) return;
-          const saved = new Set(membership.read_later);
-          this.savedIds.update((current) => {
-            const next = new Set(current);
-            for (const id of chunk) {
-              // A toggle in flight is the reader's newer intent.
-              if (this.savingIds().has(id)) continue;
-              if (saved.has(id)) next.add(id);
-              else next.delete(id);
-            }
-            return next;
-          });
+          for (const type of ['read_later', 'favorite'] as const) {
+            const kind = this.bookmarkKinds[type];
+            const member = new Set(membership[type]);
+            kind.ids.update((current) => {
+              const next = new Set(current);
+              for (const id of chunk) {
+                // A toggle in flight is the reader's newer intent.
+                if (kind.busy().has(id)) continue;
+                if (member.has(id)) next.add(id);
+                else next.delete(id);
+              }
+              return next;
+            });
+          }
         },
-        // Unknown state just leaves the button as 加入; allow a later retry.
+        // Unknown state just leaves the buttons as 加入; allow a later retry.
         error: () => chunk.forEach((id) => this.lookedUp.delete(id)),
       });
     }
@@ -489,26 +531,34 @@ export class ReadingStream {
   /** Triage from the list: keep an article for later, or take it back out,
    * without opening it (which would mark it read). */
   saveForLater(article: StreamArticle): void {
+    this.toggleBookmark(article, 'read_later');
+  }
+
+  /** Star an article from the list, or take the star off, without opening it. */
+  toggleFavorite(article: StreamArticle): void {
+    this.toggleBookmark(article, 'favorite');
+  }
+
+  private toggleBookmark(article: StreamArticle, type: BookmarkType): void {
+    const kind = this.bookmarkKinds[type];
     const id = article.id;
-    if (this.savingIds().has(id)) return;
-    const wasSaved = this.savedIds().has(id);
+    if (kind.busy().has(id)) return;
+    const wasSet = kind.ids().has(id);
     const generation = this.lookupGeneration;
-    this.savingIds.update((ids) => new Set(ids).add(id));
-    this.savedIds.update((ids) => (wasSaved ? without(ids, id) : new Set(ids).add(id)));
-    const request = wasSaved
-      ? this.me.removeBookmark(id, 'read_later')
-      : this.me.addBookmark(id, 'read_later');
+    kind.busy.update((ids) => new Set(ids).add(id));
+    kind.ids.update((ids) => (wasSet ? without(ids, id) : new Set(ids).add(id)));
+    const request = wasSet ? this.me.removeBookmark(id, type) : this.me.addBookmark(id, type);
     request.subscribe({
       next: () => {
         if (generation !== this.lookupGeneration) return;
-        this.savingIds.update((ids) => without(ids, id));
-        this.toast.info(wasSaved ? '已移出稍後讀' : '已加入稍後讀');
+        kind.busy.update((ids) => without(ids, id));
+        this.toast.info(wasSet ? kind.removed : kind.added);
       },
       error: (e: unknown) => {
         if (generation !== this.lookupGeneration) return;
-        this.savingIds.update((ids) => without(ids, id));
-        this.savedIds.update((ids) => (wasSaved ? new Set(ids).add(id) : without(ids, id)));
-        this.toast.danger(apiMessage(e, wasSaved ? '移出稍後讀失敗' : '加入稍後讀失敗'));
+        kind.busy.update((ids) => without(ids, id));
+        kind.ids.update((ids) => (wasSet ? new Set(ids).add(id) : without(ids, id)));
+        this.toast.danger(apiMessage(e, wasSet ? kind.removeFailed : kind.addFailed));
       },
     });
   }
@@ -576,6 +626,16 @@ export class ReadingStream {
       (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')),
     );
   }
+}
+
+/** One bookmark kind's row state on this page and its toast wording. */
+interface BookmarkKind {
+  ids: WritableSignal<ReadonlySet<string>>;
+  busy: WritableSignal<ReadonlySet<string>>;
+  added: string;
+  removed: string;
+  addFailed: string;
+  removeFailed: string;
 }
 
 function without(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
