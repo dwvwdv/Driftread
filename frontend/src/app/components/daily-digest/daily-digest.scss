@@ -1,0 +1,52 @@
+@use 'mixins' as *;
+
+.controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+
+.days {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.zone {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.summary {
+  margin-bottom: var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+
+.list {
+  background: var(--surface-raised);
+  border: var(--border-width) solid var(--border);
+}
+
+.list a {
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+
+  &:hover {
+    color: var(--accent);
+  }
+}
+
+.feed {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+
+.preview {
+  @include line-clamp(2);
+  color: var(--text-dim);
+}
