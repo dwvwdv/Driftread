@@ -40,9 +40,11 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 候選會排除明確的留言 RSS，並合併慣用 `/feed`、`/rss`、`/atom` 尾端斜線別名；不會把同一 host 的所有 feed 合成一個。hold／reject 也會約束別名，保留審核決策。
 
-## 沒有標題的項目
+## 沒有標題的項目與作者欄位
 
 Mastodon、Bluesky 橋接等微網誌型 feed 的項目常常刻意不給 `<title>`。`rss_parser.py` 的 `_fallback_title()` 改用該項目純文字摘要的開頭（空白收成一格，超過 80 字元截斷並加「…」）當標題；連摘要都沒有時才是 `Untitled`。已入庫的項目在下次重抓時由入庫 RPC 以新標題更新：標題改變照 [CONTENT_MODEL](CONTENT_MODEL.md) 的規則每篇新增一筆版本（一次性），正文雜湊不變所以不重做外連抽取。
+
+RSS 2.0 的 `<author>` 規格上是 e-mail，常見寫法是 `noreply@blogger.com (Name)`。`_clean_author()` 只留括號裡的名字；只有位址、沒有名字時不存作者（再退回 `dc:creator`），避免位址出現在每篇文章與作者搜尋裡；其他寫法照原樣保留。作者改變同樣照版本規則每篇新增一次版本。
 
 ## 預覽與縮減正文
 

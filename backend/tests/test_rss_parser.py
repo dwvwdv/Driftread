@@ -641,3 +641,17 @@ def test_untitled_atom_entry_takes_the_start_of_its_text():
     titles = [a.title for a in parse_feed(xml).articles]
 
     assert titles == ["Shipped the new release today", "Named"]
+
+
+def test_rss_author_shows_the_name_not_the_address():
+    """RSS 2.0 <author> is an address, typically "addr (Name)"; the address
+    used to be shown on every article and matched by the author search."""
+    xml = """<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>T</title><link>https://x.com</link>
+      <item><title>a</title><link>https://x.com/1</link><author>noreply@blogger.com (王小明)</author></item>
+      <item><title>b</title><link>https://x.com/2</link><author>jane@example.com</author></item>
+      <item><title>c</title><link>https://x.com/3</link><author>jane@example.com</author><dc:creator>Jane Doe</dc:creator></item>
+      <item><title>d</title><link>https://x.com/4</link><author>Alice (editor)</author></item>
+    </channel></rss>"""
+    authors = [a.author for a in parse_feed(xml).articles]
+
+    assert authors == ["王小明", None, "Jane Doe", "Alice (editor)"]
