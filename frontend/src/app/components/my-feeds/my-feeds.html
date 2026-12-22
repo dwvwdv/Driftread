@@ -263,6 +263,8 @@
             class="ob-input"
             type="text"
             maxlength="200"
+            data-rename-input
+            [attr.aria-label]="'「' + feed.title + '」的顯示名稱，留空使用原名'"
             placeholder="{{ feed.title }}"
             [value]="renameValue()"
             (input)="renameValue.set($any($event.target).value)"
@@ -354,6 +356,7 @@
             type="button"
             class="ob-btn ob-btn--ghost ob-btn--sm"
             [attr.aria-label]="'重新命名「' + feedName(feed) + '」'"
+            [attr.data-rename-for]="feed.id"
             (click)="startRename(feed)"
           >
             重新命名
