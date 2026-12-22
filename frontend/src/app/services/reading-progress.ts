@@ -54,6 +54,17 @@ export class ReadingProgressService {
     this.write(all);
   }
 
+  /** Drops every place kept for this reader, so signing out of a shared
+   * browser leaves no trace of which articles they were reading. */
+  forget(owner: string): void {
+    const prefix = this.key(owner, '');
+    const all = this.entries();
+    const kept = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(prefix)));
+    if (Object.keys(kept).length === Object.keys(all).length) return;
+    this.entries.set(kept);
+    this.write(kept);
+  }
+
   private key(owner: string | null, articleId: string): string {
     return `${owner ?? ''}:${articleId}`;
   }

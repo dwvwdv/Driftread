@@ -39,6 +39,18 @@ describe('ReadingProgressService', () => {
     expect(service.get(null, 'a200')).toBe(0.5);
   });
 
+  it("forgets one reader's places on sign-out and keeps the others'", () => {
+    service.save('user-1', 'a', 0.4);
+    service.save('user-1', 'b', 0.5);
+    service.save('user-2', 'a', 0.6);
+    service.forget('user-1');
+    expect(service.get('user-1', 'a')).toBeNull();
+    expect(service.get('user-1', 'b')).toBeNull();
+    expect(service.get('user-2', 'a')).toBe(0.6);
+    // Written through, so a reload doesn't bring them back.
+    expect(new ReadingProgressService().get('user-1', 'a')).toBeNull();
+  });
+
   it('survives unreadable storage', () => {
     localStorage.setItem('driftread_reading_progress', 'not json');
     expect(service.get(null, 'a')).toBeNull();
