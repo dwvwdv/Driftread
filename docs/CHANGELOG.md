@@ -340,7 +340,7 @@
 
 - 前端 `ng test` 全數通過（812 項）；backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
 
-## 階段一五六：常見的欄位驗證錯誤改用中文說明（PR_TBD，2026-12-22）
+## 階段一五六：常見的欄位驗證錯誤改用中文說明（PR #218，2026-12-22）
 
 ### 為什麼
 
