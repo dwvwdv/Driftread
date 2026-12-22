@@ -17,6 +17,7 @@ import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
+import { ListKeys } from '../../shared/list-keys';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObEmpty, ObError, ObLoading } from '../../ui/state/state';
 
@@ -49,7 +50,7 @@ function isCalendarDay(value: string | null): value is string {
 @Component({
   selector: 'app-daily-digest',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
+  imports: [ListKeys, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
   templateUrl: './daily-digest.html',
   styleUrl: './daily-digest.scss',
 })

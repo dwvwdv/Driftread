@@ -14,6 +14,7 @@ import { apiMessage, isMissing } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
+import { ListKeys } from '../../shared/list-keys';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 
@@ -24,7 +25,7 @@ const ARTICLES_PAGE_SIZE = 20;
 @Component({
   selector: 'app-feed-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
+  imports: [ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
   templateUrl: './feed-detail.html',
   styleUrl: './feed-detail.scss',
 })

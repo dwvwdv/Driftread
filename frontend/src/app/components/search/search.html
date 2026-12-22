@@ -45,7 +45,7 @@
     } @else if (!hasQuery || articleItems().length === 0) {
       <ob-empty [message]="articleEmptyMessage" />
     } @else {
-      <div class="list">
+      <div class="list" appListKeys>
         @for (row of articleRows(); track row.article.id) {
           <ob-list-row>
             <a
@@ -109,7 +109,7 @@
     } @else if (!hasQuery || feedItems().length === 0) {
       <ob-empty [message]="emptyMessage" />
     } @else {
-      <div class="list">
+      <div class="list" appListKeys>
         @for (row of feedRows(); track row.feed.id) {
           <ob-list-row>
             <a rowTitle [routerLink]="['/feeds', row.feed.id]">{{ row.feed.title }}</a>
