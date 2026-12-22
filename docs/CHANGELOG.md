@@ -359,3 +359,25 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16）；`services/source_review.py` 覆蓋率（只跑評審相關測試）77% → 91%（本機 `coverage`）；`scripts/check_docs.py` 通過。
 
+## 階段一〇八：唯讀 MCP 的 article 工具補上範圍與權利測試（PR #170，2026-12-22）
+
+### 為什麼
+
+唯讀 MCP 的五個工具裡，`article` 是唯一會回傳全文的一個：它要先確認文章屬於呼叫者自己、未靜音的訂閱，再依來源政策決定是否附上正文。既有的 `test_mcp.py` 走過協定與 `reading_stream`／`subscriptions`／`search`，但 `article` 一條分支都沒有被執行過，`digest` 也沒有。這兩個工具出錯時會直接變成跨使用者讀取或繞過正文政策。
+
+### 做了什麼
+
+- 新增 `backend/tests/test_mcp_tools.py`（6 項），以替身的 request context 直接呼叫工具函式：
+  - `fulltext_allowed` 為真才附正文，否則 `content` 為 `None`；回應只含 excerpt allowlist 的欄位。
+  - 訂閱查詢帶呼叫者自己的 `user_id`、文章的 `feed_id` 與 `muted_at is null`。
+  - 沒有訂閱（含 `maybe_single()` 回 `None` 的版本）與文章不存在都回同一個「Article not found」，不透露文章是否存在；文章不存在時不查訂閱。
+  - `digest` 以呼叫者的 user id 與傳入的日期、時區、limit 呼叫。
+
+### 沒做的事
+
+- 沒有改 MCP 程式碼。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`services/mcp_server.py` 覆蓋率 80% → 97%（剩下非 HTTP scope 的兩行）；`scripts/check_docs.py` 通過。
+
