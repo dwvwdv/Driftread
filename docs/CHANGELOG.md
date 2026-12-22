@@ -431,7 +431,7 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 - 前端 `ng test` 全部通過（`highlightSegments` 三項：英文空白、中文、其他標籤／entity／空值；搜尋頁一項：`<mark>` 只包命中字詞、`<i>` 不被渲染成元素）；`ng build` 通過（initial total 412.16 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
 
-## 階段九十：CHANGELOG 歸檔階段五十一～七十（PR_TBD，2026-12-22）
+## 階段九十：CHANGELOG 歸檔階段五十一～七十（PR #152，2026-12-22）
 
 ### 為什麼
 
