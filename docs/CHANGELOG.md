@@ -411,3 +411,23 @@
 ### 驗證
 
 - `tsc -p tsconfig.app.json` 與 `tsconfig.spec.json` 無錯誤；前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段一四九：收藏查詢回應的型別修正，Pydantic 序列化警告改為讓測試失敗（PR_TBD，2026-12-22）
+
+### 為什麼
+
+逐條看 backend 測試的警告時找到兩個真的問題：`POST /me/bookmarks/lookup` 把資料庫回來的字串直接 `append` 進型別為 `list[UUID]` 的欄位，`append` 不經過驗證，回應序列化時 Pydantic 發出「serializer warnings」，輸出剛好仍是正確的字串，但型別與宣告不符，換個欄位型別就可能輸出錯的東西；`scripts/gen_env.py` 讀既有 `.env` 時沒有關檔
+
+### 做了什麼
+
+- `bookmark_lookup` 改成用模型建構子產生回應，id 會經過驗證轉成 UUID
+- `gen_env.py` 讀 `.env` 改用 `with open(...)`
+- `backend/pytest.ini` 把「Pydantic serializer warnings」設為錯誤：之後任何回應模型與實際放進去的值不符，測試會直接失敗而不是只留一行警告。先確認還原這次修正時對應的測試確實會失敗
+
+### 沒做的事
+
+- 其餘警告來自第三方套件（starlette testclient 對 httpx 的棄用提示、pytest-asyncio 的設定提示）或測試專用的短 HMAC key，不影響產品行為，沒有處理
+
+### 驗證
+
+- backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過

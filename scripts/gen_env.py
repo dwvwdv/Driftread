@@ -125,7 +125,8 @@ def main():
         "SOURCE_REVIEW_MCP_KEY": lambda: secrets.token_urlsafe(32),
     }
 
-    lines = open(ENV_FILE).readlines()
+    with open(ENV_FILE) as f:
+        lines = f.readlines()
     new_lines = []
     for line in lines:
         stripped = line.strip()
