@@ -740,3 +740,40 @@ def test_rss2_items_dated_with_dc_date():
       <item><title>a</title><link>https://x.com/1</link><dc:date>2024-05-01T10:00:00Z</dc:date></item>
     </channel></rss>"""
     assert parse_feed(xml).articles[0].published_at.isoformat() == "2024-05-01T10:00:00+00:00"
+
+
+def test_parse_json_feed():
+    """JSON Feed (jsonfeed.org) used to fail as malformed XML."""
+    text = """\ufeff{
+      "version": "https://jsonfeed.org/version/1.1",
+      "title": "Micro &amp; Blog", "home_page_url": "https://m.example/", "language": "en",
+      "authors": [{"name": "Feed Author"}],
+      "items": [
+        {"id": "1", "url": "/2024/a", "title": "Hello", "content_html": "<p>Body</p>",
+         "date_published": "2024-05-01T10:00:00+02:00", "authors": [{"name": "Ann"}]},
+        {"id": "https://m.example/2", "content_text": "Just a note.\\n\\nSecond <b>line</b>."},
+        {"id": "tag:3", "external_url": "https://elsewhere.example/x", "summary": "Linked", "title": 7},
+        "not an item"
+      ]
+    }"""
+    feed = parse_feed(text)
+
+    assert (feed.title, feed.website_url, feed.language) == ("Micro & Blog", "https://m.example/", "en")
+    first, second, third = feed.articles
+    assert (first.url, first.title, first.content, first.summary, first.author) == (
+        "https://m.example/2024/a", "Hello", "<p>Body</p>", "Body", "Ann",
+    )
+    assert first.published_at.isoformat() == "2024-05-01T08:00:00+00:00"
+    # Text-only post: escaped into paragraphs, titled from its text, feed author as default.
+    assert second.url == "https://m.example/2"
+    assert second.content == "<p>Just a note.</p><p>Second &lt;b&gt;line&lt;/b&gt;.</p>"
+    assert second.title == "Just a note. Second <b>line</b>."
+    assert second.author == "Feed Author"
+    # A non-string title is ignored; external_url stands in for url.
+    assert (third.url, third.title) == ("https://elsewhere.example/x", "Linked")
+
+
+@pytest.mark.parametrize("text", ['{"version": "1"}', '{"title": "x"}', "{not json", "[" * 100000])
+def test_non_json_feed_json_is_rejected(text):
+    with pytest.raises(ValueError):
+        parse_feed(text if not text.startswith("[") else "{" + text)

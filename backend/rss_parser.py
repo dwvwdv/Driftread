@@ -1,5 +1,6 @@
 from __future__ import annotations
 import html as html_lib
+import json
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -391,6 +392,83 @@ def _parse_rdf(root: ET.Element) -> ParsedFeed:
     return feed
 
 
+_JSON_FEED_VERSION = "https://jsonfeed.org/version/"
+
+
+def _json_str(value: object) -> str | None:
+    """A JSON field as a stripped string, or None for anything else."""
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _json_author(item: dict, feed_data: dict) -> str | None:
+    # 1.1 uses `authors` (a list); 1.0 a single `author`; either may sit on
+    # the item or, as a default, on the feed.
+    for source in (item, feed_data):
+        authors = source.get("authors")
+        if isinstance(authors, list):
+            for author in authors:
+                if isinstance(author, dict) and _json_str(author.get("name")):
+                    return _json_str(author.get("name"))
+        author = source.get("author")
+        if isinstance(author, dict) and _json_str(author.get("name")):
+            return _json_str(author.get("name"))
+    return None
+
+
+def _parse_json_feed(text: str) -> ParsedFeed:
+    """JSON Feed 1.0／1.1 (jsonfeed.org), offered by micro.blog and many
+    static-site generators alongside or instead of RSS.
+
+    Untrusted input like any feed: json.loads builds no objects beyond plain
+    data, the body is already size-capped by fetch_with_cap, and every field
+    is type-checked so an odd value is skipped rather than raising.
+    """
+    try:
+        data = json.loads(text)
+    except (ValueError, RecursionError) as e:
+        raise ValueError(f"Malformed JSON feed: {e}") from e
+    if not isinstance(data, dict) or not str(data.get("version", "")).startswith(_JSON_FEED_VERSION):
+        raise ValueError("Not a JSON Feed")
+    website_url = _json_str(data.get("home_page_url"))
+    feed = ParsedFeed(
+        title=_plain_text(_json_str(data.get("title"))) or "Untitled",
+        url=website_url or "",
+        description=_json_str(data.get("description")),
+        website_url=website_url,
+        language=_json_str(data.get("language")),
+    )
+    items = data.get("items")
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        link = _absolute_link(_json_str(item.get("url")) or _json_str(item.get("external_url")) or "", website_url)
+        if not link:
+            item_id = _json_str(item.get("id")) or ""
+            link = item_id if urlsplit(item_id).scheme in ("http", "https") else ""
+        content = _json_str(item.get("content_html"))
+        summary = (
+            _plain_text(_json_str(item.get("summary")))
+            or _plain_text(content)
+            or _plain_text(html_lib.escape(_json_str(item.get("content_text")) or ""))
+        )
+        if not content and _json_str(item.get("content_text")):
+            # Text-only posts: kept as text, shown as paragraphs.
+            content = "".join(
+                f"<p>{html_lib.escape(part)}</p>"
+                for part in (_json_str(item.get("content_text")) or "").split("\n\n")
+                if part.strip()
+            ) or None
+        feed.articles.append(ParsedArticle(
+            title=_plain_text(_json_str(item.get("title"))) or _fallback_title(summary),
+            url=link,
+            summary=summary,
+            content=content,
+            author=_json_author(item, data),
+            published_at=_parse_date(_json_str(item.get("date_published")) or _json_str(item.get("date_modified"))),
+        ))
+    return feed
+
+
 def _parse_atom(root: ET.Element) -> ParsedFeed:
     ns = ATOM_NS
     title = _title_text(root.find(_tag(ns, "title"))) or "Untitled"
@@ -454,6 +532,8 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
 
 
 def parse_feed(xml_text: str) -> ParsedFeed:
+    if xml_text.lstrip("\ufeff \t\r\n").startswith("{"):
+        return _parse_json_feed(xml_text.lstrip("\ufeff"))
     ET.register_namespace("content", CONTENT_NS)
     ET.register_namespace("dc", DC_NS)
     # safe_fromstring (defusedxml) rejects DTD entity declarations and

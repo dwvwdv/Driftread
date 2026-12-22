@@ -250,3 +250,22 @@ RSS 1.0（`rdf:RDF` 根元素）仍是許多老牌網站、日本的部落格與
 
 - backend `pytest`（含真 PostgreSQL）2109 passed、4 skipped；`node --test extension/tests/*.test.js`（58 passed）；`scripts/check_docs.py` 通過
 - 未驗證：真實 RSS 1.0 來源的匯入與排程抓取、瀏覽器中的擴充偵測
+
+## 階段二四三：支援 JSON Feed（PR_TBD，2026-12-22）
+
+### 為什麼
+
+micro.blog 與不少靜態網站產生器提供 JSON Feed（jsonfeed.org），有些只提供它；解析器把內容當 XML，一律以「Malformed feed XML」失敗
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_parse_json_feed()`：`parse_feed()` 遇到以 `{` 開頭（可帶 BOM）的內容時改走 JSON；驗證 `version` 是 jsonfeed.org 的版本，所有欄位逐一檢查型別，型別不對就略過；標題純文字化、相對網址補全、沒有標題時取內文開頭，與其他格式一致
+- `content_html` 為正文；只有 `content_text` 的貼文轉義後依空行分段成 `<p>`；作者依序取項目的 `authors`／`author`，沒有就用來源層級的；日期取 `date_published`，沒有則 `date_modified`；沒有 `url` 時用 `external_url`，再沒有才用 http(s) 的 `id`
+- 自動偵測：`application/feed+json` 的 alternate link 列為候選（後端與瀏覽器擴充）；一般 `application/json` 的 link 不收，因為 WordPress 每頁都用它宣告 REST API，會在候選上限內擠掉真正的 feed；直接貼上的網址若回應 `application/json` 則嘗試解析（新增 `FEED_RESPONSE_TYPES`）
+- 後台匯入頁與「解析失敗」狀態的說明不再只寫 RSS／Atom；`docs/CRAWLER_OPERATIONS.md` 的「支援的格式」補上 JSON Feed，SECURITY 防線總覽的「XML 解析」列補上 JSON 的處理
+- 測試覆蓋欄位對應、純文字貼文、作者預設、非字串欄位、非 JSON Feed 與過深巢狀的拒絕、alternate link 的取捨與擴充偵測
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2115 passed、4 skipped；`node --test extension/tests/*.test.js`（59 passed）；前端 `ng test`（957 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：真實 JSON Feed 來源的匯入與排程抓取
