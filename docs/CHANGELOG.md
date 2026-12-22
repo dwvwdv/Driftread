@@ -406,3 +406,24 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - 後端 pytest（含 PostgreSQL，2044 passed、4 skipped）與 pyflakes 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式 Supabase JWKS 端點的實際中斷情境
+
+## 階段一八八：文章頁頂端的閱讀進度條，繼續閱讀時顯示剩下幾分鐘（PR_TBD，2026-12-22）
+
+### 為什麼
+
+長文章讀到一半時，看不出還剩多少；階段一八〇的「從上次讀到的地方繼續」只寫了百分比，讀者不知道接著讀要花多久
+
+### 做了什麼
+
+- 文章頁的視窗頂端多一條 3px 的進度條，隨捲動填滿（`transform: scaleX`，不觸發版面重算），換文章時歸零；純裝飾，`aria-hidden`
+- 「從上次讀到的地方繼續」在知道估計閱讀時間時，補上「剩約 N 分鐘」（無條件進位、至少 1 分鐘）
+- FEATURES 的 `/articles/:id` 補上；spec 覆蓋進度條跟著捲動與剩餘分鐘
+
+### 沒做的事
+
+- 其他頁面沒有進度條
+
+### 驗證
+
+- 前端 `ng test`（886 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中進度條與頁首的重疊

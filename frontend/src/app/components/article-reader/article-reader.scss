@@ -184,3 +184,16 @@ h1 {
 .resume {
   margin-block: var(--sp-3) 0;
 }
+
+// A thin bar along the top of the window that fills as the article is read.
+.progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: var(--z-sticky);
+  width: 100%;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  pointer-events: none;
+}
