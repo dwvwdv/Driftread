@@ -38,7 +38,7 @@
 @if (!offline.loaded()) {
   <ob-loading label="讀取離線快取" />
 } @else if (view(); as v) {
-  <article class="reader" [style.--read-scale]="textSize.scale()">
+  <article class="reader" [style.--read-scale]="textSize.scale()" [style.--font-read]="textSize.fontFamily()">
     <header class="head">
       <h1>{{ v.article.title || '（無標題）' }}</h1>
       <p class="meta">
