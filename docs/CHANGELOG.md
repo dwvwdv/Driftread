@@ -401,7 +401,7 @@
 - `node --test extension/tests/*.test.js` 全數通過（57 項）；`scripts/check_docs.py` 通過
 - 未驗證：Chrome 實際載入擴充操作
 
-## 階段一五九：登入失敗的訊息改用中文（PR_TBD，2026-12-22）
+## 階段一五九：登入失敗的訊息改用中文（PR #221，2026-12-22）
 
 ### 為什麼
 
