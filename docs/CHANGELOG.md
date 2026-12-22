@@ -436,3 +436,23 @@
 
 - backend 全部通過（含本機 PostgreSQL 16），新增一項：第 6 次上傳回 429、帶 `Retry-After`、沒有碰資料庫。
 - 前端 `ng test` 全部通過（新增一項：429 時的提示與 importing 狀態解除）；`ng build` 通過；`scripts/check_docs.py` 通過。
+
+## 階段一二〇：後台評審清單改成一次讀取所有候選（PR #182，2026-12-22）
+
+### 為什麼
+
+後台的來源評審清單（`GET /admin/source-reviews`，一頁最多 100 筆）為了在每筆摘要上標出人工決定，對頁面上每個不同的候選各查一次 `discovery_candidates`。一頁 100 筆、各屬不同候選時就是 101 次往返 Supabase，清單越長越慢；而摘要其實只需要 `manual_override` 這一個欄位。
+
+### 做了什麼
+
+- `services/source_review.py::list_reviews` 改成把這一頁的候選 id 去重後，以一次 `in_` 查詢只取 `id,manual_override`；空頁不查。候選已被刪除的評審仍照常列出，`manual_override` 為 `null`，和原本相同。
+- `tests/test_source_review_service.py` 改為斷言只有一次候選查詢且 id 已去重排序，並新增空頁不查、候選消失時仍回評審兩項。
+
+### 沒做的事
+
+- 其他單筆操作（請求、領取、送出、判定）仍逐筆讀候選，因為它們本來就只處理一筆。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
+- 未驗證：正式 Supabase 上的實際延遲。

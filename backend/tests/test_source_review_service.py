@@ -102,7 +102,8 @@ def test_list_reviews_strips_secrets_and_reads_each_candidate_once():
     rows = [_review(id="r1"), _review(id="r2"), _review(id="r3", candidate_id="c2")]
     db = _DB(tables={
         "source_reviews": rows,
-        "discovery_candidates": lambda f: {"id": f[0][2], "manual_override": "accept" if f[0][2] == "c2" else None},
+        "discovery_candidates": lambda f: [{"id": cid, "manual_override": "accept" if cid == "c2" else None}
+                                           for cid in f[0][2]],
     })
 
     summaries = source_review.list_reviews(db, limit=500)
@@ -112,7 +113,7 @@ def test_list_reviews_strips_secrets_and_reads_each_candidate_once():
         assert not {"snapshot", "lease_token", "policy", "lease_expires_at"} & set(summary)
     assert [s["manual_override"] for s in summaries] == [None, None, "accept"]
     candidate_reads = [q for q in db.queries if q[0] == "discovery_candidates"]
-    assert len(candidate_reads) == 2
+    assert candidate_reads == [("discovery_candidates", [("in", "id", ("c1", "c2"))])]
     # The page size is clamped to the service maximum.
     assert ("limit", 100) in db.queries[0][1]
 
@@ -121,6 +122,14 @@ def test_list_reviews_filters_by_candidate_and_clamps_low_limits():
     db = _DB(tables={"source_reviews": [], "discovery_candidates": None})
     assert source_review.list_reviews(db, candidate_id="c9", limit=0) == []
     assert db.queries[0][1] == [("eq", "candidate_id", "c9"), ("limit", 1)]
+    # An empty page reads no candidates at all.
+    assert [q[0] for q in db.queries] == ["source_reviews"]
+
+
+def test_list_reviews_keeps_a_review_whose_candidate_is_gone():
+    db = _DB(tables={"source_reviews": [_review()], "discovery_candidates": []})
+    (summary,) = source_review.list_reviews(db)
+    assert summary["id"] == "r1" and summary["manual_override"] is None
 
 
 def test_latest_reviews_skips_candidates_without_history():
