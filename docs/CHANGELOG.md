@@ -298,3 +298,23 @@
 ### 驗證
 
 - backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
+
+## 階段一五四：OPML 匯入結果的逐筆失敗原因改成中文（PR #216，2026-12-22）
+
+### 為什麼
+
+階段一五二、一五三把 Auto-discover 與 OPML 的整體錯誤改成中文，但 OPML 匯入成功後，「我的訂閱」列出的逐筆失敗原因仍是英文（「failed to fetch」「comment feeds cannot be imported」「same items as …; subscribed to that feed only」「50 outline(s) skipped …」），網址驗證失敗時還直接附上 `DiscoveryError` 的內部訊息
+
+### 做了什麼
+
+- 階段一五三的訊息對應表搬到 `services/feed_discovery.py` 的 `reader_message()`，Auto-discover 與 OPML 匯入共用
+- OPML 逐筆原因改成中文：「無法抓取」「這是留言的 feed，不能匯入」「與 … 的文章相同，只訂閱了那一個」「這個來源目前不開放匯入」「另有 N 個來源沒有匯入：每個檔案最多 200 個」「資料夾超過 100 個的部分沒有建立，那些來源放在未分類」；網址驗證失敗改用 `reader_message()`，仍以「網址: 原因」的格式列出
+- `test_opml.py` 的三個斷言跟著改成中文
+
+### 沒做的事
+
+- 回應結構不變，`failed` 仍是字串清單
+
+### 驗證
+
+- backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過

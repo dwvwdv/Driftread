@@ -108,7 +108,7 @@ def test_import_opml_caps_outline_count(client):
     body = resp.json()
     # 200 processed (all rejected: private IP) + 1 notice about the 50 skipped.
     assert len(body["failed"]) == 201
-    assert any("50 outline(s) skipped" in msg for msg in body["failed"])
+    assert any("另有 50 個來源沒有匯入" in msg for msg in body["failed"])
 
 
 def test_import_opml_maps_mirror_and_skips_comment_feed(client):
@@ -147,7 +147,7 @@ def test_import_opml_maps_mirror_and_skips_comment_feed(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["imported"] == 1 and body["subscribed"] == 1
-    assert body["failed"] == ["https://b.example/feed: comment feeds cannot be imported"]
+    assert body["failed"] == ["https://b.example/feed: 這是留言的 feed，不能匯入"]
     create.assert_not_called()
     mock_db.table.return_value.upsert.assert_called_once_with(
         {"user_id": "user-abc", "feed_id": "existing-feed"}, on_conflict="user_id,feed_id",
@@ -187,7 +187,7 @@ def test_import_opml_subscribes_once_to_aliases_in_the_same_file(client):
     body = resp.json()
     assert body["imported"] == 1
     assert body["failed"] == [
-        "https://a.example/rss: same items as https://a.example/feed; subscribed to that feed only"
+        "https://a.example/rss: 與 https://a.example/feed 的文章相同，只訂閱了那一個"
     ]
     create.assert_called_once()
 

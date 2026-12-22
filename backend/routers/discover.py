@@ -19,33 +19,9 @@ from rss_parser import fetch_and_parse
 from services.articles import ingest_articles, reconcile_article_count
 from services.language import resolve_feed_language
 from services.source_visibility import import_readable_source, screen_new_source
-from services.feed_discovery import DiscoveryError, discover_feeds, validate_fetch_url
+from services.feed_discovery import DiscoveryError, discover_feeds, reader_message, validate_fetch_url
 
 router = APIRouter(prefix="/discover", tags=["discover"])
-
-# DiscoveryError messages are written for logs and tests (English, with the
-# host or limit in them). What the reader sees on /discover is this instead,
-# matched on the message's fixed prefix; anything unrecognised falls back to a
-# generic line rather than echoing the internal text.
-_DISCOVERY_MESSAGES: tuple[tuple[str, str], ...] = (
-    ("Empty URL", "請輸入網址"),
-    ("Unsupported scheme", "只支援 http 與 https 網址"),
-    ("URL missing host", "網址缺少網域"),
-    ("Refusing to", "這個網址指向內部網路，不能抓取"),
-    ("DNS resolution", "找不到這個網域，請確認網址是否正確"),
-    ("Blocked by crawl policy", "這個網站不允許抓取"),
-    ("Response exceeds", "網頁太大，無法分析"),
-    ("Too many redirects", "網址轉址太多次，無法分析"),
-    ("Redirect", "網址轉址不完整，無法分析"),
-)
-
-
-def _reader_message(error: DiscoveryError) -> str:
-    text = str(error)
-    for prefix, message in _DISCOVERY_MESSAGES:
-        if text.startswith(prefix):
-            return message
-    return "無法分析這個網址"
 
 
 def _existing_feed_ids(db: Client, feed_urls: set[str]) -> dict[str, str]:
@@ -70,7 +46,7 @@ async def discover(
     try:
         candidates = await discover_feeds(body.url)
     except DiscoveryError as e:
-        raise HTTPException(status_code=400, detail=_reader_message(e))
+        raise HTTPException(status_code=400, detail=reader_message(e))
 
     # feed_url is lifted straight out of remote HTML (<link rel="alternate">
     # hrefs on whatever page body.url points at — see _extract_feed_links()),
@@ -118,7 +94,7 @@ async def discover_and_import(
     try:
         safe_url = await validate_fetch_url(body.feed_url)
     except DiscoveryError as e:
-        raise HTTPException(status_code=400, detail=_reader_message(e))
+        raise HTTPException(status_code=400, detail=reader_message(e))
     try:
         parsed = await fetch_and_parse(safe_url)
     except Exception:

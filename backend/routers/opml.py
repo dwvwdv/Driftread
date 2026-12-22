@@ -15,7 +15,7 @@ from routers.folders import (MAX_FOLDERS, create_user_folder, folder_key,
                              list_user_folders, normalize_folder_name)
 from rate_limit import rate_limit
 from rss_parser import fetch_and_parse
-from services.feed_discovery import DiscoveryError, validate_fetch_url
+from services.feed_discovery import DiscoveryError, reader_message, validate_fetch_url
 from services.language import resolve_feed_language
 from services.source_identity import canonical_item_urls, same_items
 from services.source_visibility import import_readable_source, screen_new_source
@@ -97,7 +97,7 @@ async def import_opml(
     skipped = len(all_outlines) - len(outlines)
     if skipped:
         failed.append(
-            f"{skipped} outline(s) skipped: import is limited to {MAX_OPML_OUTLINES} feeds per file"
+            f"另有 {skipped} 個來源沒有匯入：每個檔案最多 {MAX_OPML_OUTLINES} 個"
         )
 
     # Feeds created by this import have no stored articles yet, so the
@@ -113,15 +113,15 @@ async def import_opml(
             feed_url = await validate_fetch_url(raw_url)
             parsed = await fetch_and_parse(feed_url)
         except DiscoveryError as e:
-            failed.append(f"{raw_url}: {e}")
+            failed.append(f"{raw_url}: {reader_message(e)}")
             continue
         except Exception:
-            failed.append(f"{raw_url}: failed to fetch")
+            failed.append(f"{raw_url}: 無法抓取")
             continue
 
         screened = await asyncio.to_thread(screen_new_source, db, feed_url, parsed)
         if screened and screened[0] == "comment_feed":
-            failed.append(f"{feed_url}: comment feeds cannot be imported")
+            failed.append(f"{feed_url}: 這是留言的 feed，不能匯入")
             continue
 
         outline_title = normalize_folder_name(outline.get("title") or outline.get("text") or "")
@@ -146,7 +146,7 @@ async def import_opml(
         items = set(canonical_item_urls([article.url for article in parsed.articles]))
         twin = next((entry for entry in seen if same_items(items, entry[2])), None)
         if twin:
-            failed.append(f"{feed_url}: same items as {twin[1]}; subscribed to that feed only")
+            failed.append(f"{feed_url}: 與 {twin[1]} 的文章相同，只訂閱了那一個")
             continue
         if screened:
             # A mirror of an existing source: subscribe to that one instead.
@@ -155,7 +155,7 @@ async def import_opml(
         else:
             row = await asyncio.to_thread(import_readable_source, db, feed_data)
             if not row:
-                failed.append(f"{feed_url}: feed not available")
+                failed.append(f"{feed_url}: 這個來源目前不開放匯入")
                 continue
             feed_id = row["id"]
             catalog_title = row.get("title")
@@ -203,7 +203,7 @@ async def import_opml(
         existing_subs[feed_id] = {**current, **subscription}
 
     if folder_limit_hit:
-        failed.append(f"folders over the {MAX_FOLDERS}-folder limit were not created; those feeds were left 未分類")
+        failed.append(f"資料夾超過 {MAX_FOLDERS} 個的部分沒有建立，那些來源放在未分類")
 
     return OpmlImportResult(imported=imported, subscribed=subscribed, failed=failed)
 
