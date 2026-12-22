@@ -380,10 +380,14 @@ export class Search {
   private rememberArticles(): void {
     const key = this.articleLoadedForKey;
     if (!key || this.articleLoading() || this.articleError()) return;
+    const q = this.activeQuery();
+    const language = this.language();
+    const mine = this.subscribedOnly();
     this.results.remember(`articles\u0000${key}`, this.owner, {
       kind: 'articles',
       items: this.articleItems(),
       cursor: this.articleCursor(),
+      more: (cursor) => this.search.searchArticles(q, language, cursor, PAGE_SIZE, mine),
     });
   }
 

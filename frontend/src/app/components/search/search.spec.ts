@@ -569,6 +569,16 @@ describe('Search back from a result', () => {
     expect(feedCalls).toEqual([]);
   });
 
+  it('lets the reader fetch the next page of the same search', () => {
+    const first = render({ q: 'rust' });
+    const page = memory.restore('articles\u0000rust\u0000\u0000all', 'user-1');
+    expect(page?.kind).toBe('articles');
+    first.destroy();
+    if (page?.kind !== 'articles') return;
+    page.more!('cursor-1').subscribe();
+    expect(articleCalls).toEqual([null, 'cursor-1']);
+  });
+
   it('tells the reader which results an article was opened from', () => {
     const fixture = render({ q: 'rust' });
     const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);

@@ -26,7 +26,7 @@ import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 
 /** The list the reader walks, where this article sits in it, and the cursor
- * of the page after the loaded ones (source pages and bookmarks only). */
+ * of the page after the loaded ones (null for the stream, which pages itself). */
 interface WalkList {
   items: readonly WalkItem[];
   index: number;
@@ -168,7 +168,10 @@ export class ArticleReader implements OnInit {
       label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
     } else if (this.walkFrom === 'search' && this.walkKey) {
       const page = this.searchResults.restore(this.walkKey, owner);
-      items = page?.kind === 'articles' ? page.items : undefined;
+      if (page?.kind === 'articles') {
+        items = page.items;
+        cursor = page.more ? page.cursor : null;
+      }
       label = '搜尋結果中的上一篇與下一篇';
     }
     const index = items ? items.findIndex((row) => row.id === a.id) : -1;
@@ -246,7 +249,7 @@ export class ArticleReader implements OnInit {
       untracked(() => this.stream.continueLoaded());
     });
 
-    // The same for a source page or bookmarks tab: on its last loaded article,
+    // The same for a source page, bookmarks tab or search: on its last loaded article,
     // fetch the page after it into the remembered list, so 下一篇 goes on and
     // the list page shows those rows too when the reader goes back.
     effect(() => {
@@ -389,6 +392,24 @@ export class ArticleReader implements OnInit {
           this.bookmarkLists.remember(type, owner, {
             items: [...memo.items, ...page.items.filter((row) => !seen.has(row.id))],
             nextCursor: page.next_cursor,
+          });
+          grew();
+        },
+        error: ignore,
+      });
+    } else if (this.walkFrom === 'search' && this.walkKey) {
+      const key = this.walkKey;
+      const more = this.searchResults.restore(key, owner);
+      if (more?.kind !== 'articles' || !more.more) return;
+      more.more(cursor).subscribe({
+        next: (page) => {
+          const memo = this.searchResults.restore(key, owner);
+          if (memo?.kind !== 'articles' || memo.cursor !== cursor) return;
+          const seen = new Set(memo.items.map((row) => row.id));
+          this.searchResults.remember(key, owner, {
+            ...memo,
+            items: [...memo.items, ...page.items.filter((row) => !seen.has(row.id))],
+            cursor: page.next_cursor,
           });
           grew();
         },

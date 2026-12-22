@@ -1,10 +1,18 @@
 import { Injectable } from '@angular/core';
-import { ArticleSearchResult, FeedSearchResult } from '../models';
+import { Observable } from 'rxjs';
+import { ArticleSearchResult, FeedSearchResult, PaginatedArticleSearchResults } from '../models';
 import { PAGE_MEMORY_TTL_MS, PageMemory } from '../shared/page-memory';
 
 /** The results tab the search page last showed, every loaded page of it. */
 export type SearchResultsPage =
-  | { kind: 'articles'; items: ArticleSearchResult[]; cursor: string | null }
+  | {
+      kind: 'articles';
+      items: ArticleSearchResult[];
+      cursor: string | null;
+      /** Fetches the page after `cursor` for the same search, so the article
+       * reader can go on past the loaded results without knowing the query. */
+      more?: (cursor: string) => Observable<PaginatedArticleSearchResults>;
+    }
   | { kind: 'feeds'; items: FeedSearchResult[]; cursor: string | null };
 
 /**
