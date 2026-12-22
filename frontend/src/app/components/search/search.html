@@ -169,6 +169,21 @@
                 <span class="summary">{{ row.preview }}</span>
               }
             </div>
+            <div rowMeta>
+              @if (isSubscribed(row.feed.id)) {
+                <span class="ob-chip ob-chip--success">已訂閱</span>
+              } @else {
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [disabled]="isSubscribePending(row.feed.id)"
+                  [attr.aria-label]="'訂閱「' + row.feed.title + '」'"
+                  (click)="quickSubscribe(row.feed)"
+                >
+                  訂閱
+                </button>
+              }
+            </div>
           </ob-list-row>
         }
       </div>

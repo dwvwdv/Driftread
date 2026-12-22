@@ -7,6 +7,7 @@ import { Title } from '@angular/platform-browser';
 import { filter } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { FeedService } from '../../services/feed';
+import { SubscriptionService } from '../../services/subscription';
 import { ArticleSearchSort, SearchService } from '../../services/search';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { RecentSearches } from '../../services/recent-searches';
@@ -78,6 +79,7 @@ export class Search {
   private results = inject(SearchResultsMemory);
   protected recent = inject(RecentSearches);
   private feedService = inject(FeedService);
+  private subs = inject(SubscriptionService);
   private toast = inject(ToastService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -263,6 +265,26 @@ export class Search {
   searchAgain(q: string): void {
     this.query = q;
     this.submit();
+  }
+
+  isSubscribed(feedId: string): boolean {
+    return this.subs.isSubscribed(feedId);
+  }
+
+  isSubscribePending(feedId: string): boolean {
+    return this.subs.isPending(feedId);
+  }
+
+  /** 訂閱 on a source result; signed out, the same login-and-come-back as the
+   * catalogue (FeedList.quickSubscribe), back to this search. */
+  quickSubscribe(feed: FeedSearchResult): void {
+    if (!this.signedIn()) {
+      void this.router.navigate(['/login'], {
+        queryParams: { redirect: this.router.url || '/search', subscribeFeed: feed.id },
+      });
+      return;
+    }
+    this.subs.subscribe(feed.id, (err) => this.toast.danger(apiMessage(err, '訂閱失敗')));
   }
 
   onTab(index: number): void {
