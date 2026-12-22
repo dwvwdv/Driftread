@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 
 const STORAGE_KEY = 'driftread_reading_progress';
 /** Articles remembered per browser; the oldest are dropped past this. */
@@ -24,14 +24,18 @@ interface Entry {
  */
 @Injectable({ providedIn: 'root' })
 export class ReadingProgressService {
+  /** Read once per tab and kept as a signal, so lists can mark the articles
+   * left half read without parsing storage for every row. */
+  private entries = signal<Record<string, Entry>>(this.read());
+
   get(owner: string | null, articleId: string): number | null {
-    const entry = this.read()[this.key(owner, articleId)];
+    const entry = this.entries()[this.key(owner, articleId)];
     return entry && entry.p >= PROGRESS_START && entry.p < PROGRESS_END ? entry.p : null;
   }
 
   save(owner: string | null, articleId: string, fraction: number): void {
     if (fraction < PROGRESS_START) return;
-    const all = this.read();
+    const all = { ...this.entries() };
     const key = this.key(owner, articleId);
     if (fraction >= PROGRESS_END) {
       if (!(key in all)) return;
@@ -46,6 +50,7 @@ export class ReadingProgressService {
         .slice(0, keys.length - MAX_ENTRIES)
         .forEach((k) => delete all[k]);
     }
+    this.entries.set(all);
     this.write(all);
   }
 

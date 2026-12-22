@@ -3,6 +3,7 @@ import { ActivatedRoute, Navigation, RouterLink, convertToParamMap, provideRoute
 import { By } from '@angular/platform-browser';
 import { Subject, of, throwError } from 'rxjs';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { Bookmarks } from './bookmarks';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
@@ -341,5 +342,35 @@ describe('BookmarkListMemory', () => {
     memory.remember('favorite', 'user-1', page);
     memory.changed('read_later', 'user-1', 'article-1', false);
     expect(memory.restore('favorite', 'user-1')?.items).toHaveLength(2);
+  });
+});
+
+describe('Bookmarks reading progress', () => {
+  it('marks a saved article the reader left half read', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Bookmarks],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        {
+          provide: MeService,
+          useValue: {
+            listBookmarksPage: () => of({ items: [article(1), article(2)], next_cursor: null } as PaginatedBookmarks),
+          },
+        },
+        {
+          provide: ReadingProgressService,
+          useValue: { get: (owner: string | null, id: string) => (owner === 'user-1' && id === 'article-2' ? 0.42 : null) },
+        },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Bookmarks);
+    fixture.detectChanges();
+    const chips = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ob-list-row')).map(
+      (row) => row.querySelector('.ob-chip')?.textContent?.trim() ?? null,
+    );
+    expect(chips).toEqual([null, '讀到 42%']);
   });
 });
