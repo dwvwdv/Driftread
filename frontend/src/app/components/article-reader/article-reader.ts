@@ -25,6 +25,15 @@ import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 
+/** The list the reader walks, where this article sits in it, and the cursor
+ * of the page after the loaded ones (source pages and bookmarks only). */
+interface WalkList {
+  items: readonly WalkItem[];
+  index: number;
+  label: string;
+  cursor: string | null;
+}
+
 /** A row of the list the reader walks: the stream or a source page. */
 interface WalkItem {
   id: string;
@@ -135,19 +144,27 @@ export class ArticleReader implements OnInit {
    * rows of the source page or bookmarks tab it was opened from (signed in
    * or not).
    */
-  private walk = computed<{ items: readonly WalkItem[]; index: number; label: string } | null>(() => {
+  private walk = computed<WalkList | null>(() => {
+    this.walkVersion();
     const a = this.article();
     if (!a) return null;
     const i = this.streamIndex();
-    if (i >= 0) return { items: this.stream.items(), index: i, label: '我的閱讀中的上一篇與下一篇' };
+    if (i >= 0) {
+      return { items: this.stream.items(), index: i, label: '我的閱讀中的上一篇與下一篇', cursor: null };
+    }
     const owner = this.auth.session()?.user?.id ?? null;
     let items: readonly WalkItem[] | undefined;
+    let cursor: string | null = null;
     let label = '';
     if (this.walkFrom === 'feed') {
-      items = this.articleService.restoreFeedPage(a.feed_id, owner)?.articles;
+      const memo = this.articleService.restoreFeedPage(a.feed_id, owner);
+      items = memo?.articles;
+      cursor = memo?.nextCursor ?? null;
       label = '這個來源中的上一篇與下一篇';
     } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
-      items = this.bookmarkLists.restore(this.walkFrom, owner)?.items;
+      const memo = this.bookmarkLists.restore(this.walkFrom, owner);
+      items = memo?.items;
+      cursor = memo?.nextCursor ?? null;
       label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
     } else if (this.walkFrom === 'search' && this.walkKey) {
       const page = this.searchResults.restore(this.walkKey, owner);
@@ -155,8 +172,12 @@ export class ArticleReader implements OnInit {
       label = '搜尋結果中的上一篇與下一篇';
     }
     const index = items ? items.findIndex((row) => row.id === a.id) : -1;
-    return items && index >= 0 ? { items, index, label } : null;
+    return items && index >= 0 ? { items, index, label, cursor } : null;
   });
+  /** Bumped when a remembered list grows, since the lists themselves aren't signals. */
+  private walkVersion = signal(0);
+  /** The list length a next page was last fetched at, so it is fetched once. */
+  private walkExtendedAt = -1;
   walkLabel = computed(() => this.walk()?.label ?? '');
   prevInStream = computed(() => {
     const w = this.walk();
@@ -223,6 +244,17 @@ export class ArticleReader implements OnInit {
       if (length === this.extendedAtLength) return;
       this.extendedAtLength = length;
       untracked(() => this.stream.continueLoaded());
+    });
+
+    // The same for a source page or bookmarks tab: on its last loaded article,
+    // fetch the page after it into the remembered list, so 下一篇 goes on and
+    // the list page shows those rows too when the reader goes back.
+    effect(() => {
+      const w = this.walk();
+      if (!w?.cursor || w.index !== w.items.length - 1 || w.items.length === this.walkExtendedAt) return;
+      this.walkExtendedAt = w.items.length;
+      const cursor = w.cursor;
+      untracked(() => this.extendWalk(cursor));
     });
 
     // Reactive rather than sampled once inside the article callback.
@@ -321,6 +353,48 @@ export class ArticleReader implements OnInit {
         failed(err);
       },
     });
+  }
+
+  private extendWalk(cursor: string): void {
+    const a = this.article();
+    if (!a) return;
+    const owner = this.auth.session()?.user?.id ?? null;
+    const grew = () => this.walkVersion.update((v) => v + 1);
+    const ignore = () => {};
+    if (this.walkFrom === 'feed') {
+      const feedId = a.feed_id;
+      this.articleService.getArticles(feedId, cursor).subscribe({
+        next: (page) => {
+          const memo = this.articleService.restoreFeedPage(feedId, owner);
+          // Moved on, or the source page was reloaded meanwhile.
+          if (!memo || memo.nextCursor !== cursor) return;
+          const seen = new Set(memo.articles.map((row) => row.id));
+          this.articleService.rememberFeedPage({
+            ...memo,
+            articles: [...memo.articles, ...page.items.filter((row) => !seen.has(row.id))],
+            nextCursor: page.next_cursor,
+          });
+          grew();
+        },
+        // 下一篇 simply stays hidden; the source page's own 載入更多 still works.
+        error: ignore,
+      });
+    } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
+      const type = this.walkFrom;
+      this.me.listBookmarksPage(type, cursor).subscribe({
+        next: (page) => {
+          const memo = this.bookmarkLists.restore(type, owner);
+          if (!memo || memo.nextCursor !== cursor) return;
+          const seen = new Set(memo.items.map((row) => row.id));
+          this.bookmarkLists.remember(type, owner, {
+            items: [...memo.items, ...page.items.filter((row) => !seen.has(row.id))],
+            nextCursor: page.next_cursor,
+          });
+          grew();
+        },
+        error: ignore,
+      });
+    }
   }
 
   /** Keeps the remembered source page's and search results' rows in step,

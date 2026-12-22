@@ -758,12 +758,16 @@ describe('ArticleReader walking a source page', () => {
     is_bookmarked: false,
   });
 
+  let pageCalls: { feedId: string; cursor: string | null | undefined }[] = [];
+  const setupAt = (opened: string, cursor: string) => setup(opened, null, 'feed', undefined, undefined, cursor);
+
   function setup(
     opened: string,
     owner: string | null,
     walk: string | null = 'feed',
     lists?: BookmarkListMemory,
     search?: { key: string; results: SearchResultsMemory },
+    nextCursor: string | null = null,
   ) {
     const navigations: unknown[][] = [];
     TestBed.resetTestingModule();
@@ -791,6 +795,7 @@ describe('ArticleReader walking a source page', () => {
             markUnread: () => of(undefined),
             bookmarkState: () => of({ favorite: false, read_later: true }),
             removeBookmark: () => of(undefined),
+            listBookmarksPage: () => of({ items: [row('z')], next_cursor: null }),
           },
         },
         {
@@ -820,7 +825,12 @@ describe('ArticleReader walking a source page', () => {
       owner,
       feed: { id: 'feed-1', title: 'Feed' } as FeedWithArticles,
       articles: [row('a'), row('b'), row('c', true), row('d')],
-      nextCursor: null,
+      nextCursor,
+    });
+    pageCalls = [];
+    vi.spyOn(service, 'getArticles').mockImplementation((feedId: string, cursor?: string | null) => {
+      pageCalls.push({ feedId, cursor });
+      return of({ items: [row('d'), row('e')], next_cursor: null });
     });
     vi.spyOn(service, 'getArticle').mockImplementation((id: string) =>
       of({ ...ARTICLE, id, title: `標題 ${id}` }),
@@ -881,6 +891,25 @@ describe('ArticleReader walking a source page', () => {
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
     expect(navigations).toEqual([['/articles', 'y', { replaceUrl: true, state: { walk: 'search', key } }]]);
+  });
+
+  it('fetches the next page of the source page on its last loaded article', () => {
+    const { fixture, service, root } = setupAt('d', 'cursor-1');
+    expect(pageCalls).toEqual([{ feedId: 'feed-1', cursor: 'cursor-1' }]);
+    fixture.detectChanges();
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 e');
+    const memo = service.restoreFeedPage('feed-1', null)!;
+    expect(memo.articles.map((a) => a.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(memo.nextCursor).toBeNull();
+  });
+
+  it('fetches the next page of a bookmarks tab on its last loaded article', () => {
+    const lists = new BookmarkListMemory();
+    lists.remember('favorite', null, { items: [row('x'), row('b')], nextCursor: 'c1' });
+    const { fixture, root } = setup('b', null, 'favorite', lists);
+    fixture.detectChanges();
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 z');
+    expect(lists.restore('favorite', null)?.items.map((a) => a.id)).toEqual(['x', 'b', 'z']);
   });
 
   it('offers no list neighbours to an article opened from elsewhere', () => {
