@@ -46,7 +46,7 @@
         }
 
         @if (item.feed.description) {
-          <p class="desc">{{ item.feed.description }}</p>
+          <p class="desc">{{ item.feed.description | plainText }}</p>
         }
 
         @if (item.feed.tags.length) {
