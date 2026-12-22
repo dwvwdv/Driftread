@@ -119,3 +119,57 @@ def test_expected_occurrence_and_roundup_relations_reach_mutation(client):
         })
         assert response.status_code == 200
         assert db.rpc.call_args.args[1]["p_relation"] == relation
+
+
+def _rpc_error(db, code):
+    db.rpc.return_value.execute.side_effect = APIError(
+        {"code": code, "message": "internal detail", "details": None, "hint": None}
+    )
+
+
+def test_missing_or_merged_event_is_404_without_internal_text(client):
+    c, db = client
+    _rpc_error(db, "P0002")
+    response = c.patch(f"/api/admin/events/{ID}", headers=AUTH, json={"expected_version": 1})
+    assert response.status_code == 404
+    assert "internal detail" not in response.text
+
+
+def test_invalid_change_is_400_without_internal_text(client):
+    c, db = client
+    _rpc_error(db, "22023")
+    response = c.patch(f"/api/admin/events/{ID}", headers=AUTH, json={"expected_version": 1})
+    assert response.status_code == 400
+    assert "internal detail" not in response.text
+
+
+def test_unknown_database_errors_are_not_mapped_to_client_errors(client):
+    # Only the three documented SQLSTATEs become 4xx; anything else stays an
+    # error (a 500) instead of being reported as the client's fault.
+    c, db = client
+    _rpc_error(db, "XX000")
+    response = c.patch(f"/api/admin/events/{ID}", headers=AUTH, json={"expected_version": 1})
+    assert response.status_code == 500
+    assert "internal detail" not in response.text
+
+
+def test_admin_event_read_404_when_empty(client):
+    c, db = client
+    db.rpc.return_value.execute.return_value = SimpleNamespace(data=None)
+    response = c.get(f"/api/admin/events/{ID}", headers=AUTH)
+    assert response.status_code == 404
+    assert db.rpc.call_args.args == ("read_manual_event", {"p_id": ID, "p_admin": True})
+
+
+def test_list_events_filters_by_kind_and_bounds_limit(client):
+    c, db = client
+    query = db.table.return_value.select.return_value
+    query.eq.return_value.order.return_value.order.return_value.limit.return_value.execute.return_value = (
+        SimpleNamespace(data=[{"id": ID}])
+    )
+    response = c.get("/api/admin/events", headers=AUTH, params={"kind": "story", "limit": 5})
+    assert response.status_code == 200 and response.json() == [{"id": ID}]
+    query.eq.assert_called_once_with("kind", "story")
+    query.eq.return_value.order.return_value.order.return_value.limit.assert_called_once_with(5)
+    assert c.get("/api/admin/events", headers=AUTH, params={"kind": "other"}).status_code == 422
+    assert c.get("/api/admin/events", headers=AUTH, params={"limit": 101}).status_code == 422
