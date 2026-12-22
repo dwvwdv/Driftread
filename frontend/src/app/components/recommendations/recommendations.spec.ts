@@ -465,14 +465,18 @@ describe('Recommendations latest articles', () => {
       a.textContent?.trim(),
     );
 
-  it("shows the latest titles of the card's source, fetched once per source", () => {
+  it("shows the latest titles of the card's source, fetched once per source and one card ahead", () => {
     const fixture = setup((feedId) =>
       of({
         items: [{ id: `${feedId}-a`, title: `${feedId} 最新` } as FeedArticle],
         next_cursor: null,
       }),
     );
-    expect(calls).toEqual([{ feedId: 'feed-1', limit: 3 }]);
+    // The card behind it is fetched ahead.
+    expect(calls).toEqual([
+      { feedId: 'feed-1', limit: 3 },
+      { feedId: 'feed-2', limit: 3 },
+    ]);
     expect(titles(fixture)).toEqual(['feed-1 最新']);
 
     fixture.componentInstance.skip(item);

@@ -80,16 +80,21 @@ export class Recommendations implements OnInit, OnDestroy {
   private previewing = new Set<string>();
 
   constructor() {
+    // The card on screen, and the one behind it, so the titles are already
+    // there when the reader moves on instead of appearing a moment later.
     effect(() => {
-      const feedId = this.current?.feed.id;
-      if (!feedId || this.previewing.has(feedId)) return;
-      this.previewing.add(feedId);
-      untracked(() =>
-        this.articles.getArticles(feedId, null, Recommendations.PREVIEW_SIZE).subscribe({
-          next: (page) => this.setPreview(feedId, page.items),
-          error: () => this.setPreview(feedId, null),
-        }),
-      );
+      const index = this.currentIndex();
+      const deck = this.feeds();
+      for (const item of deck.slice(index, index + 2)) untracked(() => this.fetchPreview(item.feed.id));
+    });
+  }
+
+  private fetchPreview(feedId: string): void {
+    if (this.previewing.has(feedId)) return;
+    this.previewing.add(feedId);
+    this.articles.getArticles(feedId, null, Recommendations.PREVIEW_SIZE).subscribe({
+      next: (page) => this.setPreview(feedId, page.items),
+      error: () => this.setPreview(feedId, null),
     });
   }
 
