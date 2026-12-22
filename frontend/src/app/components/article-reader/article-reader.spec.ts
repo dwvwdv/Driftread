@@ -400,3 +400,41 @@ describe('ArticleReader stream navigation', () => {
     expect(reader.loading()).toBe(false);
   });
 });
+
+describe('ArticleReader body extras', () => {
+  function render(article: Partial<Article>) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
+        { provide: ArticleService, useValue: { getArticle: () => of({ ...ARTICLE, ...article }) } },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: MeService, useValue: {} },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) }, paramMap: of(convertToParamMap({ id: 'article-1' })) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('shows a reading time and opens the article\'s own links in a new tab', async () => {
+    const fixture = render({
+      content: '<p>' + '字'.repeat(800) + '</p><a href="https://elsewhere.example/">ref</a><img src="https://img.example/1.png">',
+    });
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.meta')!.textContent).toContain('約 2 分鐘');
+    expect(el.querySelector('.prose a')!.getAttribute('target')).toBe('_blank');
+    expect(el.querySelector('.prose img')!.getAttribute('loading')).toBe('lazy');
+  });
+
+  it('omits the reading time when there is no text', () => {
+    const fixture = render({ content: null, summary: null });
+    expect(fixture.nativeElement.querySelector('.meta').textContent).not.toContain('分鐘');
+  });
+});

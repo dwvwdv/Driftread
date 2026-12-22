@@ -48,6 +48,10 @@
             {{ a.published_at | date: 'yyyy 年 MM 月 dd 日' }}
           </time>
         }
+        @if (readingTime(); as minutes) {
+          <span class="sep">・</span>
+          <span>約 {{ minutes }} 分鐘</span>
+        }
       </p>
     </header>
 
@@ -62,7 +66,7 @@
         globally: view encapsulation tags component styles with an _ngcontent
         attribute that injected HTML never receives.
       -->
-      <div class="prose" [innerHTML]="a.content"></div>
+      <div class="prose" [innerHTML]="a.content" [obContentLinks]="a.content"></div>
     } @else if (a.summary) {
       @if (summaryIsHtml()) {
         <!--
@@ -70,7 +74,7 @@
           body is sitting in `summary` as markup. Interpolating it printed the
           tags on screen, so render it the same sanitized way as `content`.
         -->
-        <div class="prose" [innerHTML]="a.summary"></div>
+        <div class="prose" [innerHTML]="a.summary" [obContentLinks]="a.summary"></div>
       } @else {
         <div class="prose">
           <p>{{ a.summary }}</p>

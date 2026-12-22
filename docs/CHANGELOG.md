@@ -875,3 +875,25 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 
 - 前端 `ng test` 全部通過（新增四項：重建時沿用列表且只重抓未讀數、超過五分鐘重載、篩選必須完全相同且載入中不算、手動重新整理一律重載）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作與實際捲動還原（沙箱沒有瀏覽器）。
+
+## 階段八十七：閱讀頁顯示閱讀時間，正文圖片延遲載入、外部連結開新分頁（PR_TBD，2026-12-22）
+
+### 為什麼
+
+閱讀頁直接把清理過的正文放進頁面：長文裡的每張圖都在打開時一起下載，正文裡的連結會讓讀者整頁離開，回來時已讀到的位置就不見了。讀者也看不出一篇文章大概要讀多久。
+
+### 做了什麼
+
+- 新指令 `ObContentLinks`（`shared/content-links.ts`）：放在 `[innerHTML]` 的同一個元素上，渲染後替圖片與 iframe 加 `loading="lazy"`（圖片另加 `decoding="async"`），替絕對的 http(s) 連結加 `target="_blank"` 與 `rel="noopener noreferrer"`；頁內錨點與相對連結不動。只設屬性，不解析也不插入標記，sanitizer 的輸出仍是頁面上唯一的內容。閱讀頁與離線閱讀頁都套用；內容換篇時重新處理。
+- 新函式 `readingMinutes()`（`shared/reading-time.ts`）：中日韓文字依字數（每分鐘約 400 字）、其他文字依詞數（每分鐘約 220 詞）估算，最少 1 分鐘，沒有文字時不顯示。閱讀頁在作者與日期後顯示「約 N 分鐘」。
+- `frontend/README.md` 的文章內容規則補上這個指令。
+
+### 沒做的事
+
+- 沒有改 sanitizer 或後端儲存的正文。
+- 閱讀時間只是粗估，不考慮圖片與程式碼區塊。
+
+### 驗證
+
+- 前端 `ng test` 全部通過（新增 `readingMinutes` 四項、`decorate`／指令重新處理兩項、閱讀頁顯示閱讀時間與連結處理兩項）；`ng build` 通過（initial total 412.16 kB，多 1.8 kB）；`scripts/check_docs.py` 通過。
+- 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。

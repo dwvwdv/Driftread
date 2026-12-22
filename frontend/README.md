@@ -59,6 +59,8 @@ view encapsulation 會給元件樣式加 `_ngcontent` 屬性，而 `[innerHTML]`
 拿不到那個屬性——元件 SCSS 碰不到它。所以 `.prose` 在 `_prose.scss`。
 文章內容一律走 `[innerHTML]` 讓 Angular 的 sanitizer 作用，**永遠不要用
 `bypassSecurityTrustHtml`**。
+同一個元素再加上 `[obContentLinks]="同一個值"`（`shared/content-links.ts`）：圖片與 iframe
+延遲載入，文章裡的外部連結開新分頁並帶 `noopener noreferrer`。它只設屬性，不插入任何標記。
 
 ## 主題
 

@@ -9,6 +9,7 @@ import { ObIcon } from '../../ui/icon/icon';
 import { ObEmpty, ObLoading } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { toggleOffline } from '../../offline/offline-toggle';
+import { ObContentLinks } from '../../shared/content-links';
 
 /**
  * /me/offline/:id — one cached article. The /me/sync snapshot carries the
@@ -19,7 +20,7 @@ import { toggleOffline } from '../../offline/offline-toggle';
 @Component({
   selector: 'app-offline-article',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading],
+  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading, ObContentLinks],
   templateUrl: './offline-article.html',
   styleUrl: './offline-article.scss',
 })
