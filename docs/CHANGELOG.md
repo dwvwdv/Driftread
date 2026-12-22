@@ -619,3 +619,17 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 ### 驗證
 
 - backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
+
+## 階段一百：人工事件 API 的錯誤對應與列表測試補齊（PR #162，2026-12-22）
+
+### 為什麼
+
+`routers/events.py` 把資料庫的三個 SQLSTATE 對應成 409／404／400，但只有 409 有測試；404、400、其他錯誤不得被誤報成用戶端錯誤、讀取不存在的事件與列表的 `kind`／`limit` 篩選都沒有測到（覆蓋率 83%）。錯誤回應不得帶出資料庫的原始訊息，這也只在 409 驗過。
+
+### 做了什麼
+
+- `tests/test_manual_events.py` 新增五項：`P0002` 回 404、`22023` 回 400，兩者都不含資料庫原文；其他 SQLSTATE 是 500 且不含原文；讀取回空時 404 並確認呼叫 `read_manual_event(p_admin=true)`；列表依 `kind` 篩選、`limit` 傳到查詢，不合法的 `kind` 與超過 100 的 `limit` 回 422。沒有改程式碼。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
