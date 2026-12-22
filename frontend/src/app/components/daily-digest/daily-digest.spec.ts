@@ -85,6 +85,31 @@ describe('DailyDigest', () => {
     expect(component.day() <= today).toBe(true);
     expect(api.get).toHaveBeenLastCalledWith(component.day(), component.timezone);
   });
+  it('[ and ] step between days, not past today and not while typing', () => {
+    const {component} = setup();
+    const press = (key: string, target?: EventTarget) => {
+      const event = new KeyboardEvent('keydown', { key, cancelable: true });
+      if (target) Object.defineProperty(event, 'target', { value: target });
+      component.onKeydown(event);
+      return event;
+    };
+    component.setDay('2026-03-01');
+    expect(press('[').defaultPrevented).toBe(true);
+    expect(component.day()).toBe('2026-02-28');
+    press(']');
+    expect(component.day()).toBe('2026-03-01');
+    press('[', document.createElement('input'));
+    expect(component.day()).toBe('2026-03-01');
+    component.setDay(component.today);
+    expect(press(']').defaultPrevented).toBe(false);
+    expect(component.day()).toBe(component.today);
+  });
+  it('ignores [ and ] signed out', () => {
+    const {component} = setup(false);
+    const before = component.day();
+    component.onKeydown(new KeyboardEvent('keydown', { key: '[' }));
+    expect(component.day()).toBe(before);
+  });
   it('renders rows with the source and a plain-text preview', () => {
     const {api,fixture,component} = setup();
     api.get.mockReturnValue(of({date:'2026-10-09',timezone:'UTC',truncated:true,items:[

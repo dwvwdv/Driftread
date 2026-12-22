@@ -17,7 +17,13 @@
 
   <form class="controls" (ngSubmit)="submit()">
     <div class="days" role="group" aria-label="切換日期">
-      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="shiftDay(-1)">
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        title="前一天（[）"
+        aria-keyshortcuts="["
+        (click)="shiftDay(-1)"
+      >
         前一天
       </button>
       <label>
@@ -36,6 +42,8 @@
         type="button"
         class="ob-btn ob-btn--ghost ob-btn--sm"
         [disabled]="isToday()"
+        title="後一天（]）"
+        aria-keyshortcuts="]"
         (click)="shiftDay(1)"
       >
         後一天

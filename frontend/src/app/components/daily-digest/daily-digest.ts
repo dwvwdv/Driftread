@@ -9,6 +9,7 @@ import {
   untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
@@ -20,6 +21,7 @@ import { ToastService } from '../../ui/toast/toast';
 import { apiMessage } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
+import { ignoreShortcut } from '../../shared/shortcuts';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKeys } from '../../shared/list-keys';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
@@ -58,6 +60,7 @@ function isCalendarDay(value: string | null): value is string {
   imports: [ReadProgressChip, ListKeys, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
   templateUrl: './daily-digest.html',
   styleUrl: './daily-digest.scss',
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class DailyDigest implements OnDestroy {
   readonly auth = inject(AuthService);
@@ -68,6 +71,7 @@ export class DailyDigest implements OnDestroy {
   private me = inject(MeService);
   private toast = inject(ToastService);
   private readEvents = inject(ReadEvents);
+  private document = inject(DOCUMENT);
   /** Built for a back/forward step: the remembered day may be shown. */
   private readonly fromHistory = isHistoryNavigation(this.router);
   /** The day and zone the result on screen was asked for. */
@@ -232,6 +236,17 @@ export class DailyDigest implements OnDestroy {
 
   shiftDay(delta: -1 | 1): void {
     this.setDay(shiftDate(this.day(), delta));
+  }
+
+  /** `[` and `]` step to the day before and after, like the two buttons;
+   * nothing past today, and nothing while signed out or typing (the date and
+   * time zone fields included). */
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key !== '[' && event.key !== ']') return;
+    if (!this.auth.session() || ignoreShortcut(event, this.document)) return;
+    if (event.key === ']' && this.isToday()) return;
+    event.preventDefault();
+    this.shiftDay(event.key === '[' ? -1 : 1);
   }
 
   load(): void {
