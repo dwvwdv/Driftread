@@ -323,7 +323,7 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 
 - 前端 `ng test`（957 passed）與擴充 `node --test`（59 passed）通過；`scripts/check_docs.py` 通過
 
-## 階段二四七：Atom 的純文字正文不再被當成 HTML（PR_TBD，2026-12-22）
+## 階段二四七：Atom 的純文字正文不再被當成 HTML（PR #309，2026-12-22）
 
 ### 為什麼
 
