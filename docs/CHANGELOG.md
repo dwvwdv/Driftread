@@ -291,7 +291,7 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 - backend `pytest`（含真 PostgreSQL）2117 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 YouTube 頻道 feed 的抓取與文章頁的縮圖顯示
 
-## 階段二四五：podcast 單集用 iTunes 標籤補上摘要（PR_TBD，2026-12-22）
+## 階段二四五：podcast 單集用 iTunes 標籤補上摘要（PR #307，2026-12-22）
 
 ### 為什麼
 
