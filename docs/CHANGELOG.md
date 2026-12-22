@@ -339,3 +339,23 @@
 ### 驗證
 
 - 前端 `ng test` 全數通過（812 項）；backend `pytest` 全數通過（2039 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
+
+## 階段一五六：常見的欄位驗證錯誤改用中文說明（PR_TBD，2026-12-22）
+
+### 為什麼
+
+階段一五五留下的一項：FastAPI 回 422 時，前端把 Pydantic 的英文 `msg` 原樣接在欄位名稱後面，例如「name：String should have at most 100 characters」「url：Field required」。前台的資料夾名稱、靜音關鍵字、自訂名稱，以及後台的匯入與設定表單都會碰到
+
+### 做了什麼
+
+- `validationMessage()` 依 Pydantic 穩定的錯誤 `type` 與 `ctx` 改寫常見情況：必填、不能是空的、至少／最多幾個字、至少／最多幾項、不能小於／大於、必須是整數、ID 格式不正確、格式不正確、內容不是有效的 JSON；其他類型保留 Pydantic 原文
+- `ValidationDetail` 補上 `ctx` 欄位
+- `http-errors.spec.ts` 檢查三種常見錯誤與一個未知類型
+
+### 沒做的事
+
+- 欄位名稱仍是 API 的英文欄位名（例如 `name`），沒有另外對應成中文
+
+### 驗證
+
+- 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
