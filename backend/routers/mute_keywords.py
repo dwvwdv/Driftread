@@ -91,7 +91,7 @@ def add_mute_keyword(
         .execute()
     )
     if not rows.data:
-        raise HTTPException(status_code=500, detail="Keyword was not saved")
+        raise HTTPException(status_code=500, detail="關鍵字沒有儲存成功")
     return MuteKeyword(**rows.data[0])
 
 

@@ -62,7 +62,7 @@ def create_user_folder(db: Client, user_id: str, name: str, existing: list[dict]
         .execute()
     )
     if not rows.data:
-        raise HTTPException(status_code=500, detail="Folder was not created")
+        raise HTTPException(status_code=500, detail="資料夾沒有建立成功")
     return rows.data[0]
 
 
@@ -83,7 +83,7 @@ def _require_folder(db: Client, user_id: str, folder_id: UUID) -> dict:
         .execute()
     )
     if not row or not row.data:
-        raise HTTPException(status_code=404, detail="Folder not found")
+        raise HTTPException(status_code=404, detail="找不到這個資料夾")
     return row.data
 
 
