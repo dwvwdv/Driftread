@@ -378,3 +378,25 @@
 ### 驗證
 
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段一五八：瀏覽器擴充的錯誤訊息帶上 API 給的原因，連線失敗改成中文說明（PR #220，2026-12-22）
+
+### 為什麼
+
+延續階段一五二～一五七：擴充呼叫個人 API 失敗時只顯示「請求失敗 (400)」，看不出原因，即使 API 已經回了中文的 `detail`（例如「這是留言的 feed，不能匯入」）；網路斷線或 API 網址錯誤時，fetch 自己的「Failed to fetch」直接顯示在設定頁與 popup；離線排隊的「Invalid offline action」也是英文
+
+### 做了什麼
+
+- `offline-client.js` 的 `personalRequest()`：fetch 本身失敗時改成「無法連線到 Driftread，請確認網路與 API 網址」；回應失敗時，若 API 回的是 200 字以內的文字 `detail` 就接在狀態碼後面，nginx 的 HTML 頁或驗證錯誤陣列則只留狀態碼
+- `offline.js` 的「Invalid offline action」改成「這篇文章不在離線快取中」，`background.js` 的白名單一併更新
+- 新增 `tests/request-errors.test.js`（網路失敗、帶原因、HTML／陣列不帶原因）；`options-feedback.test.js` 兩個以 fetch 拋錯模擬失敗的測試，改為斷言新的中文訊息，狀態保留的斷言不變
+- 擴充 README 補上匯入失敗時看得到原因
+
+### 沒做的事
+
+- 401／403 仍是「登入已失效，請重新連線」，不帶 API 原因
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 全數通過（57 項）；`scripts/check_docs.py` 通過
+- 未驗證：Chrome 實際載入擴充操作

@@ -20,7 +20,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   dispatchStorageMutation(message).then(
     value => sendResponse({ ok: true, value }),
     error => sendResponse({ ok: false, error: ['帳號已切換', '請連線並同步閱讀',
-      '待同步文章已達 100 篇，請先同步', 'Invalid offline action'].includes(error.message)
+      '待同步文章已達 100 篇，請先同步', '這篇文章不在離線快取中'].includes(error.message)
       ? error.message : '離線資料儲存失敗，請重試' }),
   );
   // Keep the worker/message alive even if the sending popup closes mid-write.
