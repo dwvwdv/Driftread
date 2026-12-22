@@ -376,7 +376,7 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 - backend `pytest`（含真 PostgreSQL）2104 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實來源的重抓結果
 
-## 階段二四〇：feed 項目的相對網址補成絕對網址（PR_TBD，2026-12-22）
+## 階段二四〇：feed 項目的相對網址補成絕對網址（PR #302，2026-12-22）
 
 ### 為什麼
 
