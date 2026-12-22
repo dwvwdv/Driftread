@@ -290,3 +290,19 @@ YouTube 頻道的 feed（Atom）以及不少影片、相片 feed 把唯一的說
 
 - backend `pytest`（含真 PostgreSQL）2117 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實 YouTube 頻道 feed 的抓取與文章頁的縮圖顯示
+
+## 階段二四五：podcast 單集用 iTunes 標籤補上摘要（PR_TBD，2026-12-22）
+
+### 為什麼
+
+不少 podcast feed 的單集沒有 `<description>`，介紹只寫在 `itunes:summary` 或 `itunes:subtitle`；這些單集入庫時沒有摘要，列表看不出每集在講什麼
+
+### 做了什麼
+
+- `rss_parser.py`：RSS 項目沒有摘要、正文，Media RSS 也沒有描述時，改用 `itunes:summary`，再沒有則 `itunes:subtitle`，同樣轉成純文字；本來就有 `<description>` 的單集不受影響
+- `docs/CRAWLER_OPERATIONS.md` 的「支援的格式」補上；測試覆蓋兩個標籤與已有描述時不覆蓋
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2118 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實 podcast feed 的抓取

@@ -18,6 +18,7 @@ CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
 DC_NS = "http://purl.org/dc/elements/1.1/"
 RSS1_NS = "http://purl.org/rss/1.0/"
 MEDIA_NS = "http://search.yahoo.com/mrss/"
+ITUNES_NS = "http://www.itunes.com/dtds/podcast-1.0.dtd"
 RDF_NS = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 
 # Everything between a tag's name and its closing `>`, quote-aware.
@@ -365,6 +366,11 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         summary = _plain_text(desc_html) or _plain_text(content)
         if not summary and not content:
             summary, content = _media_fallback(item)
+        if not summary and not content:
+            # Podcast episodes often describe themselves only in iTunes tags.
+            summary = _plain_text(_text(item.find(_tag(ITUNES_NS, "summary")))) or _plain_text(
+                _text(item.find(_tag(ITUNES_NS, "subtitle")))
+            )
         title = title or _fallback_title(summary)
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
