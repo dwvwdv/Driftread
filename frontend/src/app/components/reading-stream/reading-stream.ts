@@ -9,6 +9,7 @@ import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { dayLabel } from '../../shared/day-label';
+import { ignoreShortcut } from '../../shared/shortcuts';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
@@ -338,10 +339,7 @@ export class ReadingStream {
    * confirm dialog owns the keyboard then.
    */
   onKeydown(event: KeyboardEvent): void {
-    if (!this.auth.session() || event.defaultPrevented) return;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (this.isTypingTarget(event.target)) return;
-    if (this.document.querySelector('.cdk-overlay-pane')) return;
+    if (!this.auth.session() || ignoreShortcut(event, this.document)) return;
 
     const handled = this.handleKey(event.key);
     if (handled) event.preventDefault();
@@ -429,13 +427,6 @@ export class ReadingStream {
   private scrollIntoView(articleId: string): void {
     const el = this.document.getElementById(`stream-row-${articleId}`);
     el?.scrollIntoView?.({ block: 'nearest' });
-  }
-
-  private isTypingTarget(target: EventTarget | null): boolean {
-    if (!(target instanceof HTMLElement)) return false;
-    if (target.isContentEditable) return true;
-    const tag = target.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
   toggleRead(article: StreamArticle): void {

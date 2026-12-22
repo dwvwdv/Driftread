@@ -6,12 +6,14 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { RecommendedFeed } from '../../models';
 import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
+import { ignoreShortcut } from '../../shared/shortcuts';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
@@ -48,6 +50,7 @@ export class Recommendations implements OnInit, OnDestroy {
   private auth = inject(AuthService);
   private router = inject(Router);
   private toast = inject(ToastService);
+  private document = inject(DOCUMENT);
 
   /** The server's own cap, so one fetch lasts as long as possible. */
   private static readonly DECK_SIZE = 50;
@@ -122,9 +125,7 @@ export class Recommendations implements OnInit, OnDestroy {
 
   /** l 喜歡、d 不喜歡、x 跳過、o 看詳細 on the card on screen. */
   onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (ignoreShortcut(event, this.document)) return;
     const item = this.loading() || this.cooldown() > 0 || this.error() ? null : this.current;
     if (!item) return;
     switch (event.key) {

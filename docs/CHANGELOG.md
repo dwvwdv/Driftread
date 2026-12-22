@@ -248,3 +248,25 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - backend 全部通過（含本機 PostgreSQL 16，1977 項）；`routers/admin.py` 覆蓋率由 81% 升到 97%（本機 `coverage`，不進 CI）；`scripts/check_docs.py` 通過。
 
+## 階段一〇三：顯示過通知後，我的閱讀的快捷鍵不再全部失效（PR_TBD，2026-12-22）
+
+### 為什麼
+
+我的閱讀的快捷鍵在「有對話框開著」時會停用，判斷方式是頁面上有沒有 `.cdk-overlay-pane`。但通知（toast）也是 CDK overlay：第一則通知出現時建立、之後整個工作階段都保留，所以只要顯示過一次通知（例如按 `s` 跳出「已加入稍後讀」，或標記已讀失敗），j／k／m／s／o 等快捷鍵就全部沒反應，直到重新整理頁面。閱讀頁與猜你喜歡則完全沒有這道檢查，確認對話框開著時按鍵會穿過去。
+
+### 做了什麼
+
+- 新增 `frontend/src/app/shared/shortcuts.ts` 的 `ignoreShortcut()`：已被處理的事件、按著修飾鍵、在輸入欄位裡打字，或有對話框開著時略過。對話框改用 CDK 的 backdrop（`.cdk-overlay-backdrop`）判斷，只有模態對話框有 backdrop，通知沒有。
+- 我的閱讀、閱讀頁、猜你喜歡三頁都改用這個函式，原本各自複製的檢查拿掉。
+- 閱讀頁有快捷鍵的按鈕（切換已讀、稍後讀、上一篇、下一篇）加上 `aria-keyshortcuts`，螢幕閱讀器會念出對應的按鍵。
+
+### 沒做的事
+
+- 沒有新增快捷鍵，也沒有改通知元件本身（保留 host 是為了讓同一則通知只念一次）。
+
+### 驗證
+
+- 前端 `ng test` 全部通過（749 項）：新增 `shortcuts.spec.ts`，`reading-stream.spec.ts` 以真的 CDK Overlay 建立無 backdrop 的通知 host 與有 backdrop 的對話框，確認前者不影響快捷鍵、後者會停用、關閉後恢復；舊的判斷方式在這項測試會失敗。
+- `ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器操作。
+

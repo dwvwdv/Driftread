@@ -6,6 +6,9 @@ import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { Overlay } from '@angular/cdk/overlay';
+import { ComponentPortal } from '@angular/cdk/portal';
+import { Component } from '@angular/core';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { ToastService } from '../../ui/toast/toast';
 import { PaginatedStream, StreamArticle, UNFILED_FOLDER, UnreadSummary, UserFolder } from '../../models';
@@ -346,6 +349,26 @@ describe('ReadingStream', () => {
       page.onKeydown(key('j'));
       page.onKeydown(key('m', { metaKey: true }));
       expect(stream.items()[0].is_read).toBe(false);
+    });
+
+    it('keeps working once a toast has been shown, stops while a modal is open', () => {
+      const { page } = setup();
+      const overlay = TestBed.inject(Overlay);
+      // The toast host: a backdrop-less overlay kept for the rest of the session.
+      const toastHost = overlay.create({ hasBackdrop: false });
+      toastHost.attach(new ComponentPortal(OverlayProbe));
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('a');
+
+      const modal = overlay.create({ hasBackdrop: true });
+      modal.attach(new ComponentPortal(OverlayProbe));
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('a');
+
+      modal.dispose();
+      page.onKeydown(key('j'));
+      expect(page.selectedId()).toBe('b');
+      toastHost.dispose();
     });
 
     it('selection follows the article, not the index, when hide-read filters the list', () => {
@@ -691,3 +714,6 @@ describe('ReadingStream day headings', () => {
     expect(headings).toEqual(['今天', '昨天']);
   });
 });
+
+@Component({ selector: 'ob-overlay-probe', template: '' })
+class OverlayProbe {}
