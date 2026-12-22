@@ -9,6 +9,7 @@ websearch 語法（引號片語、開頭的 -、or）照舊。設計與限制見
 """
 from __future__ import annotations
 
+import html
 import re
 
 _CJK_RANGES = (
@@ -74,3 +75,52 @@ def websearch_query(query: str) -> str:
         else:
             parts[i] = _WORD.sub(_rewrite_word, part)
     return '"'.join(parts)
+
+
+def cjk_terms(query: str) -> list[str]:
+    """CJK runs the query asks for, longest first: what a snippet should show
+    highlighted. A word negated with a leading - outside quotes is left out,
+    since a result never contains it."""
+    terms: set[str] = set()
+    for i, part in enumerate(query.split('"')):
+        words = [part] if i % 2 else [w for w in part.split() if not w.startswith("-")]
+        for word in words:
+            run = ""
+            for ch in word + " ":
+                if is_cjk(ch):
+                    run += ch
+                elif run:
+                    terms.add(run)
+                    run = ""
+    return sorted(terms, key=len, reverse=True)
+
+
+def cjk_snippet(text: str | None, query: str, *, before: int = 30, width: int = 100) -> str | None:
+    """A snippet around the first CJK term of the query in `text`, with each
+    term wrapped in <b>…</b> the way ts_headline marks a match.
+
+    ts_headline parses the original text, where a run of Han characters is a
+    single word, so it never finds the bigrams the index matched and returns
+    the start of the summary unmarked. The text around the match is
+    HTML-escaped: the frontend decodes entities and only treats <b> as markup
+    (shared/highlight.ts). Returns None when no term occurs in `text`, so the
+    caller keeps whatever ts_headline produced."""
+    terms = cjk_terms(query)
+    if not text or not terms:
+        return None
+    hits = [text.find(t) for t in terms if t in text]
+    if not hits:
+        return None
+    start = max(0, min(hits) - before)
+    end = min(len(text), start + width)
+    window = text[start:end]
+    pattern = re.compile("|".join(map(re.escape, terms)))
+    out: list[str] = ["…" if start else ""]
+    last = 0
+    for match in pattern.finditer(window):
+        out.append(html.escape(window[last:match.start()], quote=False))
+        out.append(f"<b>{html.escape(match.group(), quote=False)}</b>")
+        last = match.end()
+    out.append(html.escape(window[last:], quote=False))
+    out.append("…" if end < len(text) else "")
+    return "".join(out)

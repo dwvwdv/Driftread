@@ -12,13 +12,26 @@ from models import (
     PaginatedFeedSearchResults,
 )
 from rate_limit import rate_limit
-from services.search_text import websearch_query
+from rss_parser import _plain_text
+from services.search_text import cjk_snippet, websearch_query
 from utils import (decode_rank_cursor, encode_rank_cursor, cursor_scope,
                    decode_scoped_cursor, encode_scoped_cursor)
 
 router = APIRouter(prefix="/search", tags=["search"])
 
 _MAX_QUERY_LEN = 200
+
+
+def _with_cjk_snippet(item, text: str | None, q: str):
+    """Replace an unmarked ts_headline snippet with one around the CJK match
+    (services/search_text.py::cjk_snippet). A snippet that already marks a
+    match, such as an English word in the same query, is kept."""
+    if item.snippet and "<b>" in item.snippet:
+        return item
+    snippet = cjk_snippet(text, q)
+    if snippet:
+        item.snippet = snippet
+    return item
 
 
 # Both routes below are public and, per query, rank *and* headline every
@@ -81,7 +94,7 @@ def search_articles(
     function = "search_subscribed_publications" if subscribed_only else "search_publications"
     result = db.rpc(function, params).execute()
 
-    items = [ArticleSearchResult(**row) for row in result.data]
+    items = [_with_cjk_snippet(ArticleSearchResult(**row), row.get("summary"), q) for row in result.data]
     next_cursor = None
     if len(items) == limit:
         last = items[-1]
@@ -128,7 +141,8 @@ def search_feeds(
         },
     ).execute()
 
-    items = [FeedSearchResult(**row) for row in result.data]
+    items = [_with_cjk_snippet(FeedSearchResult(**row), _plain_text(row.get("description")), q)
+             for row in result.data]
     next_cursor = None
     if len(items) == limit:
         last = items[-1]

@@ -380,3 +380,26 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - backend `pytest`（含真 PostgreSQL，2076 passed，4 skipped）；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫套用（重寫 `articles`／`feeds` 兩張表，部署由使用者執行）
+
+## 階段一九七：中文搜尋結果的摘要片段標出命中的詞（PR_TBD，2026-12-22）
+
+### 為什麼
+
+階段一九六讓中文詞找得到文章，但命中摘要由 `ts_headline` 產生，它照原文斷詞，一整段漢字仍是一個詞，認不得二元詞，所以中文結果只顯示摘要開頭、沒有任何粗體。讀者看不出這篇為什麼符合，詞出現在摘要後段時更是完全看不到
+
+### 做了什麼
+
+- `services/search_text.py` 新增 `cjk_terms()`（查詢裡的中文詞，略過開頭是 `-` 的否定詞）與 `cjk_snippet()`：在文字中找第一個中文詞，取前 30 字起約 100 字，每個中文詞以 `<b>` 標示，其餘文字做 HTML 跳脫，前後被截斷時補「…」
+- `routers/search.py` 的文章與來源搜尋在片段沒有任何 `<b>` 時改用它：文章用回傳的摘要，來源用 `rss_parser._plain_text()` 去掉標籤後的描述。片段已經標了其他詞（例如同一查詢的英文字）就保留；文字裡沒有這個詞（只命中標題）時維持原片段
+- 前端不用改：`shared/highlight.ts` 原本就只把 `<b>` 當標示並解開 entity
+- FEATURES 的「全文搜尋」限制說明一併更新
+
+### 沒做的事
+
+- 混合查詢裡 `ts_headline` 已經標了英文字時，中文詞不會另外標示
+- MCP `search` 不回傳片段，不受影響
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL，2083 passed，4 skipped）與 `scripts/check_docs.py` 通過；新增 `tests/test_search.py` 兩個端點案例與 `tests/test_search_text.py` 的切片、標示、跳脫案例
+- 未驗證：實際瀏覽器畫面
