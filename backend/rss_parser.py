@@ -287,6 +287,22 @@ def _atom_html(el: ET.Element | None) -> str | None:
     return "".join(f"<p>{html_lib.escape(part.strip())}</p>" for part in re.split(r"\n\s*\n", text) if part.strip())
 
 
+def _feed_title(title: str | None, website_url: str | None) -> str:
+    """A source's name: its own title, else its site's host name.
+
+    A feed without a channel title used to be catalogued as "Untitled", one
+    of possibly many; the host ("blog.example.com") at least tells sources
+    apart and says where they come from.
+    """
+    if title:
+        return title
+    try:
+        host = urlsplit(website_url or "").hostname
+    except ValueError:
+        host = None
+    return host.removeprefix("www.") if host else "Untitled"
+
+
 def _title_text(el: ET.Element | None) -> str | None:
     """A title as plain text.
 
@@ -386,7 +402,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         raise ValueError("No <channel> element found")
 
     feed = ParsedFeed(
-        title=_title_text(channel.find("title")) or "Untitled",
+        title=_feed_title(_title_text(channel.find("title")), _text(channel.find("link"))),
         url=_text(channel.find("link")) or "",
         description=_text(channel.find("description")),
         website_url=_text(channel.find("link")),
@@ -448,7 +464,7 @@ def _parse_rdf(root: ET.Element) -> ParsedFeed:
         raise ValueError("No <channel> element found")
     website_url = _text(channel.find(_tag(ns, "link")))
     feed = ParsedFeed(
-        title=_title_text(channel.find(_tag(ns, "title"))) or "Untitled",
+        title=_feed_title(_title_text(channel.find(_tag(ns, "title"))), website_url),
         url=website_url or "",
         description=_text(channel.find(_tag(ns, "description"))),
         website_url=website_url,
@@ -512,7 +528,7 @@ def _parse_json_feed(text: str) -> ParsedFeed:
         raise ValueError("Not a JSON Feed")
     website_url = _json_str(data.get("home_page_url"))
     feed = ParsedFeed(
-        title=_plain_text(_json_str(data.get("title"))) or "Untitled",
+        title=_feed_title(_plain_text(_json_str(data.get("title"))), website_url),
         url=website_url or "",
         description=_json_str(data.get("description")),
         website_url=website_url,
@@ -554,13 +570,13 @@ def _parse_json_feed(text: str) -> ParsedFeed:
 
 def _parse_atom(root: ET.Element) -> ParsedFeed:
     ns = ATOM_NS
-    title = _title_text(root.find(_tag(ns, "title"))) or "Untitled"
     website_url = None
     for link_el in root.findall(_tag(ns, "link")):
         rel = link_el.get("rel", "alternate")
         if rel == "alternate":
             website_url = link_el.get("href")
             break
+    title = _feed_title(_title_text(root.find(_tag(ns, "title"))), website_url)
     subtitle = _text(root.find(_tag(ns, "subtitle")))
 
     feed = ParsedFeed(

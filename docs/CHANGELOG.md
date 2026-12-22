@@ -294,3 +294,19 @@ Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影�
 
 - backend `pytest`（含真 PostgreSQL）2121 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：匯入實際 RSS 閱讀器後的顯示
+
+## 階段二五五：沒有標題的來源以網站主機名稱命名（PR #317，2026-12-22）
+
+### 為什麼
+
+channel 沒有 `<title>` 的 feed 匯入後一律叫「Untitled」，目錄、我的訂閱與搜尋裡可能有好幾個同名來源，看不出各自是哪個網站
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_feed_title()`：RSS 2.0、RSS 1.0、Atom 與 JSON Feed 的來源標題空白時，改用網站網址的主機名稱（去掉 `www.`），連網站網址都沒有才是 `Untitled`
+- 來源標題在匯入時寫入，已存在的來源不受影響
+- `docs/CRAWLER_OPERATIONS.md` 補上；測試覆蓋 RSS、Atom 與完全沒有網址的情況
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2122 passed、4 skipped；`scripts/check_docs.py` 通過

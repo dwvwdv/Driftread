@@ -46,6 +46,8 @@ RSS 2.0、Atom、JSON Feed 1.0／1.1（以 `{` 開頭的內容；`content_html` 
 
 ## 標題、作者與文章網址
 
+來源本身沒有標題時，以網站網址的主機名稱（去掉 `www.`）命名，連網站網址都沒有才是 `Untitled`。
+
 項目的 `<link>`（Atom 的 link `href`）若是相對路徑（`/2024/05/post/`），`_absolute_link()` 以來源的網站網址（RSS 的 channel `<link>`、Atom 的 alternate link）補成絕對網址；只在網站網址是 http(s) 時處理，`<guid>`、Atom `<id>` 與已有 scheme 的網址不動。
 
 
