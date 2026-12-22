@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe, DOCUMENT } from '@angular/common';
+import { DatePipe, DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,7 +12,7 @@ import {
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
-import { ReadingProgressService } from '../../services/reading-progress';
+import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ReadingStreamService, streamTime } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
 import { BookmarkType, StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
@@ -40,19 +40,13 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-reading-stream',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, DecimalPipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty, ObPageHeader, ObStat],
+  imports: [ReadProgressChip, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty, ObPageHeader, ObStat],
   templateUrl: './reading-stream.html',
   styleUrl: './reading-stream.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class ReadingStream {
   protected auth = inject(AuthService);
-  private progress = inject(ReadingProgressService);
-
-  /** How far the reader got in an article they left half read, for its row. */
-  progressOf(articleId: string): number | null {
-    return this.progress.get(this.auth.session()?.user?.id ?? null, articleId);
-  }
   protected stream = inject(ReadingStreamService);
   private confirm = inject(ConfirmService);
   private toast = inject(ToastService);

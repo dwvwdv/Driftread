@@ -427,3 +427,24 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - 前端 `ng test`（886 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中進度條與頁首的重疊
+
+## 階段一八九：信息源頁、搜尋與每日閱讀的列表也標出讀到一半的文章（PR_TBD，2026-12-22）
+
+### 為什麼
+
+階段一八二只在我的閱讀與收藏標出「讀到 N%」，信息源頁、搜尋結果與每日閱讀看不出哪幾篇讀到一半；而且兩個頁面各自寫了一份同樣的查詢與模板
+
+### 做了什麼
+
+- 新增 `shared/read-progress-chip.ts` 的 `ReadProgressChip`（`<app-read-progress [articleId]>`），依目前讀者查 `ReadingProgressService`，有位置才顯示「讀到 N%」
+- 我的閱讀與收藏改用它，移除各自的 `progressOf()`；信息源頁（登入時）、搜尋的文章結果與每日閱讀的列也加上
+- FEATURES 的 `/articles/:id` 改寫；spec 覆蓋元件顯示、換文章與其他讀者不顯示，原本兩頁的測試照舊通過
+
+### 沒做的事
+
+- 離線閱讀的列表沒有加，那裡的讀者可能是另一個離線帳號
+
+### 驗證
+
+- 前端 `ng test`（888 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中的列表版面
