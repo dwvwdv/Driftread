@@ -875,6 +875,29 @@ describe('MyFeeds stale-response handling', () => {
     });
   });
 
+  describe('來源排序', () => {
+    it('orders each folder by name or by unread count, ties keeping the subscribed order', () => {
+      const page = setup({
+        listSubscriptions: () =>
+          of([
+            { ...feed('a'), title: 'Zeta' },
+            { ...feed('b'), title: 'Alpha', custom_title: 'Mango' },
+            { ...feed('c'), title: 'Beta' },
+          ]),
+        feedCounts: [
+          { feed_id: 'a', feed_title: 'Zeta', unread_count: 2 },
+          { feed_id: 'c', feed_title: 'Beta', unread_count: 9 },
+        ],
+      });
+      detect();
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b', 'c']);
+      page.sort.set('name');
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['c', 'b', 'a']); // Beta, Mango, Zeta
+      page.sort.set('unread');
+      expect(page.groups().unfiled.map((f) => f.id)).toEqual(['c', 'a', 'b']);
+    });
+  });
+
   describe('篩選來源', () => {
     it('narrows by the reader\'s name or the address and hides folders left empty', () => {
       const page = setup({
@@ -1087,6 +1110,20 @@ describe('MyFeeds filter in the URL', () => {
     expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ only: 'attention' });
     page.toggleAttentionOnly();
     expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ only: null });
+  });
+
+  it('opens with the linked sort and writes a new one back, keeping the filter', () => {
+    const { page, navigate } = setup({ sort: 'unread' });
+    expect(page.sort()).toBe('unread');
+    page.setSort('name');
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({
+      queryParams: { sort: 'name' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    page.setSort('added');
+    expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ sort: null });
+    expect(setup({ sort: 'bogus' }).page.sort()).toBe('added');
   });
 
   it('starts a switched-to account unfiltered', () => {

@@ -140,18 +140,28 @@
       <a class="ob-btn ob-btn--primary" routerLink="/">去信息源看看</a>
     </ob-empty>
   } @else {
-    <label class="name-filter">
-      <span class="ob-visually-hidden">篩選來源</span>
-      <input
-        class="ob-input"
-        type="search"
-        placeholder="篩選來源名稱或網址"
-        maxlength="100"
-        [value]="nameFilter()"
-        (input)="nameFilter.set($any($event.target).value)"
-        (keydown.escape)="nameFilter.set('')"
-      />
-    </label>
+    <div class="list-tools">
+      <label class="name-filter">
+        <span class="ob-visually-hidden">篩選來源</span>
+        <input
+          class="ob-input"
+          type="search"
+          placeholder="篩選來源名稱或網址"
+          maxlength="100"
+          [value]="nameFilter()"
+          (input)="nameFilter.set($any($event.target).value)"
+          (keydown.escape)="nameFilter.set('')"
+        />
+      </label>
+      <label class="sort">
+        <span class="ob-visually-hidden">來源排序</span>
+        <select class="ob-select" [value]="sort()" (change)="setSort($any($event.target).value)">
+          <option value="added">依訂閱順序</option>
+          <option value="name">依名稱</option>
+          <option value="unread">未讀多的在前</option>
+        </select>
+      </label>
+    </div>
     @if (nameFilter().trim() && groups().unfiled.length === 0 && !hasFolderMatches()) {
       <p class="folder-empty" role="status">沒有名稱或網址包含「{{ nameFilter().trim() }}」的來源。</p>
     }
