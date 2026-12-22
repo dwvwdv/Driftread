@@ -17,6 +17,7 @@ from models import (
     FeedUnreadCount,
     MarkAllReadRequest,
     MarkAllReadResult,
+    PaginatedBookmarks,
     PaginatedReads,
     PaginatedStream,
     ReadReceipt,
@@ -400,6 +401,42 @@ def list_bookmarks(
     }).execute()
     return [ArticleSummary(**row) for row in rows.data]
 
+
+
+@router.get("/bookmarks/page", response_model=PaginatedBookmarks)
+def list_bookmarks_page(
+    bookmark_type: str = Query("favorite"),
+    cursor: str | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    user: AuthUser = Depends(get_current_user),
+    db: Client = Depends(get_client),
+) -> PaginatedBookmarks:
+    """Keyset pages of the caller's bookmarks, newest saved first.
+
+    The cursor is the last row's (bookmarked_at, article_id) and is bound to
+    the caller and the bookmark type, so it cannot be replayed on the other
+    tab or by another account.
+    """
+    if bookmark_type not in ("favorite", "read_later"):
+        raise HTTPException(status_code=400, detail="Invalid bookmark_type")
+    scope = cursor_scope("bookmarks", user_id=user.id, bookmark_type=bookmark_type)
+    position = _decode_cursor_or_400(cursor, scope) if cursor else None
+    params = {"p_user_id": user.id, "p_bookmark_type": bookmark_type, "p_limit": limit}
+    if position:
+        params["p_cursor_created_at"], params["p_cursor_article_id"] = position
+    rows = db.rpc("list_bookmark_publications_page", params).execute().data or []
+    items = [ArticleSummary(**row) for row in rows]
+    next_cursor = (
+        encode_scoped_cursor(
+            encode_keyset_cursor(
+                datetime.fromisoformat(str(rows[-1]["bookmarked_at"])), rows[-1]["id"],
+            ),
+            scope,
+        )
+        if len(rows) == limit
+        else None
+    )
+    return PaginatedBookmarks(items=items, next_cursor=next_cursor)
 
 
 @router.get("/articles/{article_id}/bookmarks", response_model=BookmarkState)

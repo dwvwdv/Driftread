@@ -41,6 +41,15 @@ export class Bookmarks {
   tabIndex = signal(0);
   items = signal<ArticleSummary[]>([]);
   loading = signal(false);
+  loadingMore = signal(false);
+  nextCursor = signal<string | null>(null);
+
+  /**
+   * Bumped by every fresh load (tab switch, account change). A page that lands
+   * after the list it belonged to was replaced is dropped instead of being
+   * shown under the wrong tab or appended to the new list.
+   */
+  private generation = 0;
 
   /**
    * Rows with the preview text derived once per list, rather than calling
@@ -86,14 +95,43 @@ export class Bookmarks {
   }
 
   load(): void {
+    const generation = ++this.generation;
     this.loading.set(true);
-    this.me.listBookmarks(this.tab).subscribe({
-      next: (articles) => {
-        this.items.set(articles);
+    this.loadingMore.set(false);
+    this.nextCursor.set(null);
+    this.me.listBookmarksPage(this.tab).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        this.items.set(page.items);
+        this.nextCursor.set(page.next_cursor);
         this.loading.set(false);
       },
       error: (e: unknown) => {
+        if (generation !== this.generation) return;
         this.loading.set(false);
+        this.toast.danger(apiMessage(e, '讀取失敗'));
+      },
+    });
+  }
+
+  loadMore(): void {
+    const cursor = this.nextCursor();
+    if (!cursor || this.loadingMore() || this.loading()) return;
+    const generation = this.generation;
+    this.loadingMore.set(true);
+    this.me.listBookmarksPage(this.tab, cursor).subscribe({
+      next: (page) => {
+        if (generation !== this.generation) return;
+        // A row removed on this page can't come back, but an id already shown
+        // (re-saved between pages, so its position moved) is skipped.
+        const seen = new Set(this.items().map((a) => a.id));
+        this.items.update((list) => [...list, ...page.items.filter((a) => !seen.has(a.id))]);
+        this.nextCursor.set(page.next_cursor);
+        this.loadingMore.set(false);
+      },
+      error: (e: unknown) => {
+        if (generation !== this.generation) return;
+        this.loadingMore.set(false);
         this.toast.danger(apiMessage(e, '讀取失敗'));
       },
     });

@@ -45,6 +45,18 @@
           </ob-list-row>
         }
       </div>
+      @if (nextCursor()) {
+        <div class="load-more">
+          <button
+            type="button"
+            class="ob-btn ob-btn--subtle"
+            [disabled]="loadingMore()"
+            (click)="loadMore()"
+          >
+            {{ loadingMore() ? '載入中…' : '載入更多' }}
+          </button>
+        </div>
+      }
     }
   </ob-tabs>
 }

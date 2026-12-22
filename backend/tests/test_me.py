@@ -253,6 +253,68 @@ def test_list_bookmarks_omits_article_content(client):
     assert mock_db.rpc.call_args[0] == ("list_bookmark_publications", {"p_user_id": "user-abc", "p_bookmark_type": "favorite"})
 
 
+def _bookmark_row(article_id, bookmarked_at):
+    return {
+        "id": article_id,
+        "feed_id": "22222222-2222-2222-2222-222222222222",
+        "title": "Saved",
+        "url": "https://example.com/a",
+        "bookmarked_at": bookmarked_at,
+    }
+
+
+def test_bookmark_page_returns_cursor_only_when_full(client):
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    rows = [
+        _bookmark_row("11111111-1111-1111-1111-111111111111", "2026-12-11T10:00:00.123456+00:00"),
+        _bookmark_row("33333333-3333-3333-3333-333333333333", "2026-12-10T10:00:00+00:00"),
+    ]
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=rows)
+    resp = c.get("/api/me/bookmarks/page", params={"limit": 2, "bookmark_type": "read_later"}, headers=headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert [item["id"] for item in body["items"]] == [r["id"] for r in rows]
+    assert "bookmarked_at" not in body["items"][0]
+    assert body["next_cursor"]
+    assert mock_db.rpc.call_args[0] == ("list_bookmark_publications_page", {
+        "p_user_id": "user-abc", "p_bookmark_type": "read_later", "p_limit": 2,
+    })
+
+    # The cursor resumes after the last row, microseconds intact.
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=rows[:1])
+    resp = c.get("/api/me/bookmarks/page", params={
+        "limit": 2, "bookmark_type": "read_later", "cursor": body["next_cursor"],
+    }, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["next_cursor"] is None
+    params = mock_db.rpc.call_args[0][1]
+    assert params["p_cursor_article_id"] == "33333333-3333-3333-3333-333333333333"
+    assert params["p_cursor_created_at"] == "2026-12-10T10:00:00+00:00"
+
+
+def test_bookmark_page_cursor_is_bound_to_type(client):
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[
+        _bookmark_row("11111111-1111-1111-1111-111111111111", "2026-12-11T10:00:00+00:00"),
+    ])
+    cursor = c.get("/api/me/bookmarks/page", params={"limit": 1}, headers=headers).json()["next_cursor"]
+    resp = c.get("/api/me/bookmarks/page", params={
+        "limit": 1, "bookmark_type": "read_later", "cursor": cursor,
+    }, headers=headers)
+    assert resp.status_code == 400
+
+
+def test_bookmark_page_validation(client):
+    c, _ = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    assert c.get("/api/me/bookmarks/page", params={"bookmark_type": "x"}, headers=headers).status_code == 400
+    assert c.get("/api/me/bookmarks/page", params={"limit": 101}, headers=headers).status_code == 422
+    assert c.get("/api/me/bookmarks/page", params={"cursor": "garbage"}, headers=headers).status_code == 400
+    assert c.get("/api/me/bookmarks/page").status_code == 401
+
+
 def test_bookmark_state_reports_each_type(client):
     c, mock_db = client
     chain = mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value

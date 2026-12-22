@@ -189,6 +189,12 @@ class ArticleSummary(BaseModel):
     current_revision_id: UUID | None = None
 
 
+class PaginatedBookmarks(BaseModel):
+    """GET /me/bookmarks/page: newest bookmark first, keyset paged."""
+    items: list[ArticleSummary]
+    next_cursor: str | None = None
+
+
 class FeedWithArticles(Feed):
     articles: list[ArticleSummary] = []
 
