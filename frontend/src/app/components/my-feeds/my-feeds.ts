@@ -54,6 +54,11 @@ export class MyFeeds {
     () => new Map(this.stream.feedCounts().map((f) => [f.feed_id, f.unread_count])),
   );
 
+  /** The name the reader sees on the card: their own, else the catalog title. */
+  feedName(feed: SubscribedFeed): string {
+    return feed.custom_title || feed.title;
+  }
+
   unreadFor(feedId: string): number {
     return this.unreadByFeed().get(feedId) ?? 0;
   }

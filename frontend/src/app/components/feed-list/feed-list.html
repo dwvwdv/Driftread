@@ -94,6 +94,7 @@
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm subscribe-btn"
               [disabled]="isSubscribePending(feed.id)"
+              [attr.aria-label]="'訂閱「' + feed.title + '」'"
               (click)="quickSubscribe(feed)"
             >
               <ob-icon name="plus" [size]="12" />

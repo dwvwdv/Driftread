@@ -483,13 +483,22 @@ describe('MyFeeds stale-response handling', () => {
       Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="/me/stream?feed="]'));
     const [a, b] = readLinks();
     expect(a.querySelector('.unread')?.textContent?.trim()).toBe('12');
-    expect(a.getAttribute('aria-label')).toBe('閱讀，12 篇未讀');
+    expect(a.getAttribute('aria-label')).toBe('閱讀「Feed a」，12 篇未讀');
     expect(b.querySelector('.unread')).toBeNull();
-    expect(b.getAttribute('aria-label')).toBeNull();
+    expect(b.getAttribute('aria-label')).toBe('閱讀「Feed b」');
 
     feedCounts.set([{ feed_id: 'a', feed_title: 'Feed a', unread_count: 11 }]);
     detect();
     expect(readLinks()[0].querySelector('.unread')?.textContent?.trim()).toBe('11');
+  });
+
+  it('names the source in every card action for screen readers', () => {
+    setup({ listSubscriptions: () => of([{ ...feed('a'), custom_title: '我的 A' }]) });
+    detect();
+    const labels = Array.from(root.querySelectorAll<HTMLElement>('.foot [aria-label]')).map((el) =>
+      el.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['閱讀「我的 A」', '重新命名「我的 A」', '靜音「我的 A」', '取消訂閱「我的 A」']);
   });
 
   it('unmutes an already-muted feed', () => {
