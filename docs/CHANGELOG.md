@@ -600,6 +600,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - 新增 `tests/test_backfill_postgres.py`（真 PostgreSQL）：把批次大小調到 2、放 5 筆，讓迴圈中途與結尾的寫回都跑到；驗證含標記的摘要變純文字並把原文搬進 `content`、已有正文的保留正文、純文字的不動、ledger 留一筆；之後再寫回標記內容並重跑，確認不會再改。另一項驗證沒有 `DATABASE_URL` 時只記錄警告。
 - `backfill.py` 的覆蓋率從 51% 到 95%。沒有改程式碼。
+- `backend/.gitignore` 加上 `.coverage`，本機量測覆蓋率的產物不會被誤提交。
 
 ### 驗證
 
