@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   ArticleSummary,
+  BookmarkMembership,
   BookmarkState,
   PaginatedBookmarks,
   BookmarkType,
@@ -168,6 +169,13 @@ export class MeService {
     let params = new HttpParams().set('bookmark_type', bookmarkType).set('limit', 50);
     if (cursor) params = params.set('cursor', cursor);
     return this.http.get<PaginatedBookmarks>(`${this.base}/me/bookmarks/page`, { params });
+  }
+
+  /** Bookmark membership for up to 200 article ids (one list page). */
+  bookmarkLookup(articleIds: readonly string[]): Observable<BookmarkMembership> {
+    return this.http.post<BookmarkMembership>(`${this.base}/me/bookmarks/lookup`, {
+      article_ids: articleIds,
+    });
   }
 
   bookmarkState(articleId: string): Observable<BookmarkState> {

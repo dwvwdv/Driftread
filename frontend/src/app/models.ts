@@ -254,6 +254,12 @@ export interface PaginatedBookmarks {
   next_cursor: string | null;
 }
 
+/** POST /me/bookmarks/lookup: which of the given ids are in each type. */
+export interface BookmarkMembership {
+  favorite: string[];
+  read_later: string[];
+}
+
 /** GET /me/articles/{id}/bookmarks: the caller's membership for one article. */
 export interface BookmarkState {
   favorite: boolean;

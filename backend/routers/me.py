@@ -10,6 +10,8 @@ from models import (
     ArticleSummary,
     Bookmark,
     BookmarkCreate,
+    BookmarkLookup,
+    BookmarkMembership,
     BookmarkState,
     DuplicateSubscription,
     FeedFeedback,
@@ -437,6 +439,38 @@ def list_bookmarks_page(
         else None
     )
     return PaginatedBookmarks(items=items, next_cursor=next_cursor)
+
+
+@router.post("/bookmarks/lookup", response_model=BookmarkMembership)
+def bookmark_lookup(
+    body: BookmarkLookup,
+    user: AuthUser = Depends(get_current_user),
+    db: Client = Depends(get_client),
+) -> BookmarkMembership:
+    """Bookmark membership for the articles one list page shows.
+
+    The reading stream's rows carry no bookmark state (its RPCs keep their
+    return contract), so the list asks for it here in one round trip. At most
+    200 ids, scoped to the caller; ids that aren't bookmarked, or don't exist,
+    simply aren't returned.
+    """
+    ids = sorted({str(article_id) for article_id in body.article_ids})
+    if not ids:
+        return BookmarkMembership()
+    rows = (
+        db.table("user_bookmarks")
+        .select("article_id,bookmark_type")
+        .eq("user_id", user.id)
+        .in_("article_id", ids)
+        .execute()
+    ).data or []
+    membership = BookmarkMembership()
+    for row in rows:
+        if row.get("bookmark_type") == "favorite":
+            membership.favorite.append(row["article_id"])
+        elif row.get("bookmark_type") == "read_later":
+            membership.read_later.append(row["article_id"])
+    return membership
 
 
 @router.get("/articles/{article_id}/bookmarks", response_model=BookmarkState)

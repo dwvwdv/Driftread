@@ -1,5 +1,5 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
@@ -108,7 +108,7 @@ export class ReadingStream {
     { keys: 'o 或 Enter', label: '開啟選取的文章' },
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀' },
-    { keys: 's', label: '加入稍後讀' },
+    { keys: 's', label: '加入／移出稍後讀' },
     { keys: 'r', label: '重新整理' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '取消選取' },
@@ -141,13 +141,20 @@ export class ReadingStream {
       const userId = this.auth.session()?.user?.id ?? null;
       if (!userId) {
         this.loadedFor = null;
-        this.savedIds.set(new Set());
+        this.resetSaved();
         return;
       }
       if (this.loadedFor === userId) return;
-      if (this.loadedFor !== null) this.savedIds.set(new Set());
+      if (this.loadedFor !== null) this.resetSaved();
       this.loadedFor = userId;
       this.initialLoad();
+    });
+
+    // Look up 稍後讀 for rows as they appear (first page, load more, reloads).
+    effect(() => {
+      const items = this.stream.items();
+      if (!this.auth.session()?.user?.id) return;
+      untracked(() => this.lookUpSaved(items));
     });
   }
 
@@ -428,30 +435,76 @@ export class ReadingStream {
   }
 
   /**
-   * Article ids saved to 稍後讀 from this page, and ones whose save is still in
-   * flight. The stream rows carry no bookmark state, so this only marks what
-   * the reader saved here; saving is an idempotent upsert, so pressing it on
-   * an article that was already saved elsewhere does no harm.
+   * The reader's 稍後讀 membership for the rows on screen. The stream RPCs
+   * carry no bookmark state, so each newly shown row is looked up once
+   * (POST /me/bookmarks/lookup, up to 200 ids a request); a toggle from this
+   * page updates it optimistically.
    */
   savedIds = signal<ReadonlySet<string>>(new Set());
   savingIds = signal<ReadonlySet<string>>(new Set());
+  /** Row ids already looked up (or being looked up) for the current reader. */
+  private lookedUp = new Set<string>();
+  /** Bumped per reader, so a lookup answered after a switch is dropped. */
+  private lookupGeneration = 0;
 
-  /** Triage from the list: keep an article for later without opening it. */
+  private resetSaved(): void {
+    this.lookupGeneration++;
+    this.lookedUp = new Set();
+    this.savedIds.set(new Set());
+    this.savingIds.set(new Set());
+  }
+
+  private lookUpSaved(items: readonly StreamArticle[]): void {
+    const ids = items.map((a) => a.id).filter((id) => !this.lookedUp.has(id));
+    if (ids.length === 0) return;
+    const generation = this.lookupGeneration;
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      chunk.forEach((id) => this.lookedUp.add(id));
+      this.me.bookmarkLookup(chunk).subscribe({
+        next: (membership) => {
+          if (generation !== this.lookupGeneration) return;
+          const saved = new Set(membership.read_later);
+          this.savedIds.update((current) => {
+            const next = new Set(current);
+            for (const id of chunk) {
+              // A toggle in flight is the reader's newer intent.
+              if (this.savingIds().has(id)) continue;
+              if (saved.has(id)) next.add(id);
+              else next.delete(id);
+            }
+            return next;
+          });
+        },
+        // Unknown state just leaves the button as 加入; allow a later retry.
+        error: () => chunk.forEach((id) => this.lookedUp.delete(id)),
+      });
+    }
+  }
+
+  /** Triage from the list: keep an article for later, or take it back out,
+   * without opening it (which would mark it read). */
   saveForLater(article: StreamArticle): void {
     const id = article.id;
-    if (this.savedIds().has(id) || this.savingIds().has(id)) return;
+    if (this.savingIds().has(id)) return;
+    const wasSaved = this.savedIds().has(id);
+    const generation = this.lookupGeneration;
     this.savingIds.update((ids) => new Set(ids).add(id));
-    const owner = this.auth.session()?.user?.id ?? null;
-    this.me.addBookmark(id, 'read_later').subscribe({
+    this.savedIds.update((ids) => (wasSaved ? without(ids, id) : new Set(ids).add(id)));
+    const request = wasSaved
+      ? this.me.removeBookmark(id, 'read_later')
+      : this.me.addBookmark(id, 'read_later');
+    request.subscribe({
       next: () => {
+        if (generation !== this.lookupGeneration) return;
         this.savingIds.update((ids) => without(ids, id));
-        if (owner !== (this.auth.session()?.user?.id ?? null)) return;
-        this.savedIds.update((ids) => new Set(ids).add(id));
-        this.toast.info('已加入稍後讀');
+        this.toast.info(wasSaved ? '已移出稍後讀' : '已加入稍後讀');
       },
       error: (e: unknown) => {
+        if (generation !== this.lookupGeneration) return;
         this.savingIds.update((ids) => without(ids, id));
-        this.toast.danger(apiMessage(e, '加入稍後讀失敗'));
+        this.savedIds.update((ids) => (wasSaved ? new Set(ids).add(id) : without(ids, id)));
+        this.toast.danger(apiMessage(e, wasSaved ? '移出稍後讀失敗' : '加入稍後讀失敗'));
       },
     });
   }
