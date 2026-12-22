@@ -18,7 +18,9 @@ import { isHistoryNavigation } from '../../shared/page-memory';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ListKeys } from '../../shared/list-keys';
+import { ListKey, ListKeys } from '../../shared/list-keys';
+import { ReadEvents } from '../../services/read-events';
+import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
@@ -38,7 +40,7 @@ const MAX_REFRESH = 100;
 @Component({
   selector: 'app-bookmarks',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, ListKeys, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
+  imports: [ReadProgressChip, ListKeys, ObIcon, RouterLink, DatePipe, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObTabs],
   templateUrl: './bookmarks.html',
   styleUrl: './bookmarks.scss',
 })
@@ -50,6 +52,7 @@ export class Bookmarks {
   private router = inject(Router);
   private memory = inject(BookmarkListMemory);
   private confirm = inject(ConfirmService);
+  private readEvents = inject(ReadEvents);
   /** Built for a back/forward step: the remembered list may be shown. */
   private readonly fromHistory = isHistoryNavigation(this.router);
 
@@ -239,6 +242,48 @@ export class Bookmarks {
     this.items.update((list) => list.map((a) => (a.id === article.id ? { ...a, is_read: true } : a)));
     // The page may be torn down before the remember effect runs again.
     this.memory.remember(this.tab, this.loadedFor, { items: this.items(), nextCursor: this.nextCursor() });
+  }
+
+  private readonly pendingRead = signal<ReadonlySet<string>>(new Set());
+  isReadPending = (id: string) => this.pendingRead().has(id);
+
+  private setReadPending(id: string, on: boolean): void {
+    this.pendingRead.update((ids) => {
+      const next = new Set(ids);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** One row's read state, from its button or `m` on its focused title:
+   * shown straight away and put back if the write fails. The remember effect
+   * keeps the rows for the way back in step. */
+  toggleRead(article: BookmarkedArticle): void {
+    if (article.is_read === undefined || this.isReadPending(article.id)) return;
+    const wasRead = article.is_read;
+    const generation = this.generation;
+    const setRead = (value: boolean) =>
+      this.items.update((list) => list.map((a) => (a.id === article.id ? { ...a, is_read: value } : a)));
+    this.setReadPending(article.id, true);
+    setRead(!wasRead);
+    (wasRead ? this.me.markUnread(article.id) : this.me.markRead(article.id)).subscribe({
+      next: () => {
+        this.setReadPending(article.id, false);
+        this.readEvents.announce([article.id], !wasRead);
+      },
+      error: (e: unknown) => {
+        this.setReadPending(article.id, false);
+        if (generation !== this.generation) return;
+        setRead(wasRead);
+        this.toast.danger(apiMessage(e, wasRead ? '標為未讀失敗' : '標為已讀失敗'));
+      },
+    });
+  }
+
+  onListKey({ key, index }: ListKey): void {
+    const article = this.rows()[index]?.article;
+    if (key === 'm' && article) this.toggleRead(article);
   }
 
   remove(article: ArticleSummary): void {

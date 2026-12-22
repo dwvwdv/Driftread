@@ -9,6 +9,7 @@ import { ConfirmService } from '../../ui/confirm/confirm';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ToastService } from '../../ui/toast/toast';
+import { ReadEvents } from '../../services/read-events';
 import { ArticleSummary, BookmarkType, PaginatedBookmarks } from '../../models';
 
 const article = (i: number): ArticleSummary => ({
@@ -409,5 +410,63 @@ describe('Bookmarks reading progress', () => {
       (row) => row.querySelector('.ob-chip')?.textContent?.trim() ?? null,
     );
     expect(chips).toEqual([null, '讀到 42%']);
+  });
+});
+
+describe('Bookmarks one row read', () => {
+  function setup(items: (ArticleSummary & { is_read?: boolean })[], fail = false) {
+    const calls: string[] = [];
+    const toasts: string[] = [];
+    const write = (name: string) => (id: string) => {
+      calls.push(`${name}:${id}`);
+      return fail ? throwError(() => new Error('boom')) : of(undefined);
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Bookmarks],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        {
+          provide: MeService,
+          useValue: {
+            listBookmarksPage: () => of({ items, next_cursor: null } as PaginatedBookmarks),
+            markRead: write('read'),
+            markUnread: write('unread'),
+          },
+        },
+        { provide: ToastService, useValue: { info: () => {}, danger: (t: string) => toasts.push(t) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Bookmarks);
+    fixture.detectChanges();
+    return { fixture, calls, toasts, root: fixture.nativeElement as HTMLElement };
+  }
+
+  it('toggles a row from its button and from m, and announces it', () => {
+    const { fixture, calls, root } = setup([
+      { ...article(1), is_read: false },
+      { ...article(2), is_read: true },
+    ]);
+    const announced: unknown[] = [];
+    TestBed.inject(ReadEvents).changes.subscribe((change) => announced.push(change));
+    (root.querySelector('button[aria-keyshortcuts="m"]') as HTMLButtonElement).click();
+    fixture.componentInstance.onListKey({ key: 'm', index: 1 });
+    expect(calls).toEqual(['read:article-1', 'unread:article-2']);
+    expect(fixture.componentInstance.items().map((a) => a.is_read)).toEqual([true, false]);
+    expect(announced).toEqual([
+      { articleIds: ['article-1'], isRead: true },
+      { articleIds: ['article-2'], isRead: false },
+    ]);
+  });
+
+  it('puts the row back when the write fails; no button without a read state', () => {
+    const { fixture, toasts } = setup([{ ...article(1), is_read: false }], true);
+    fixture.componentInstance.toggleRead(fixture.componentInstance.items()[0]);
+    expect(fixture.componentInstance.items()[0].is_read).toBe(false);
+    expect(toasts.length).toBe(1);
+
+    const plain = setup([article(2)]);
+    expect(plain.root.querySelector('button[aria-keyshortcuts="m"]')).toBeNull();
   });
 });
