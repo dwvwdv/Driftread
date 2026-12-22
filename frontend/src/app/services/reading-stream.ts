@@ -32,6 +32,14 @@ export interface StreamFilters {
 export interface StreamScope {
   feedId?: string | null;
   folder?: string | null;
+  /** Only articles at or before this stream time (the server compares
+   * timeline_at), i.e. this one and everything older. */
+  before?: string | null;
+}
+
+/** The time the server's `before` scope compares for one article. */
+export function streamTime(article: StreamArticle): number {
+  return Date.parse(article.timeline_at ?? article.published_at ?? article.fetched_at);
 }
 
 /**
@@ -696,10 +704,12 @@ export class ReadingStreamService {
     onSuccess?: (marked: number) => void,
     onError?: (err: unknown) => void,
   ): void {
-    const { feedId = null, folder = null } =
+    const { feedId = null, folder = null, before = null } =
       typeof scope === 'object' && scope !== null ? scope : { feedId: scope };
     const body: MarkAllReadRequest = {};
     if (feedId) body.feed_id = feedId;
+    if (before) body.before = before;
+    const cutoff = before ? Date.parse(before) : null;
     if (folder === UNFILED_FOLDER) body.unfiled = true;
     else if (folder) body.folder_id = folder;
     // Which folder each loaded row's source sits in, from the same counts
@@ -715,7 +725,13 @@ export class ReadingStreamService {
         const affected: string[] = [];
         this._items.update((items) =>
           items.map((a) => {
-            if (a.is_read || (feedId && a.feed_id !== feedId) || !inFolder(a.feed_id) || this.isPending(a.id)) {
+            if (
+              a.is_read ||
+              (feedId && a.feed_id !== feedId) ||
+              !inFolder(a.feed_id) ||
+              (cutoff !== null && streamTime(a) > cutoff) ||
+              this.isPending(a.id)
+            ) {
               return a;
             }
             affected.push(a.id);

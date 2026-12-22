@@ -134,8 +134,18 @@
   } @else {
     <div class="list">
       @for (row of rows(); track row.article.id) {
-        @if (row.day) {
-          <h2 class="day">{{ row.day }}</h2>
+        @if (row.day; as day) {
+          <div class="day-row">
+            <h2 class="day">{{ day }}</h2>
+            <button
+              type="button"
+              class="ob-btn ob-btn--ghost ob-btn--sm day-read"
+              [attr.aria-label]="'把「' + day + '」與更早的文章標為已讀'"
+              (click)="markDayAndOlderRead(row.article, day)"
+            >
+              這天以前已讀
+            </button>
+          </div>
         }
         <ob-list-row
           [attr.id]="'stream-row-' + row.article.id"

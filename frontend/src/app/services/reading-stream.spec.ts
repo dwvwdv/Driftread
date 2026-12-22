@@ -589,6 +589,35 @@ describe('ReadingStreamService', () => {
     expect(svc.items().map((a) => a.is_read)).toEqual([true, true]);
   });
 
+  it('markAllReadInScope with a cutoff flips only loaded rows at or before it', () => {
+    const svc = setup();
+    TestBed.flushEffects();
+    streamPage = {
+      items: [
+        article('new', { timeline_at: '2026-08-15T09:00:00Z' }),
+        article('cut', { timeline_at: '2026-08-14T10:00:00Z' }),
+        // No timeline_at from an older backend: falls back to published_at.
+        article('old', { published_at: '2026-08-13T10:00:00+00:00' }),
+      ],
+      next_cursor: null,
+    };
+    svc.load({});
+    let sentBody: unknown;
+    me.markAllRead = (body: unknown) => {
+      sentBody = body;
+      return of({ marked: 2 });
+    };
+
+    svc.markAllReadInScope({ feedId: 'feed-1', before: '2026-08-14T10:00:00.000Z' });
+
+    expect(sentBody).toEqual({ feed_id: 'feed-1', before: '2026-08-14T10:00:00.000Z' });
+    expect(svc.items().map((a) => [a.id, a.is_read])).toEqual([
+      ['new', false],
+      ['cut', true],
+      ['old', true],
+    ]);
+  });
+
   it('markAllReadInScope with no feed id sends an unscoped ("everything") request', () => {
     const svc = setup();
     let sentBody: unknown;

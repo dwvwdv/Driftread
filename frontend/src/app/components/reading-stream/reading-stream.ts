@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
-import { ReadingStreamService } from '../../services/reading-stream';
+import { ReadingStreamService, streamTime } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
 import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
@@ -527,6 +527,29 @@ export class ReadingStream {
     if (!folder) return null;
     return this.folderOptions().find((f) => f.value === folder)?.label ?? '此資料夾';
   });
+
+  /**
+   * Marks the article that opens a day and everything older as read, in the
+   * current source or folder scope. The cutoff is that article's own stream
+   * time rather than the end of the day, so an article that arrived after
+   * the page loaded is never marked without having been on screen.
+   */
+  async markDayAndOlderRead(article: StreamArticle, day: string): Promise<void> {
+    const scopedFeed = this.feedId();
+    const scopedFolder = this.folder();
+    const ok = await this.confirm.ask({
+      heading: '標為已讀',
+      body: `將把「${day}」與更早的文章標記為已讀${scopedFeed ? '（只限此來源）' : scopedFolder ? '（只限此資料夾）' : ''}，包含尚未載入的部分。`,
+      confirmLabel: '標為已讀',
+    });
+    if (!ok) return;
+    const before = new Date(streamTime(article)).toISOString();
+    this.stream.markAllReadInScope(
+      { feedId: scopedFeed, folder: scopedFolder, before },
+      (marked) => this.toast.info(`已標記 ${marked} 篇為已讀`),
+      (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')),
+    );
+  }
 
   async markScopeRead(): Promise<void> {
     const scopedFeed = this.feedId();
