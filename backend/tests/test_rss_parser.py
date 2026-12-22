@@ -843,3 +843,18 @@ Second paragraph &amp; more</content></entry>
     assert first.summary == "Use <script> carefully. Second paragraph & more"
     assert second.content == "<p>Untyped but HTML</p>"
     assert (third.content, third.summary) == (None, "Video")
+
+
+def test_dates_without_a_zone_follow_the_feed_language():
+    def first_date(language: str, date: str) -> str:
+        xml = f"""<rss version="2.0"><channel><title>T</title><link>https://x.com</link><language>{language}</language>
+          <item><title>a</title><link>https://x.com/1</link><pubDate>{date}</pubDate></item></channel></rss>"""
+        return parse_feed(xml).articles[0].published_at.isoformat()
+
+    assert first_date("zh-TW", "2024-05-01 10:00:00") == "2024-05-01T02:00:00+00:00"
+    assert first_date("ja", "Wed, 01 May 2024 10:00:00") == "2024-05-01T01:00:00+00:00"
+    assert first_date("en", "2024-05-01 10:00:00") == "2024-05-01T10:00:00+00:00"
+    # A named zone, or RFC 822's -0000, always wins over the language.
+    assert first_date("zh-CN", "Wed, 01 May 2024 10:00:00 +0000") == "2024-05-01T10:00:00+00:00"
+    assert first_date("zh-CN", "Wed, 01 May 2024 10:00:00 -0000") == "2024-05-01T10:00:00+00:00"
+    assert first_date("zh-CN", "2024-05-01T10:00:00+09:00") == "2024-05-01T01:00:00+00:00"

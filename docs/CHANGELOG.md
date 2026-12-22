@@ -254,3 +254,26 @@ Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影�
 
 - 前端 `ng test`（965 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實含影片的文章
+
+## 階段二五三：沒寫時區的發布時間依來源語言解讀（PR #315，2026-12-22）
+
+### 為什麼
+
+不少中文與日文 feed 的日期不帶時區（`2024-05-01 10:00:00`），寫的是當地時間；解析器把它當 UTC，文章頁顯示的發布時間晚了 8～9 小時，新文章的時間還會跑到未來（時間流排序已由 `timeline_at` 夾住，但顯示的時間是錯的）
+
+### 做了什麼
+
+- `rss_parser.py`：`_parse_date()` 多一個沒有時區時使用的預設時區；RSS 2.0、RSS 1.0 與 JSON Feed 依來源的語言決定：`zh*` 為 UTC+8，`ja`／`ko` 為 UTC+9，其他維持 UTC
+- 有寫時區的日期一律照寫的；RFC 822 的 `-0000`（Python 解析成沒有時區）規格上是 UTC，維持 UTC
+- 沒有時區的日期過去依伺服器本機時區解讀（容器是 UTC），現在明確指定，不再受主機設定影響
+- Atom 規格要求日期帶時區，不套用
+- `docs/CRAWLER_OPERATIONS.md` 補上；測試覆蓋中文、日文、英文、明確時區與 `-0000`
+
+### 沒做的事
+
+- 已入庫的文章不會改時間：依 [CONTENT_MODEL](CONTENT_MODEL.md)「發布時間與寫入放大」的規則，只有發布時間不同的重送不寫入，保留第一次取得的時間；只有之後新進來的文章會是正確時間
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2120 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實中文、日文來源的重抓結果
