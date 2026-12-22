@@ -293,3 +293,22 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - 前端 `ng test` 全部通過（751 項，新增 f 與 v 兩項，含 `javascript:` 網址不開）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
+## 階段一〇五：API 程序 watchdog 的失敗隔離與清理頻率測試（PR #167，2026-12-22）
+
+### 為什麼
+
+`services/watchdog.py` 每分鐘呼叫 `watchdog_worker_operations`，每 15 分鐘清一次評審快照與 AI 收據。原本只有一項測試走過「有警示」的路徑，RPC 失敗時迴圈是否繼續、log 是否只記例外型別、兩支清理 RPC 是否互不影響、15 分鐘的節流是否生效都沒有測試；這些出錯時不會有 500，只會讓背景工作安靜地停掉或把連線字串寫進 log。
+
+### 做了什麼
+
+- 新增 `backend/tests/test_watchdog.py`（5 項）：第一支清理 RPC 失敗時第二支照跑；watchdog RPC 失敗時迴圈繼續且 log 只有例外型別、沒有例外訊息；沒有任何事件時不寫 log；清理在 15 分鐘內只跑一次；清理本身失敗不中斷迴圈。
+- `asyncio.to_thread` 換成在事件迴圈上直接執行的版本，固定跑幾輪後才停；時鐘只替換 watchdog 模組自己的 `time`，事件迴圈本身仍用真的 `time.monotonic`。
+
+### 沒做的事
+
+- 沒有改 watchdog 本身的程式碼。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16，1982 項）；新測試連跑三次結果一致；`services/watchdog.py` 覆蓋率 86% → 97%（本機 `coverage`）；`scripts/check_docs.py` 通過。
+
