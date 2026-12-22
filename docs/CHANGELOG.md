@@ -431,3 +431,23 @@
 ### 驗證
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
+
+## 階段一五〇：導覽列的目前頁面標上 `aria-current="page"`（PR_TBD，2026-12-22）
+
+### 為什麼
+
+前台與後台的導覽連結只用 `is-active` class 改變外觀，螢幕閱讀器念導覽列時聽不出現在在哪一頁
+
+### 做了什麼
+
+- 前台頂部導覽、行動版選單與後台側欄的每個 `routerLinkActive` 連結都加上 `ariaCurrentWhenActive="page"`，由 Angular 在連結作用中時加上 `aria-current="page"`，離開時移除
+- spec 檢查切到搜尋頁後，只有指向 `/search` 的連結帶 `aria-current`
+
+### 沒做的事
+
+- 沒有改導覽的外觀
+
+### 驗證
+
+- 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際螢幕閱讀器朗讀

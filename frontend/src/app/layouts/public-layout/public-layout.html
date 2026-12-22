@@ -8,12 +8,12 @@
 
   <!-- Primary destinations, inline on wide screens. -->
   <nav class="links" aria-label="主要導覽">
-    <a routerLink="/" routerLinkActive="is-active" [routerLinkActiveOptions]="{ exact: true }">
+    <a routerLink="/" routerLinkActive="is-active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">
       信息源
     </a>
-    <a routerLink="/discover" routerLinkActive="is-active">發現</a>
-    <a routerLink="/recommendations" routerLinkActive="is-active">猜你喜歡</a>
-    <a routerLink="/search" routerLinkActive="is-active">搜尋</a>
+    <a routerLink="/discover" routerLinkActive="is-active" ariaCurrentWhenActive="page">發現</a>
+    <a routerLink="/recommendations" routerLinkActive="is-active" ariaCurrentWhenActive="page">猜你喜歡</a>
+    <a routerLink="/search" routerLinkActive="is-active" ariaCurrentWhenActive="page">搜尋</a>
   </nav>
 
   <div class="right">
@@ -111,39 +111,39 @@
       <a
         class="ob-menu-item"
         routerLink="/"
-        routerLinkActive="is-active"
+        routerLinkActive="is-active" ariaCurrentWhenActive="page"
         [routerLinkActiveOptions]="{ exact: true }"
         >信息源</a
       >
-      <a class="ob-menu-item" routerLink="/discover" routerLinkActive="is-active">發現</a>
-      <a class="ob-menu-item" routerLink="/recommendations" routerLinkActive="is-active">
+      <a class="ob-menu-item" routerLink="/discover" routerLinkActive="is-active" ariaCurrentWhenActive="page">發現</a>
+      <a class="ob-menu-item" routerLink="/recommendations" routerLinkActive="is-active" ariaCurrentWhenActive="page">
         猜你喜歡
       </a>
-      <a class="ob-menu-item" routerLink="/search" routerLinkActive="is-active">搜尋</a>
+      <a class="ob-menu-item" routerLink="/search" routerLinkActive="is-active" ariaCurrentWhenActive="page">搜尋</a>
 
       <hr class="ob-divider" />
 
       @if (auth.session()) {
-        <a class="ob-menu-item" routerLink="/me/stream" routerLinkActive="is-active">
+        <a class="ob-menu-item" routerLink="/me/stream" routerLinkActive="is-active" ariaCurrentWhenActive="page">
           我的閱讀
           @if (stream.totalUnread() > 0) {
             <span class="ob-chip unread-chip">{{ stream.totalUnread() }}</span>
           }
         </a>
-        <a class="ob-menu-item" routerLink="/me/offline" routerLinkActive="is-active">離線閱讀</a>
-        <a class="ob-menu-item" routerLink="/me/digest" routerLinkActive="is-active">每日閱讀</a>
-        <a class="ob-menu-item" routerLink="/me/feeds" routerLinkActive="is-active">我的訂閱</a>
-        <a class="ob-menu-item" routerLink="/me/bookmarks" routerLinkActive="is-active">收藏</a>
-        <a class="ob-menu-item" routerLink="/me/preferences" routerLinkActive="is-active">
+        <a class="ob-menu-item" routerLink="/me/offline" routerLinkActive="is-active" ariaCurrentWhenActive="page">離線閱讀</a>
+        <a class="ob-menu-item" routerLink="/me/digest" routerLinkActive="is-active" ariaCurrentWhenActive="page">每日閱讀</a>
+        <a class="ob-menu-item" routerLink="/me/feeds" routerLinkActive="is-active" ariaCurrentWhenActive="page">我的訂閱</a>
+        <a class="ob-menu-item" routerLink="/me/bookmarks" routerLinkActive="is-active" ariaCurrentWhenActive="page">收藏</a>
+        <a class="ob-menu-item" routerLink="/me/preferences" routerLinkActive="is-active" ariaCurrentWhenActive="page">
           偏好設定
         </a>
         <button type="button" class="ob-menu-item" (click)="signOut()">
           登出（{{ auth.userEmail }}）
         </button>
       } @else {
-        <a class="ob-menu-item" routerLink="/login" routerLinkActive="is-active">登入</a>
+        <a class="ob-menu-item" routerLink="/login" routerLinkActive="is-active" ariaCurrentWhenActive="page">登入</a>
         @if (offline.mode() === 'dormant') {
-          <a class="ob-menu-item" routerLink="/me/offline" routerLinkActive="is-active">離線閱讀</a>
+          <a class="ob-menu-item" routerLink="/me/offline" routerLinkActive="is-active" ariaCurrentWhenActive="page">離線閱讀</a>
         }
       }
     </nav>
