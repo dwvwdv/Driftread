@@ -18,6 +18,17 @@ export class DigestMemory {
   restore(key: string, owner: string | null): DailyDigestResult | null {
     return this.memory.restore(key, owner);
   }
+
+  /** Marks one article of the remembered day read or unread, so the day shows
+   * what the reader did after walking it with 下一篇. */
+  setRead(key: string, owner: string | null, articleId: string, isRead: boolean): void {
+    const day = this.memory.restore(key, owner);
+    if (!day || !day.items.some((a) => a.id === articleId)) return;
+    this.memory.remember(key, owner, {
+      ...day,
+      items: day.items.map((a) => (a.id === articleId ? { ...a, is_read: isRead } : a)),
+    });
+  }
 }
 
 /** The memory key for one day in one time zone. */

@@ -434,13 +434,15 @@ export class ArticleReader implements OnInit {
     }
   }
 
-  /** Keeps the remembered source page's and search results' rows in step,
+  /** Keeps the remembered source page's, search results' and day's rows in step,
    * for the way back. */
   private setFeedPageRead(article: Article, isRead: boolean): void {
     const owner = this.auth.session()?.user?.id ?? null;
     this.articleService.setFeedPageRead(article.feed_id, owner, article.id, isRead);
     if (this.walkFrom === 'search' && this.walkKey) {
       this.searchResults.setArticleRead(this.walkKey, owner, article.id, isRead);
+    } else if (this.walkFrom === 'digest' && this.walkKey) {
+      this.digests.setRead(this.walkKey, owner, article.id, isRead);
     }
   }
 

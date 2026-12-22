@@ -31,14 +31,28 @@ def day_bounds(day: date | None, timezone_name: str) -> tuple[date, datetime, da
     return day, start, end
 
 
+def read_ids(db, user_id: str, article_ids: list[str]) -> set[str]:
+    """Which of these articles the caller has read; one query for a whole day."""
+    if not article_ids:
+        return set()
+    result = (db.table("user_article_reads").select("article_id")
+              .eq("user_id", user_id).in_("article_id", article_ids).execute())
+    return {row["article_id"] for row in result.data or []}
+
+
 def daily_digest(db, user_id: str, day: date | None = None,
                  timezone_name: str = "UTC", limit: int = 100) -> dict:
     day, start, end = day_bounds(day, timezone_name)
     rows = publications(db, user_id, start=start, end=end,
                         exclude_backfill=True, limit=limit + 1)
+    items = [excerpt(r) for r in rows[:limit]]
+    # The caller's own read state, so the day reads as a list to work through.
+    read = read_ids(db, user_id, [item["id"] for item in items if item.get("id")])
+    for item in items:
+        item["is_read"] = item.get("id") in read
     return {"date": day.isoformat(), "timezone": timezone_name,
             "start": start.isoformat(), "end": end.isoformat(),
-            "summary_source": "feed", "items": [excerpt(r) for r in rows[:limit]],
+            "summary_source": "feed", "items": items,
             "truncated": len(rows) > limit}
 
 

@@ -51,3 +51,7 @@
   @include line-clamp(2);
   color: var(--text-dim);
 }
+
+.list a.is-read {
+  color: var(--text-dim);
+}

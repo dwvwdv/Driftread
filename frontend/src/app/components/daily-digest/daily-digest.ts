@@ -12,7 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
-import { DailyDigestResult, DigestService } from '../../services/digest';
+import { DailyDigestResult, DigestItem, DigestService } from '../../services/digest';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
@@ -122,6 +122,20 @@ export class DailyDigest implements OnDestroy {
         untracked(() => this.memory.remember(key, owner, result));
       }
     });
+  }
+
+  /** Opening an article marks it read (the reader does that), so the row kept
+   * for the way back already shows it read. */
+  opened(article: DigestItem): void {
+    const key = this.loadedKey;
+    if (article.is_read || !key) return;
+    this.result.update((day) =>
+      day ? { ...day, items: day.items.map((a) => (a.id === article.id ? { ...a, is_read: true } : a)) } : day,
+    );
+    const owner = this.loadedFor;
+    const result = this.result();
+    // The page may be torn down before the effect runs again.
+    if (owner && result) this.memory.remember(key, owner, result);
   }
 
   /** Tells the article reader which day an article was opened from, so

@@ -521,3 +521,17 @@ def test_import_opml_subscribes_with_calling_users_id(client):
         c_[0][0] for c_ in mock_db.table.return_value.upsert.call_args_list if "user_id" in c_[0][0]
     ]
     assert [row["user_id"] for row in user_feeds_writes] == [USER_A, USER_B]
+
+
+# --- Daily digest ------------------------------------------------------------
+
+
+def test_digest_read_state_scoped_per_user(client):
+    c, mock_db = client
+    select = mock_db.table.return_value.select.return_value
+    select.eq.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
+    with patch("services.consumption.publications", return_value=[{"id": ARTICLE_ID}]):
+        r1 = c.get("/api/me/digest", headers=_auth(USER_A))
+        r2 = c.get("/api/me/digest", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+    _assert_isolated(select.eq.call_args_list)
