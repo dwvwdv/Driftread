@@ -3,15 +3,18 @@ import {
   Component,
   OnDestroy,
   OnInit,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
-import { RecommendedFeed } from '../../models';
+import { FeedArticle, RecommendedFeed } from '../../models';
+import { ArticleService } from '../../services/article';
 import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ObIcon } from '../../ui/icon/icon';
@@ -51,6 +54,10 @@ export class Recommendations implements OnInit, OnDestroy {
   private router = inject(Router);
   private toast = inject(ToastService);
   private document = inject(DOCUMENT);
+  private articles = inject(ArticleService);
+
+  /** How many of a source's latest titles the card shows. */
+  private static readonly PREVIEW_SIZE = 3;
 
   /** The server's own cap, so one fetch lasts as long as possible. */
   private static readonly DECK_SIZE = 50;
@@ -62,6 +69,37 @@ export class Recommendations implements OnInit, OnDestroy {
   cooldown = signal(0);
 
   private timer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * The latest titles of each source shown so far, fetched for the card on
+   * screen: a source's name and description rarely say as much as what it
+   * actually published lately. `null` once a fetch failed, so the card simply
+   * goes without them.
+   */
+  private previews = signal<ReadonlyMap<string, FeedArticle[] | null>>(new Map());
+  private previewing = new Set<string>();
+
+  constructor() {
+    effect(() => {
+      const feedId = this.current?.feed.id;
+      if (!feedId || this.previewing.has(feedId)) return;
+      this.previewing.add(feedId);
+      untracked(() =>
+        this.articles.getArticles(feedId, null, Recommendations.PREVIEW_SIZE).subscribe({
+          next: (page) => this.setPreview(feedId, page.items),
+          error: () => this.setPreview(feedId, null),
+        }),
+      );
+    });
+  }
+
+  previewFor(feedId: string): FeedArticle[] {
+    return this.previews().get(feedId) ?? [];
+  }
+
+  private setPreview(feedId: string, items: FeedArticle[] | null): void {
+    this.previews.update((map) => new Map(map).set(feedId, items));
+  }
 
   get current(): RecommendedFeed | null {
     const list = this.feeds();

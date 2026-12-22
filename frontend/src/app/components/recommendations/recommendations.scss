@@ -58,6 +58,24 @@ h2 {
   list-style: none;
 }
 
+.recent {
+  ul {
+    display: grid;
+    gap: var(--sp-1);
+    margin: var(--sp-1) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: block;
+    overflow: hidden;
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .count {
   margin-top: auto;
   font-family: var(--font-mono);

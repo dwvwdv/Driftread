@@ -1,12 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Recommendations } from './recommendations';
 import { RecommendationService } from '../../services/recommendation';
+import { ArticleService } from '../../services/article';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { ToastService } from '../../ui/toast/toast';
-import { Feed, RecommendedFeed } from '../../models';
+import { Feed, FeedArticle, RecommendedFeed } from '../../models';
 
 const feed: Feed = {
   id: 'feed-1',
@@ -88,6 +89,7 @@ describe('Recommendations subscribe action', () => {
       providers: [
         provideRouter([]),
         { provide: RecommendationService, useValue: rec },
+        { provide: ArticleService, useValue: { getArticles: () => of({ items: [], next_cursor: null }) } },
         { provide: SubscriptionService, useValue: subs },
         { provide: AuthService, useValue: { session: () => session } },
         {
@@ -234,6 +236,7 @@ describe('Recommendations feedback actions', () => {
       providers: [
         provideRouter([]),
         { provide: RecommendationService, useValue: rec },
+        { provide: ArticleService, useValue: { getArticles: () => of({ items: [], next_cursor: null }) } },
         { provide: SubscriptionService, useValue: subs },
         { provide: AuthService, useValue: { session: () => session } },
         {
@@ -411,5 +414,76 @@ describe('Recommendations feedback actions', () => {
     // Still on the fresh deck's first card — it must not be consumed unseen.
     expect(page.currentIndex()).toBe(0);
     expect(page.current?.feed.id).toBe('feed-1');
+  });
+});
+
+describe('Recommendations latest articles', () => {
+  let calls: { feedId: string; limit: number | undefined }[];
+
+  function setup(result: (feedId: string) => ReturnType<ArticleService['getArticles']>) {
+    calls = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Recommendations],
+      providers: [
+        provideRouter([]),
+        {
+          provide: RecommendationService,
+          useValue: {
+            liked: () => [],
+            disliked: () => [],
+            skipped: () => [],
+            like: () => {},
+            dislike: () => {},
+            skip: () => {},
+            getRecommendations: () => of([item, nextItem]),
+            rememberDeck: () => {},
+            restoreDeck: () => null,
+          },
+        },
+        {
+          provide: ArticleService,
+          useValue: {
+            getArticles: (feedId: string, _cursor: string | null, limit?: number) => {
+              calls.push({ feedId, limit });
+              return result(feedId);
+            },
+          },
+        },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => null } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Recommendations);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const titles = (fixture: ReturnType<typeof setup>) =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.recent a')).map((a) =>
+      a.textContent?.trim(),
+    );
+
+  it("shows the latest titles of the card's source, fetched once per source", () => {
+    const fixture = setup((feedId) =>
+      of({
+        items: [{ id: `${feedId}-a`, title: `${feedId} 最新` } as FeedArticle],
+        next_cursor: null,
+      }),
+    );
+    expect(calls).toEqual([{ feedId: 'feed-1', limit: 3 }]);
+    expect(titles(fixture)).toEqual(['feed-1 最新']);
+
+    fixture.componentInstance.skip(item);
+    fixture.detectChanges();
+    expect(titles(fixture)).toEqual(['feed-2 最新']);
+    expect(calls.map((c) => c.feedId)).toEqual(['feed-1', 'feed-2']);
+  });
+
+  it('leaves the titles out when they cannot be fetched', () => {
+    const fixture = setup(() => throwError(() => new Error('offline')));
+    expect((fixture.nativeElement as HTMLElement).querySelector('.recent')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('h2')?.textContent).toContain('Feed One');
   });
 });

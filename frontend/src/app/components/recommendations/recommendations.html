@@ -47,6 +47,22 @@
           </ul>
         }
 
+        @if (previewFor(item.feed.id); as recent) {
+          @if (recent.length) {
+            <div class="recent">
+              <p class="ob-label">最近文章</p>
+              <!-- Third-party titles: interpolation only. -->
+              <ul>
+                @for (article of recent; track article.id) {
+                  <li>
+                    <a [routerLink]="['/articles', article.id]">{{ article.title }}</a>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        }
+
         <p class="count">{{ item.feed.article_count }} 篇文章</p>
       </div>
     </article>
