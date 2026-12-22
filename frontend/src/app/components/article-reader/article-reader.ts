@@ -1,4 +1,4 @@
-import { DatePipe, Location } from '@angular/common';
+import { DatePipe, DOCUMENT, Location } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
 import {
@@ -25,6 +25,7 @@ import { ObLoading, ObError } from '../../ui/state/state';
 import { looksLikeHtml } from '../../shared/html';
 import { ObContentLinks } from '../../shared/content-links';
 import { readingMinutes } from '../../shared/reading-time';
+import { ignoreShortcut } from '../../shared/shortcuts';
 import { ToastService } from '../../ui/toast/toast';
 import { apiMessage } from '../../shared/http-errors';
 
@@ -55,6 +56,7 @@ export class ArticleReader implements OnInit {
   private router = inject(Router);
   private stream = inject(ReadingStreamService);
   private destroyRef = inject(DestroyRef);
+  private document = inject(DOCUMENT);
 
   /** Bumped per load so a slow response for an article the reader has
    * already moved past can't replace the one on screen. */
@@ -223,9 +225,7 @@ export class ArticleReader implements OnInit {
 
   /** j/k walk the stream; m toggles read; s toggles 稍後讀 (signed in only). */
   onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.target as HTMLElement | null;
-    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    if (ignoreShortcut(event, this.document)) return;
     if ((event.key === 'm' || event.key === 's') && this.article() && this.auth.session()) {
       event.preventDefault();
       if (event.key === 'm') this.toggleRead();
