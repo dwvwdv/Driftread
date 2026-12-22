@@ -346,9 +346,15 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀新表與新函式，可以直接回滾應用程式；靜音條件留在資料庫函式裡，沒有設定關鍵字的使用者結果與舊版相同。
 
+## 中文搜尋的二元切詞（PR #258）
+
+`20261222120000_cjk_search.sql` 由 API 的 migration runner 套用。它重建 `articles` 與 `feeds` 的 `search_vector`（STORED generated column）與兩個 GIN index，並照原樣重建 `article_publications` view：drop 欄位再加回來會重寫整張表，套用期間兩張表持有 ACCESS EXCLUSIVE 鎖，讀寫都會等。表的大小受每來源文章上限與正文縮減控制，正式環境預期幾秒內完成；仍建議在 worker 停止時套用（一般升級流程本來就先停 worker）。沒有新的環境變數或 Dashboard 設定。
+
+**回滾**：舊版程式碼不改寫查詢，搭配新的索引時中文詞查不到（英文與其他有空白的語言照常），不會報錯；需要回到舊行為時回滾 image 後再新增一支 migration 改回 `to_tsvector('simple', …)`，不要改這支檔案。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
-正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十二支 migration：`20261030010000_article_ttl` 到 `20261222110000_ingest_bytes`。各支的細節在上方對應段落；這裡只列一次升級的順序。
+正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十三支 migration：`20261030010000_article_ttl` 到 `20261222120000_cjk_search`。各支的細節在上方對應段落；這裡只列一次升級的順序。
 
 **部署前**
 
@@ -361,7 +367,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 1. `docker compose stop worker api`（不要讓舊 worker 與新 schema 混跑）
 2. `docker compose pull`
-3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十二支 `Applied:` 且健康檢查轉綠
+3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十三支 `Applied:` 且健康檢查轉綠
 4. `docker compose up -d worker frontend`
 
 **部署後**

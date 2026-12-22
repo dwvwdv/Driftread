@@ -313,6 +313,8 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       必須一致才能命中，而 Driftread 的搜尋橫跨多語言文件，加上 zh／ja／ko 等本來就沒有
       內建 Postgres 斷詞字典；`simple` 是「行為在所有語言下一致且可預測」的落地方式，
       理由見 migration 020 開頭註解。逐語言 stemming 留到之後有需要再做，不在本批次）
+      中文與日文另外切成二元詞，詞中片段也找得到（`migrations/20261222120000_cjk_search.sql`、
+      `services/search_text.py`，見 FEATURES.md 的「全文搜尋」）
 - [x] 結果顯示命中摘要、來源、日期、已讀與收藏狀態。
       （`ts_headline` 命中摘要片段——只對已分頁過的那一頁呼叫，不是對每筆命中都算；
       文章搜尋帶 `feed_title`／`published_at`／`fetched_at`／`is_read`／`is_bookmarked`，

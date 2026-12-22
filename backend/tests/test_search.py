@@ -4,6 +4,7 @@ import time
 from unittest.mock import MagicMock
 
 import jwt
+import pytest
 
 
 def _token() -> str:
@@ -165,6 +166,15 @@ def test_search_articles_decodes_cursor_into_rpc_params(client):
     assert params["p_cursor_rank"] == 0.75
     assert params["p_cursor_sort_at"] == "2026-08-14T10:00:00+00:00"
     assert params["p_cursor_id"] == "11111111-1111-1111-1111-111111111111"
+
+
+@pytest.mark.parametrize("path", ["/api/search/articles", "/api/search/feeds"])
+def test_cjk_query_is_rewritten_for_the_bigram_index(client, path):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
+    resp = c.get(path, params={"q": "半導體"})
+    assert resp.status_code == 200
+    assert mock_db.rpc.call_args[0][1]["p_query"] == ' "半導 導體" '
 
 
 def test_search_articles_subscribed_only_uses_the_callers_scope(client):
