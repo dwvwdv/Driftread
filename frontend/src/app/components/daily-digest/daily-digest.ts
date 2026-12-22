@@ -24,6 +24,7 @@ import { stripHtml } from '../../shared/html';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ListKey, ListKeys } from '../../shared/list-keys';
+import { Shortcut, ShortcutHelp } from '../../shared/shortcut-help';
 import { ObIcon } from '../../ui/icon/icon';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObPageHeader } from '../../ui/page-header/page-header';
@@ -58,7 +59,7 @@ function isCalendarDay(value: string | null): value is string {
 @Component({
   selector: 'app-daily-digest',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReadProgressChip, ListKeys, ObIcon, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
+  imports: [ShortcutHelp, ReadProgressChip, ListKeys, ObIcon, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
   templateUrl: './daily-digest.html',
   styleUrl: './daily-digest.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -143,6 +144,17 @@ export class DailyDigest implements OnDestroy {
     (this.result()?.items ?? []).filter((a) => a.is_read === false).map((a) => a.id),
   );
   readonly markingAll = signal(false);
+  /** 快捷鍵 panel (shared/shortcut-help.ts): what this page handles. */
+  showShortcuts = signal(false);
+  readonly shortcuts: readonly Shortcut[] = [
+    { keys: 'j／k', label: '下一篇／上一篇文章' },
+    { keys: 'Enter', label: '開啟焦點所在的文章' },
+    { keys: 'm', label: '切換已讀／未讀' },
+    { keys: '[／]', label: '前一天／後一天' },
+    { keys: '?', label: '顯示／隱藏快捷鍵說明' },
+    { keys: 'Esc', label: '關閉快捷鍵說明' },
+  ];
+
 
   /** 這天全部已讀: marks the day's unread articles read at once, shown read
    * straight away and put back if the write fails. */

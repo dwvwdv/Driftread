@@ -469,4 +469,14 @@ describe('Bookmarks one row read', () => {
     const plain = setup([article(2)]);
     expect(plain.root.querySelector('button[aria-keyshortcuts="m"]')).toBeNull();
   });
+
+  it('the 快捷鍵 button shows the panel with this page\'s keys', () => {
+    const { fixture, root } = setup([{ ...article(1), is_read: false }]);
+    const button = Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === '快捷鍵')!;
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    button.click();
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('#page-shortcuts')?.textContent).toContain('切換已讀／未讀');
+  });
 });

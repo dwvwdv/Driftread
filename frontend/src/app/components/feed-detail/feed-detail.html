@@ -115,6 +115,15 @@
   <section aria-labelledby="articles-heading">
     <div class="section-head">
       <h2 id="articles-heading" class="ob-label section">文章</h2>
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        [attr.aria-expanded]="showShortcuts()"
+        aria-controls="page-shortcuts"
+        (click)="showShortcuts.set(!showShortcuts())"
+      >
+        快捷鍵
+      </button>
       @if (auth.session()) {
         <label class="ob-checkbox">
           <input type="checkbox" [checked]="hideRead()" (change)="hideRead.set($any($event.target).checked)" />
@@ -127,6 +136,8 @@
         </button>
       }
     </div>
+
+    <app-shortcut-help [shortcuts]="shortcuts" [(open)]="showShortcuts" />
 
     @if (articlesLoading()) {
       <ob-loading label="讀取文章中" />

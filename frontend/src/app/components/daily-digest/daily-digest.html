@@ -13,7 +13,17 @@
     <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="downloadRss()">
       下載個人 RSS
     </button>
+    <button
+      type="button"
+      class="ob-btn ob-btn--ghost ob-btn--sm"
+      [attr.aria-expanded]="showShortcuts()"
+      aria-controls="page-shortcuts"
+      (click)="showShortcuts.set(!showShortcuts())"
+    >
+      快捷鍵
+    </button>
   </ob-page-header>
+  <app-shortcut-help [shortcuts]="shortcuts" [(open)]="showShortcuts" />
 
   <form class="controls" (ngSubmit)="submit()">
     <div class="days" role="group" aria-label="切換日期">

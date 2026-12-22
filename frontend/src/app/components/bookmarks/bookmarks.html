@@ -3,7 +3,18 @@
     <a class="ob-btn ob-btn--primary" routerLink="/login">前往登入</a>
   </ob-empty>
 } @else {
-  <ob-page-header kicker="SAVED" heading="收藏" subtitle="收藏與稍後閱讀" />
+  <ob-page-header kicker="SAVED" heading="收藏" subtitle="收藏與稍後閱讀">
+    <button
+      type="button"
+      class="ob-btn ob-btn--ghost ob-btn--sm"
+      [attr.aria-expanded]="showShortcuts()"
+      aria-controls="page-shortcuts"
+      (click)="showShortcuts.set(!showShortcuts())"
+    >
+      快捷鍵
+    </button>
+  </ob-page-header>
+  <app-shortcut-help [shortcuts]="shortcuts" [(open)]="showShortcuts" />
 
   <ob-tabs [tabs]="tabs" [selected]="tabIndex()" (selectedChange)="onTab($event)">
     @if (loading()) {
