@@ -588,7 +588,7 @@ describe('ReadingStream save for later', () => {
   let toasts: string[];
   let lookups: string[][];
 
-  function setup(savedAlready: string[] = []) {
+  function setup(savedAlready: string[] = [], favoriteAlready: string[] = []) {
     adds = [];
     removes = [];
     toasts = [];
@@ -596,7 +596,10 @@ describe('ReadingStream save for later', () => {
     addResult = () => of(undefined);
     lookupFn = (ids) => {
       lookups.push(ids);
-      return of({ favorite: [], read_later: ids.filter((id) => savedAlready.includes(id)) });
+      return of({
+        favorite: ids.filter((id) => favoriteAlready.includes(id)),
+        read_later: ids.filter((id) => savedAlready.includes(id)),
+      });
     };
     const me = {
       listFolders: () => of([]),
@@ -671,6 +674,35 @@ describe('ReadingStream save for later', () => {
     expect(page.savedIds().has('b')).toBe(false);
     expect(page.savingIds().has('b')).toBe(false);
     expect(toasts).toEqual(['加入稍後讀失敗']);
+  });
+
+  it('stars and unstars a row, and stars the selected one with f', () => {
+    const { fixture, page } = setup();
+    fixture.detectChanges();
+    const star: HTMLButtonElement = fixture.nativeElement.querySelector('#stream-row-a button[aria-label^="收藏："]');
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+    star.click();
+    fixture.detectChanges();
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.getAttribute('title')).toBe('取消收藏');
+    page.toggleFavorite(article('a'));
+    expect(adds).toEqual([['a', 'favorite']]);
+    expect(removes).toEqual([['a', 'favorite']]);
+    expect(toasts).toEqual(['已收藏', '已取消收藏']);
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'j' }));
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'f' }));
+    expect(adds).toEqual([['a', 'favorite'], ['a', 'favorite']]);
+  });
+
+  it('shows the favorites the lookup reports and rolls back a failed star', () => {
+    const { page } = setup([], ['b']);
+    expect(page.favoriteIds().has('b')).toBe(true);
+    expect(page.savedIds().has('b')).toBe(false);
+    addResult = () => throwError(() => ({ status: 500 }));
+    page.toggleFavorite(article('a'));
+    expect(page.favoriteIds().has('a')).toBe(false);
+    expect(page.favoritingIds().has('a')).toBe(false);
+    expect(toasts).toEqual(['收藏失敗']);
   });
 
   it('saves the selected article with s', () => {

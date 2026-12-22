@@ -190,6 +190,17 @@
             <button
               type="button"
               class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
+              [attr.aria-label]="'收藏：' + row.article.title"
+              [attr.aria-pressed]="favoriteIds().has(row.article.id)"
+              [title]="favoriteIds().has(row.article.id) ? '取消收藏' : '收藏'"
+              [disabled]="favoritingIds().has(row.article.id)"
+              (click)="toggleFavorite(row.article)"
+            >
+              <ob-icon name="star" [size]="14" [filled]="favoriteIds().has(row.article.id)" />
+            </button>
+            <button
+              type="button"
+              class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
               [attr.aria-label]="'已讀：' + row.article.title"
               [attr.aria-pressed]="row.article.is_read"
               [title]="row.article.is_read ? '標為未讀' : '標為已讀'"
