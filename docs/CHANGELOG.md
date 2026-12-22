@@ -404,7 +404,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - backend `pytest`（含真 PostgreSQL，2083 passed，4 skipped）與 `scripts/check_docs.py` 通過；新增 `tests/test_search.py` 兩個端點案例與 `tests/test_search_text.py` 的切片、標示、跳脫案例
 - 未驗證：實際瀏覽器畫面
 
-## 階段一九八：我的閱讀可以選擇捲過的文章自動標為已讀（PR_TBD，2026-12-22）
+## 階段一九八：我的閱讀可以選擇捲過的文章自動標為已讀（PR #260，2026-12-22）
 
 ### 為什麼
 
