@@ -1,5 +1,5 @@
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from defusedxml.ElementTree import fromstring
@@ -22,13 +22,35 @@ def test_digest_bounds_scope_excerpts_and_truncation():
     with patch('services.consumption.publications', return_value=[
         {'id':'a', 'title':'A', 'content':'private raw', 'summary':'source'}, {'id':'b'}
     ]) as read:
-        result = daily_digest(object(), 'caller', date(2026, 10, 9), 'Asia/Taipei', 1)
+        db = MagicMock()
+        db.table.return_value.select.return_value.eq.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
+        result = daily_digest(db, 'caller', date(2026, 10, 9), 'Asia/Taipei', 1)
     assert result['truncated'] is True
     assert result['summary_source'] == 'feed'
     assert 'content' not in result['items'][0]
     assert read.call_args.args[1] == 'caller'
     assert read.call_args.kwargs['exclude_backfill'] is True
     assert read.call_args.kwargs['end'].isoformat() == '2026-10-09T16:00:00+00:00'
+
+
+def test_digest_marks_the_callers_read_articles():
+    db = MagicMock()
+    select = db.table.return_value.select.return_value
+    select.eq.return_value.in_.return_value.execute.return_value = MagicMock(data=[{'article_id': 'b'}])
+    with patch('services.consumption.publications', return_value=[{'id': 'a'}, {'id': 'b'}]):
+        result = daily_digest(db, 'caller', date(2026, 10, 9), 'UTC')
+    assert [item['is_read'] for item in result['items']] == [False, True]
+    db.table.assert_called_with('user_article_reads')
+    select.eq.assert_called_with('user_id', 'caller')
+    select.eq.return_value.in_.assert_called_with('article_id', ['a', 'b'])
+
+
+def test_empty_digest_skips_the_read_lookup():
+    db = MagicMock()
+    with patch('services.consumption.publications', return_value=[]):
+        result = daily_digest(db, 'caller', date(2026, 10, 9), 'UTC')
+    assert result['items'] == []
+    db.table.assert_not_called()
 
 
 def test_rss_escapes_and_never_transmits_content():

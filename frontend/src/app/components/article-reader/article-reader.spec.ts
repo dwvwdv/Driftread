@@ -940,12 +940,20 @@ describe('ArticleReader walking a source page', () => {
   it('walks the day of 每日閱讀 the article was opened from', () => {
     const digests = new DigestMemory();
     const key = digestKey('2026-10-09', 'UTC');
-    const day = (id: string) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed' });
-    digests.remember(key, null, { date: '2026-10-09', timezone: 'UTC', items: [day('a'), day('b'), day('c')], truncated: false });
-    const { root } = setup('b', null, 'digest', undefined, undefined, null, { key, digests });
+    const day = (id: string, isRead = false) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed', is_read: isRead });
+    digests.remember(key, 'user-1', {
+      date: '2026-10-09',
+      timezone: 'UTC',
+      items: [day('a'), day('b'), day('c', true), day('d')],
+      truncated: false,
+    });
+    const { root } = setup('b', 'user-1', 'digest', undefined, undefined, null, { key, digests });
     expect(root.querySelector('nav.stream-nav')?.getAttribute('aria-label')).toBe('每日閱讀中的上一篇與下一篇');
     expect(root.querySelector('.prev .title')?.textContent).toBe('標題 a');
     expect(root.querySelector('.next .title')?.textContent).toBe('標題 c');
+    expect(root.querySelector('.next-unread .title')?.textContent).toBe('標題 d');
+    // Opening it signed in marks it read on the remembered day too.
+    expect(digests.restore(key, 'user-1')?.items[1].is_read).toBe(true);
   });
 
   it('offers no list neighbours to an article opened from elsewhere', () => {

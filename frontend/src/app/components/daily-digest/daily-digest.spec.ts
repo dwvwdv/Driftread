@@ -199,6 +199,24 @@ describe('DailyDigest back from an article', () => {
     expect(render(memory, false).api.get).toHaveBeenCalledTimes(1);
   });
 
+  it('dims the articles already read and marks the one opened', () => {
+    const memory = new DigestMemory();
+    const { fixture } = render(memory, false);
+    fixture.componentInstance.result.update((day) =>
+      day ? { ...day, items: [{ ...day.items[0], is_read: true }, day.items[1]] } : day,
+    );
+    fixture.detectChanges();
+    const links = () =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[rowTitle]')).map((a) =>
+        a.classList.contains('is-read'),
+      );
+    expect(links()).toEqual([true, false]);
+    fixture.componentInstance.opened(fixture.componentInstance.result()!.items[1]);
+    fixture.detectChanges();
+    expect(links()).toEqual([true, true]);
+    expect(memory.restore(digestKey('2026-10-09', 'UTC'), 'a')?.items[1].is_read).toBe(true);
+  });
+
   it('tells the reader which day an article was opened from', () => {
     const { fixture } = render(new DigestMemory(), false);
     const link = fixture.debugElement.query(By.css('a[rowTitle]')).injector.get(RouterLink);

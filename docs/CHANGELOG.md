@@ -293,3 +293,27 @@
 
 - 前端 `ng test`（878 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中的列表版面
+
+## 階段一八三：每日閱讀帶上已讀狀態，已讀的文章變淡，文章頁可跳下一篇未讀（PR #245，2026-12-22）
+
+### 為什麼
+
+每日閱讀是一天的讀物清單，但列表看不出哪幾篇已經讀過；階段一七六讓文章頁能在這一天裡往下讀，也因為沒有已讀狀態而不能用「下一篇未讀」跳過讀過的
+
+### 做了什麼
+
+- `GET /me/digest` 每篇多帶呼叫者自己的 `is_read`：組好當天的文章後，以一次 `user_article_reads` 查詢（`user_id` 加上這些文章 id）取得；當天沒有文章就不查。MCP 的 digest 工具共用同一個函式，也一併帶上
+- 每日閱讀的已讀文章標題變淡（與信息源頁、搜尋相同），點開時先把那一列標成已讀並更新返回記憶
+- 文章頁走每日閱讀時，「下一篇未讀」與 `n` 可用；打開或切換已讀時同步更新記住的那一天
+- 修正 FEATURES：階段一七七與一七九的說明誤加在 API 表的 `/me/bookmarks`、`/me/digest`、`/recommendations` 列，移回前端路由表；API 表的 `/me/digest` 與 CONSUMPTION_SURFACES 補上 `is_read`
+- 測試：digest 帶已讀、空的一天不查已讀、`test_me_isolation.py` 新增 digest 已讀查詢的跨使用者隔離；前端 spec 覆蓋已讀變淡、點開標已讀，以及文章頁的下一篇未讀與同步
+
+### 沒做的事
+
+- 沒有改 `list_personal_publications` 的 SQL，所以沒有新 migration；已讀改由應用層查詢補上
+- 每日閱讀沒有「標為已讀」按鈕
+
+### 驗證
+
+- 後端 pytest（含 PostgreSQL，2042 passed、4 skipped）；前端 `ng test`（879 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式 Supabase 與實際瀏覽器操作

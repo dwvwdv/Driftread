@@ -10,6 +10,8 @@ export interface DigestItem {
   /** The stream time the day window is cut by; older backends omit it. */
   timeline_at?: string | null;
   published_at?: string | null;
+  /** The caller's own read state; older backends omit it. */
+  is_read?: boolean;
 }
 export interface DailyDigestResult { date: string; timezone: string; items: DigestItem[]; truncated: boolean; }
 @Injectable({ providedIn: 'root' })

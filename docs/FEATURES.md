@@ -279,7 +279,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | GET | `/feeds/{feed_id}` | feed 詳情 + 最新 10 篇文章摘要（不存在回 404） |
 | GET | `/feeds/{feed_id}/articles` | 該 feed 的完整文章列表，keyset（cursor）分頁（`cursor`／`limit`，上限 100）。帶有效 Supabase token 時，每篇文章一併回傳呼叫者自己的 `is_read`／`is_bookmarked`（收藏類型固定 `favorite`），未登入則兩者皆為 false |
 | GET | `/articles/{article_id}` | 單篇可閱讀文章（含來源名稱 `feed_title`）；正文是否回傳依來源政策決定，不可見來源回 404 |
-| GET | `/recommendations` | 猜你喜歡（帶 token 時個人化）。**有 rate limit**：每個 client IP 20 requests / 60 秒，獨立配額，超過回 `429` 並帶 `Retry-After`（migration 007 起每次呼叫最多對 `feeds` 做三次資料庫端隨機抽樣，比原本單純的 `.limit()` 貴得多，因此補上；抽樣本身自 migration 018 起是索引範圍掃描，不再是全表排序，見上方第 2 節；卡片下方列出該來源最新 3 篇文章的標題（每個來源只抓一次，抓不到就不顯示））|
+| GET | `/recommendations` | 猜你喜歡（帶 token 時個人化）。**有 rate limit**：每個 client IP 20 requests / 60 秒，獨立配額，超過回 `429` 並帶 `Retry-After`（migration 007 起每次呼叫最多對 `feeds` 做三次資料庫端隨機抽樣，比原本單純的 `.limit()` 貴得多，因此補上；抽樣本身自 migration 018 起是索引範圍掃描，不再是全表排序，見上方第 2 節）|
 | GET | `/health` | 健康檢查（compose healthcheck 使用） |
 
 ### Search（公開，有 rate limit）
@@ -328,7 +328,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/reads/mark-all` | 批次標已讀：帶 `article_ids` 為明確清單（目前頁面，已被文章上限刪除的 id 會略過，`marked` 只算實際存在的），省略則依 `feed_id`／`before`／`folder_id`／`unfiled` 篩選（明確範圍；`folder_id` 與 `unfiled` 同時給回 422），全部皆空即整個閱讀流全部標已讀。回傳 `{marked}` |
 | GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，`folder_id` 只看自己某個資料夾、`unfiled=true` 只看未分類（兩者同時給回 422，別人的資料夾 id 只會得到空結果），每筆帶 `is_read`／`read_at` |
 | GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
-| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）最新的 500 筆；舊端點，前端改用下面的分頁版；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開 |
+| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）最新的 500 筆；舊端點，前端改用下面的分頁版 |
 | GET | `/me/bookmarks/page` | 收藏 / 稍後讀的 keyset 分頁，最新收藏在前；`bookmark_type`、`cursor`、`limit`（1–100，預設 50）；cursor 綁定呼叫者與收藏類型；每筆帶來源名稱 `feed_title`（每頁多一次 `feeds` 查詢） |
 | POST | `/me/bookmarks/lookup` | body `{article_ids}`（最多 200 個 UUID），回呼叫者在其中有收藏與稍後讀的 id `{favorite, read_later}`；給沒有收藏狀態的列表（我的閱讀）一次查詢一頁 |
 | GET | `/me/articles/{article_id}/bookmarks` | 呼叫者自己對單篇文章的收藏狀態 `{favorite, read_later}`；閱讀頁用它取代讀兩份完整清單，文章不存在時回兩個 false |
@@ -345,7 +345,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | GET | `/me/personal-heat/history` | 本人最近的熱度快照索引，最多 100 筆 |
 | GET | `/me/personal-heat/history/{snapshot_id}` | 本人快照重新套用目前閱讀權限／訂閱／回饋；非本人或過期回 404 |
 | POST | `/me/personal-heat/history/repair` | 補算本人最近至多 20 筆 source-time 證據，保留當時健康觀測 |
-| GET | `/me/digest` | 指定日期／IANA timezone 的確定性日報，最多 100 篇；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開 |
+| GET | `/me/digest` | 指定日期／IANA timezone 的確定性日報，最多 100 篇，每篇帶呼叫者自己的 `is_read`（一次查詢整天的已讀） |
 | GET | `/me/rss` | Bearer 認證的私人摘要 RSS，最多 100 篇 |
 | GET | `/me/sync` | 帳號綁定的快照 digest cursor 與有界 authoritative snapshot（快照改變才回 items） |
 | POST | `/me/sync/operations` | 離線 intent 的同交易授權／冪等寫入；失權 404，鎖繁忙 503 且保留 queue；見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md) |
@@ -432,14 +432,14 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/` | `feed-list`（搜尋、分類、語言、標籤與頁碼寫在網址 `?q=&category=&language=&tag=&page=&size=`，從來源頁返回或登入後回到同一頁目錄）|
 | `/feeds/:id` | `feed-detail`（分頁標題是來源名稱；已訂閱時多一個「在我的閱讀中看」，連到只看這個來源的我的閱讀；從站內其他頁面進來時「返回」回到上一頁，直接開啟時仍是「返回信息源」；打開文章再用返回（瀏覽器返回／前進）回來時，10 分鐘內同一位讀者會看到原本已載入的每一頁文章；從連結或導覽列進來一律重新載入，捲動位置由路由器還原，來源資訊在背景重新整理；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開）|
 | `/articles/:id` | `article-reader`（分頁標題是文章標題；從站內其他頁面進來時，「返回」回到上一頁並保留列表與捲動位置；直接開啟時仍是「返回信息源」。文章在「我的閱讀」已載入的列表裡時，底部顯示上一篇／下一篇，`j`／`k` 也能切換；讀到已載入的最後一篇而時間流還有下一頁時，會用同樣的篩選先載入下一頁，下一篇不會停在頁尾；下一篇已讀時另外顯示「下一篇未讀」，`n` 直接跳過已讀的文章，切換時取代瀏覽紀錄，所以返回仍回到我的閱讀；文章不在我的閱讀裡、而是從信息源頁、收藏／稍後閱讀、每日閱讀或搜尋的文章結果打開時（未登入也一樣），上一篇／下一篇與 `j`／`k`／`n` 改走那個列表已載入的文章（列表以導覽 state 傳給文章頁，從分享連結或其他頁面打開則沒有），讀到信息源頁、收藏列表或搜尋結果已載入的最後一篇而還有下一頁時，文章頁先把下一頁載入記住的列表，返回時那些列也在；返回時信息源頁與搜尋結果的列也顯示剛讀過的已讀狀態；已讀也經由閱讀流標記，列表與未讀數同步更新。打開時標為已讀，登入後可「標為未讀」（`m`），`s` 切換稍後讀；標題下方顯示來源名稱與估計閱讀時間；`v` 新分頁開原文、`f` 切換收藏；A−／A+ 或 `-`／`+` 調整正文文字大小（四段，存在瀏覽器的 localStorage）；`?` 或頁尾的「快捷鍵」顯示這頁的快捷鍵（未登入時只列不需帳號的）；正文的圖片延遲載入，外部連結開新分頁；讀到一半離開的文章，再打開時標題下方提供「從上次讀到的地方繼續」，讀到的位置依讀者與文章存在瀏覽器的 localStorage，最多 200 篇，讀完或還在開頭的不保留；我的閱讀與收藏的列表會在這些文章標上「讀到 N%」）|
-| `/recommendations` | `recommendations`（一次一張卡片；這一批與看到第幾張留在分頁的記憶體裡 30 分鐘，從「看詳細」返回接著同一張，不另外發推薦請求；換帳號或過期後重新取一批）|
+| `/recommendations` | `recommendations`（一次一張卡片；這一批與看到第幾張留在分頁的記憶體裡 30 分鐘，從「看詳細」返回接著同一張，不另外發推薦請求；換帳號或過期後重新取一批；卡片下方列出該來源最新 3 篇文章的標題（每個來源只抓一次，抓不到就不顯示））|
 | `/discover` | `discover`（`?url=` 只預先填入網址，不會自動發出探測；匯入後顯示「在我的閱讀中看」與來源頁連結）|
 | `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選；分頁標題是「搜尋「字詞」」，瀏覽紀錄分得出每次搜尋）；搜尋條件寫在網址 `?q=&tab=feeds&lang=&mine=1`，返回、重新整理或分享連結都會重跑同一個搜尋；新關鍵字新增一筆瀏覽紀錄，切換分頁與篩選只取代目前這筆；`mine=1` 在沒登入時改搜全部來源；打開結果再用返回（瀏覽器返回／前進）回來時，10 分鐘內同一位讀者、同一個搜尋會直接顯示原本已載入的每一頁結果；從連結或導覽列進來一律重新搜尋，不重新搜尋；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開 |
 | `/login` | `login` |
 | `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下；篩選寫在網址 `?feed=&folder=&unread=1&hide=read&mode=heat`，從文章返回、重新整理都保留，切換篩選取代目前的瀏覽紀錄；時間流在日期改變處標出「今天／昨天／日期」（近期熱度沒有）；每列可直接加入或移出稍後讀（快捷鍵 `s`），列上的狀態由 `POST /me/bookmarks/lookup` 依新出現的列查詢；五分鐘內載入過同一組篩選時，回到頁面沿用已載入的所有頁，只重新整理未讀數，`r` 與重新整理按鈕一律重載）|
 | `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口。每個未靜音的來源與每個資料夾都有「閱讀」連到只看它的我的閱讀；「只看這些來源」寫在網址 `?only=attention` 或 `?only=duplicates`，從來源頁返回仍套用）|
-| `/me/bookmarks` | `bookmarks`（收藏／稍後閱讀兩個分頁；在稍後閱讀時網址帶 `?tab=later`，從文章返回仍在同一個分頁；返回時 10 分鐘內先顯示原本已載入的列，再於背景用一次請求重新讀回（最多 100 筆），期間在別處移除的收藏會消失；文章頁移除收藏時也同步更新記住的列表）|
-| `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；選的日期與改過的時區寫在網址 `?day=&tz=`，從文章返回仍是同一天（今天與瀏覽器時區不寫入）；摘要以純文字預覽顯示；每篇前面標出日報時區的時間；瀏覽器返回時 10 分鐘內直接顯示同一天的列表、不重新請求） |
+| `/me/bookmarks` | `bookmarks`（收藏／稍後閱讀兩個分頁；在稍後閱讀時網址帶 `?tab=later`，從文章返回仍在同一個分頁；返回時 10 分鐘內先顯示原本已載入的列，再於背景用一次請求重新讀回（最多 100 筆），期間在別處移除的收藏會消失；文章頁移除收藏時也同步更新記住的列表；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開）|
+| `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；選的日期與改過的時區寫在網址 `?day=&tz=`，從文章返回仍是同一天（今天與瀏覽器時區不寫入）；摘要以純文字預覽顯示；每篇前面標出日報時區的時間；瀏覽器返回時 10 分鐘內直接顯示同一天的列表、不重新請求；文章列表可用 `j`／`k` 在標題間移動焦點，Enter 打開；已讀的文章標題變淡，打開時就標成已讀）|
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)；列表可用 `j`／`k` 在標題間移動焦點，Enter 打開）|
 | `/me/offline/:id` | `offline-article`（單篇離線摘要，連線時連到 `/articles/:id`；與閱讀頁共用 A−／A+ 文字大小；底部顯示離線列表中的上一篇／下一篇，`j`／`k` 也能切換，切換時取代瀏覽紀錄）|
 | `/me/preferences` | `preferences` |
