@@ -208,6 +208,55 @@ describe('MyFeeds stale-response handling', () => {
     expect(toastDanger).toEqual([]);
   });
 
+  it('shows a failed first load as an error with a retry, not as no subscriptions', () => {
+    let calls = 0;
+    const page = setup({
+      listSubscriptions: () => {
+        calls++;
+        return calls === 1 ? throwError(() => new Error('boom')) : of([feed('a')]);
+      },
+    });
+    detect();
+    expect(root.textContent).not.toContain('還沒有訂閱任何信息源');
+    expect(page.loadError()).toBeTruthy();
+    expect(toastDanger).toEqual([]);
+    const retry = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === '重試')!;
+    retry.click();
+    detect();
+    expect(page.loadError()).toBe('');
+    expect(page.feeds()).toEqual([feed('a')]);
+  });
+
+  it('keeps the list and toasts when a reload fails', () => {
+    let calls = 0;
+    const page = setup({
+      listSubscriptions: () => {
+        calls++;
+        return calls === 1 ? of([feed('a')]) : throwError(() => new Error('boom'));
+      },
+    });
+    page.load();
+    detect();
+    expect(page.feeds()).toEqual([feed('a')]);
+    expect(page.loadError()).toBe('');
+    expect(toastDanger.length).toBe(1);
+  });
+
+  it("does not leave the previous account's list behind when the new account's load fails", () => {
+    let calls = 0;
+    const page = setup({
+      listSubscriptions: () => {
+        calls++;
+        return calls === 1 ? of([feed('a')]) : throwError(() => new Error('boom'));
+      },
+    });
+    expect(page.feeds()).toEqual([feed('a')]);
+    session.set({ user: { id: 'user-2' } });
+    detect();
+    expect(page.feeds()).toEqual([]);
+    expect(page.loadError()).toBeTruthy();
+  });
+
   it('drops an unsubscribe response that arrives after switching accounts', () => {
     const pending = new Subject<void>();
     let listCalls = 0;
