@@ -134,6 +134,30 @@ def test_list_all_feeds_archived_filter(client, archived, filtered):
         select.not_.is_.assert_not_called()
 
 
+def test_list_all_feeds_search_matches_title_or_address_as_a_literal(client):
+    c, mock_db = client
+    filtered = mock_db.table.return_value.select.return_value.is_.return_value
+    row = _feed_row(title="Rust Weekly")
+    filtered.or_.return_value.range.return_value.order.return_value.execute.return_value = MagicMock(data=[row], count=1)
+
+    resp = c.get("/api/admin/feeds?archived=false&search=%20rust,%20(x)%20", headers=_headers())
+
+    assert resp.status_code == 200
+    assert resp.json()["items"][0]["title"] == "Rust Weekly"
+    # Trimmed, wrapped in %…%, and quoted so `,` and `()` stay part of the text.
+    filtered.or_.assert_called_once_with('title.ilike."%rust, (x)%",url.ilike."%rust, (x)%"')
+
+
+def test_list_all_feeds_blank_or_long_search(client):
+    c, mock_db = client
+    filtered = mock_db.table.return_value.select.return_value.is_.return_value
+    filtered.range.return_value.order.return_value.execute.return_value = MagicMock(data=[], count=0)
+
+    assert c.get("/api/admin/feeds?archived=false&search=%20%20", headers=_headers()).status_code == 200
+    filtered.or_.assert_not_called()
+    assert c.get("/api/admin/feeds?search=" + "x" * 201, headers=_headers()).status_code == 422
+
+
 def test_list_unhealthy_feeds_filters_and_orders_worst_first(client):
     c, mock_db = client
     row = {"id": str(uuid4()), "title": "T", "url": "https://example.com/rss",

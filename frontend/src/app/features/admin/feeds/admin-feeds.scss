@@ -12,3 +12,15 @@
   font-size: var(--text-xs);
   color: var(--text-dim);
 }
+
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+
+  .ob-input {
+    width: min(360px, 100%);
+  }
+}

@@ -43,6 +43,27 @@
 }
 
 <ob-tabs [tabs]="tabs" [selected]="tab()" (selectedChange)="onTab($event)">
+  @if (tab() === 0) {
+    <form class="search" role="search" (ngSubmit)="applySearch()">
+      <label>
+        <span class="ob-visually-hidden">搜尋使用中的信息源</span>
+        <input
+          class="ob-input"
+          type="search"
+          name="feedSearch"
+          maxlength="200"
+          placeholder="名稱或網址"
+          [ngModel]="searchText()"
+          (ngModelChange)="searchText.set($event)"
+          (keydown.escape)="clearSearch()"
+        />
+      </label>
+      <button type="submit" class="ob-btn ob-btn--ghost ob-btn--sm">搜尋</button>
+      @if (search()) {
+        <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="clearSearch()">清除</button>
+      }
+    </form>
+  }
   @if (loading()) {
     <ob-loading label="讀取中" />
   } @else if (loadFailed()) {
@@ -53,7 +74,7 @@
     <!-- 使用中 -->
     @if (tab() === 0) {
       @if (active().length === 0) {
-        <ob-empty message="沒有使用中的信息源。" />
+        <ob-empty [message]="search() ? '沒有名稱或網址包含「' + search() + '」的使用中信息源。' : '沒有使用中的信息源。'" />
       } @else {
         <div class="list">
           @for (feed of active(); track feed.id) {

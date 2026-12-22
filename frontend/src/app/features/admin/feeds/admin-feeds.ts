@@ -49,6 +49,23 @@ export class AdminFeeds implements OnInit {
   protected active = signal<Feed[]>([]);
   protected activeTotal = signal(0);
   protected page = signal(1);
+  /** 使用中 narrowed by title or address (GET /admin/feeds?search=): the box
+   * is `searchText`, the search in force is `search`, so typing alone doesn't
+   * refetch. */
+  protected searchText = signal('');
+  protected search = signal('');
+
+  protected applySearch(): void {
+    this.search.set(this.searchText().trim());
+    this.page.set(1);
+    this.loadActive();
+  }
+
+  protected clearSearch(): void {
+    this.searchText.set('');
+    if (!this.search()) return;
+    this.applySearch();
+  }
   protected pageSize = signal(50);
 
   protected archived = signal<Feed[]>([]);
@@ -169,7 +186,7 @@ export class AdminFeeds implements OnInit {
     if (!quiet) this.loading.set(true);
     if (!quiet) this.loadFailed.set(false);
 
-    this.admin.listFeeds(this.page(), this.pageSize(), false).subscribe({
+    this.admin.listFeeds(this.page(), this.pageSize(), false, this.search()).subscribe({
       next: (result) => {
         if (seq !== this.activeSeq) return;
         this.active.set(result.items);
