@@ -22,7 +22,7 @@ import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError } from '../../ui/state/state';
-import { looksLikeHtml } from '../../shared/html';
+import { isWebUrl, looksLikeHtml } from '../../shared/html';
 import { ObContentLinks } from '../../shared/content-links';
 import { readingMinutes } from '../../shared/reading-time';
 import { ignoreShortcut } from '../../shared/shortcuts';
@@ -223,13 +223,23 @@ export class ArticleReader implements OnInit {
     });
   }
 
-  /** j/k walk the stream; m toggles read; s toggles 稍後讀 (signed in only). */
+  /**
+   * j/k walk the stream; v opens the original in a new tab; m toggles read,
+   * s toggles 稍後讀 and f toggles 收藏 (those three signed in only) — the
+   * same letters the reading stream uses.
+   */
   onKeydown(event: KeyboardEvent): void {
     if (ignoreShortcut(event, this.document)) return;
-    if ((event.key === 'm' || event.key === 's') && this.article() && this.auth.session()) {
+    const a = this.article();
+    if (event.key === 'v' && a && isWebUrl(a.url)) {
+      event.preventDefault();
+      this.document.defaultView?.open(a.url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if ((event.key === 'm' || event.key === 's' || event.key === 'f') && a && this.auth.session()) {
       event.preventDefault();
       if (event.key === 'm') this.toggleRead();
-      else this.toggle('read_later');
+      else this.toggle(event.key === 's' ? 'read_later' : 'favorite');
       return;
     }
     const next = event.key === 'j' ? this.nextInStream() : event.key === 'k' ? this.prevInStream() : null;

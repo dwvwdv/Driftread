@@ -526,4 +526,26 @@ describe('ArticleReader read toggle', () => {
     expect(calls).toEqual(['me:read:article-1', 'me:unread:article-1', 'me:add:read_later']);
     expect(reader.readLater()).toBe(true);
   });
+
+  it('maps f to 收藏', () => {
+    const { reader, calls } = setup(false);
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'f' }));
+    expect(calls).toContain('me:add:favorite');
+    expect(reader.favorited()).toBe(true);
+  });
+
+  it('v opens only an http(s) original in a new tab', () => {
+    const { reader } = setup(false);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const event = new KeyboardEvent('keydown', { key: 'v', cancelable: true });
+    reader.onKeydown(event);
+    expect(open).toHaveBeenCalledWith(reader.article()!.url, '_blank', 'noopener,noreferrer');
+    expect(event.defaultPrevented).toBe(true);
+
+    open.mockClear();
+    reader.article.set({ ...reader.article()!, url: 'javascript:alert(1)' });
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'v' }));
+    expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+  });
 });

@@ -7,7 +7,7 @@ import { ReadingStreamService } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
 import { StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
-import { stripHtml } from '../../shared/html';
+import { isWebUrl, stripHtml } from '../../shared/html';
 import { dayLabel } from '../../shared/day-label';
 import { ignoreShortcut } from '../../shared/shortcuts';
 import { ConfirmService } from '../../ui/confirm/confirm';
@@ -551,16 +551,6 @@ export class ReadingStream {
       (marked) => this.toast.info(`已標記 ${marked} 篇為已讀`),
       (e) => this.toast.danger(apiMessage(e, '標記已讀失敗')),
     );
-  }
-}
-
-/** Only open http(s) links from feed data — never javascript: or data: URLs. */
-function isWebUrl(url: string): boolean {
-  try {
-    const protocol = new URL(url).protocol;
-    return protocol === 'http:' || protocol === 'https:';
-  } catch {
-    return false;
   }
 }
 
