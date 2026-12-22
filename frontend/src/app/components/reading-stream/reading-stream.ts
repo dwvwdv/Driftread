@@ -17,6 +17,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ScrollPast } from '../../shared/scroll-past';
+import { AutoReadPreference } from '../../services/auto-read';
 import { ReadingStreamService, streamTime } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
 import { BookmarkType, StreamArticle, UNFILED_FOLDER, UserFolder } from '../../models';
@@ -42,16 +43,6 @@ import { ToastService } from '../../ui/toast/toast';
  * unsubscribe) — this page is where reading actually happens; see the nav
  * link order in public-layout.
  */
-const AUTO_READ_KEY = 'driftread.stream.autoReadOnScroll';
-
-function loadAutoRead(): boolean {
-  try {
-    return localStorage.getItem(AUTO_READ_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 @Component({
   selector: 'app-reading-stream',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -331,19 +322,14 @@ export class ReadingStream {
    * marked read above the viewport would disappear and pull the list up,
    * which would scroll the next rows past too.
    */
-  autoRead = signal(loadAutoRead());
+  private autoReadPreference = inject(AutoReadPreference);
+  autoRead = this.autoReadPreference.enabled;
   private autoReadQueue = new Set<string>();
   private autoReadTimer: ReturnType<typeof setTimeout> | null = null;
   private static readonly AUTO_READ_DELAY_MS = 1000;
 
   onAutoRead(checked: boolean): void {
-    this.autoRead.set(checked);
-    try {
-      if (checked) localStorage.setItem(AUTO_READ_KEY, '1');
-      else localStorage.removeItem(AUTO_READ_KEY);
-    } catch {
-      // Storage unavailable (private mode): the choice lasts for this page.
-    }
+    this.autoReadPreference.set(checked);
     if (!checked) this.clearAutoRead();
   }
 

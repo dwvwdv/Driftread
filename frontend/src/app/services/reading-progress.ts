@@ -54,6 +54,12 @@ export class ReadingProgressService {
     this.write(all);
   }
 
+  /** How many half-read articles this reader has a place kept for. */
+  count(owner: string): number {
+    const prefix = this.key(owner, '');
+    return Object.keys(this.entries()).filter((key) => key.startsWith(prefix)).length;
+  }
+
   /** Drops every place kept for this reader, so signing out of a shared
    * browser leaves no trace of which articles they were reading. */
   forget(owner: string): void {
