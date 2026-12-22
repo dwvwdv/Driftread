@@ -58,10 +58,33 @@ export class PublicLayout {
         filter((e) => e instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
+      .subscribe((event) => {
         this.drawerOpen.set(false);
         this.accountOpen.set(false);
+        this.focusMainOnNewPage((event as NavigationEnd).urlAfterRedirects);
       });
+  }
+
+  /** Path of the page last shown, without query or fragment; null before the first. */
+  private lastPath: string | null = null;
+
+  /**
+   * A client-side navigation leaves keyboard focus on the link that was
+   * pressed, which is usually gone with the old page, and screen readers hear
+   * nothing. Moving focus to <main> (already tabindex=-1 for the skip link)
+   * puts the next Tab and the reading cursor at the new page's content.
+   *
+   * Not on the first page (focus belongs to the browser there), and not when
+   * only the query changes: filters and search terms live in the URL, and
+   * changing one must leave focus on the control that changed it.
+   * preventScroll keeps the scroll position the router restores on Back.
+   */
+  private focusMainOnNewPage(url: string): void {
+    const path = url.split(/[?#]/)[0];
+    const previous = this.lastPath;
+    this.lastPath = path;
+    if (previous === null || previous === path) return;
+    this.host.nativeElement.querySelector<HTMLElement>('main#main')?.focus({ preventScroll: true });
   }
 
   protected toggleDrawer(): void {
