@@ -238,7 +238,7 @@
 - 前端 `ng test` 與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器的歷史紀錄顯示
 
-## 階段一六一：CHANGELOG 歸檔階段一四一～一五〇（PR_TBD，2026-12-22）
+## 階段一六一：CHANGELOG 歸檔階段一四一～一五〇（PR #223，2026-12-22）
 
 ### 為什麼
 
