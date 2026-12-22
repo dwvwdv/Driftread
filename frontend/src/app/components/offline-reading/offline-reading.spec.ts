@@ -75,6 +75,22 @@ describe('OfflineReading', () => {
     return { fixture, el, offline, toast };
   }
 
+  it('m／f／s on the focused title toggle that row while the session is on this device', async () => {
+    const { fixture, offline } = setup(cachedRecord());
+    const page = fixture.componentInstance as unknown as { onListKey(k: { key: string; index: number }): void };
+    page.onListKey({ key: 'm', index: 0 });
+    page.onListKey({ key: 's', index: 0 });
+    page.onListKey({ key: 'f', index: 3 }); // no such row
+    await vi.waitFor(() => expect(offline.setState).toHaveBeenCalledTimes(2));
+    expect(offline.setState).toHaveBeenNthCalledWith(1, 'a1', 'read', true);
+    expect(offline.setState).toHaveBeenNthCalledWith(2, 'a1', 'read_later', true);
+
+    const cached = setup(cachedRecord(), false, 'dormant');
+    const cachedPage = cached.fixture.componentInstance as unknown as { onListKey(k: { key: string; index: number }): void };
+    cachedPage.onListKey({ key: 'm', index: 0 });
+    expect(cached.offline.setState).not.toHaveBeenCalled();
+  });
+
   it('asks a signed-out visitor to log in when there is no cache', () => {
     const { el } = setup(null, false, 'none');
     expect(el.textContent).toContain('登入後同步');

@@ -127,6 +127,7 @@ export class Search {
     { keys: 'Enter', label: '開啟焦點所在的結果' },
     { keys: 'm', label: '切換已讀／未讀（文章、登入後）' },
     { keys: 'f', label: '收藏／取消收藏（文章、登入後）' },
+    { keys: '/', label: '回到搜尋框' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '關閉快捷鍵說明' },
   ];
