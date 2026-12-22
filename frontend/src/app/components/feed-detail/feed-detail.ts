@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArticleService } from '../../services/article';
 import { FeedService } from '../../services/feed';
 import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
@@ -40,6 +41,7 @@ export class FeedDetail implements OnInit {
   private subs = inject(SubscriptionService);
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
+  private readEvents = inject(ReadEvents);
   private location = inject(Location);
 
   /**
@@ -294,6 +296,7 @@ export class FeedDetail implements OnInit {
     const request = wasRead ? this.me.markUnread(article.id) : this.me.markRead(article.id);
     request.subscribe({
       next: () => {
+        this.readEvents.announce([article.id], !wasRead);
         if (generation !== this.articlesGeneration) return;
         this.setPending('read', article.id, false);
       },

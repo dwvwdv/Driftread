@@ -4,6 +4,7 @@ import { ActivatedRoute, Navigation, RouterLink, convertToParamMap, provideRoute
 import { By } from '@angular/platform-browser';
 import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
 import { ToastService } from '../../ui/toast/toast';
 import { of, Subject, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -269,6 +270,8 @@ describe('DailyDigest mark the day read', () => {
 
   it('marks the unread articles of the day read in one request', () => {
     const { fixture, calls, toasts, root } = setup(() => of({ marked: 2 }));
+    const announced: unknown[] = [];
+    TestBed.inject(ReadEvents).changes.subscribe((change) => announced.push(change));
     expect(button(root)?.textContent).toContain('2 篇');
     button(root)!.click();
     fixture.detectChanges();
@@ -276,6 +279,8 @@ describe('DailyDigest mark the day read', () => {
     expect(fixture.componentInstance.result()!.items.every((a) => a.is_read)).toBe(true);
     expect(button(root)).toBeUndefined();
     expect(toasts).toEqual(['已標記 2 篇為已讀']);
+    // 我的閱讀 and the unread count in the nav follow.
+    expect(announced).toEqual([{ articleIds: ['b', 'c'], isRead: true }]);
   });
 
   it('puts them back when the write fails', () => {

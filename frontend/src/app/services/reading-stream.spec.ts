@@ -4,6 +4,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { ReadingStreamService } from './reading-stream';
 import { AuthService } from './auth';
 import { MeService } from './me';
+import { ReadEvents } from './read-events';
 import { MarkAllReadResult, PaginatedStream, PersonalHeatSnapshot, StreamArticle, UNFILED_FOLDER, UnreadSummary } from '../models';
 
 const article = (id: string, overrides: Partial<StreamArticle> = {}): StreamArticle => ({
@@ -69,6 +70,27 @@ describe('ReadingStreamService', () => {
 
     return TestBed.inject(ReadingStreamService);
   }
+
+  it('shows reads written elsewhere on its rows and reads the counts again', () => {
+    const svc = setup();
+    TestBed.flushEffects();
+    svc.load({});
+    unreadSummary = { total_unread: 1, feeds: [{ feed_id: 'feed-1', feed_title: 'Feed One', unread_count: 1 }] };
+    TestBed.inject(ReadEvents).announce(['b', 'not-loaded'], true);
+    expect(svc.items().map((a) => a.is_read)).toEqual([false, true]);
+    expect(svc.totalUnread()).toBe(1);
+  });
+
+  it('leaves a row with its own write in flight to that write', () => {
+    const svc = setup();
+    TestBed.flushEffects();
+    svc.load({});
+    const pending = new Subject<void>();
+    me.markRead = () => pending;
+    svc.markRead('a');
+    TestBed.inject(ReadEvents).announce(['a'], false);
+    expect(svc.items().find((x) => x.id === 'a')?.is_read).toBe(true);
+  });
 
   it('loads unread counts once a user id is available', () => {
     const svc = setup();
