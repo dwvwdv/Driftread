@@ -3,7 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { BehaviorSubject } from 'rxjs';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ArticleReader } from './article-reader';
@@ -11,8 +12,11 @@ import { ArticleService } from '../../services/article';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
-import { Article, BookmarkState, BookmarkType } from '../../models';
+import { Article, BookmarkState, BookmarkType, FeedWithArticles } from '../../models';
 import { ToastService } from '../../ui/toast/toast';
+
+/** ArticleService's source page memory, for tests that don't exercise it. */
+const noFeedPage = { restoreFeedPage: () => null, setFeedPageRead: () => {} };
 
 const ARTICLE = {
   id: 'article-1',
@@ -40,7 +44,7 @@ describe('ArticleReader session restore race', () => {
       imports: [ArticleReader],
       providers: [
         { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
-        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session } },
         {
           provide: MeService,
@@ -111,7 +115,7 @@ describe('ArticleReader bookmark state', () => {
       imports: [ArticleReader],
       providers: [
         { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
-        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => ({ user: {} }) } },
         { provide: MeService, useValue: me },
         { provide: ToastService, useValue: { danger: (t: string) => toasts.push(t) } },
@@ -221,7 +225,7 @@ describe('ArticleReader back link', () => {
       imports: [ArticleReader],
       providers: [
         { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
-        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => null } },
         { provide: MeService, useValue: {} },
         {
@@ -321,6 +325,7 @@ describe('ArticleReader stream navigation', () => {
         {
           provide: ArticleService,
           useValue: {
+            ...noFeedPage,
             getArticle: (id: string) => {
               const subject = new Subject<Article>();
               responses.set(id, subject);
@@ -490,7 +495,7 @@ describe('ArticleReader body extras', () => {
       imports: [ArticleReader],
       providers: [
         { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
-        { provide: ArticleService, useValue: { getArticle: () => of({ ...ARTICLE, ...article }) } },
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of({ ...ARTICLE, ...article }) } },
         { provide: AuthService, useValue: { session: () => null } },
         { provide: MeService, useValue: {} },
         {
@@ -609,7 +614,7 @@ describe('ArticleReader read toggle', () => {
             selectedId: signal<string | null>(null),
           },
         },
-        { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
+        { provide: ArticleService, useValue: { ...noFeedPage, getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => ({ user: {} }) } },
         {
           provide: MeService,
@@ -706,7 +711,7 @@ describe('ArticleReader missing article', () => {
         { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
         {
           provide: ArticleService,
-          useValue: { getArticle: () => throwError(() => new HttpErrorResponse({ status })) },
+          useValue: { ...noFeedPage, getArticle: () => throwError(() => new HttpErrorResponse({ status })) },
         },
         { provide: AuthService, useValue: { session: () => null } },
         { provide: MeService, useValue: {} },
@@ -736,3 +741,102 @@ describe('ArticleReader missing article', () => {
   });
 });
 
+
+describe('ArticleReader walking a source page', () => {
+  const row = (id: string, isRead = false) => ({
+    id,
+    feed_id: 'feed-1',
+    title: `標題 ${id}`,
+    url: `https://example.com/${id}`,
+    summary: null,
+    author: null,
+    published_at: null,
+    fetched_at: '2026-08-01T00:00:00Z',
+    is_read: isRead,
+    is_bookmarked: false,
+  });
+
+  function setup(opened: string, owner: string | null) {
+    const navigations: unknown[][] = [];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ReadingStreamService,
+          useValue: {
+            items: () => [],
+            markRead: () => undefined,
+            hasMore: () => false,
+            loadingMore: () => false,
+            isPending: () => false,
+            selectedId: signal(null),
+          },
+        },
+        { provide: AuthService, useValue: { session: () => (owner ? { user: { id: owner } } : null) } },
+        {
+          provide: MeService,
+          useValue: {
+            markRead: () => of(undefined),
+            markUnread: () => of(undefined),
+            bookmarkState: () => of({ favorite: false, read_later: false }),
+          },
+        },
+        {
+          provide: Router,
+          useValue: {
+            navigate: (commands: unknown[]) => {
+              navigations.push(commands);
+              return Promise.resolve(true);
+            },
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ id: opened })) },
+        },
+      ],
+    });
+    const service = TestBed.inject(ArticleService);
+    service.rememberFeedPage({
+      feedId: 'feed-1',
+      owner,
+      feed: { id: 'feed-1', title: 'Feed' } as FeedWithArticles,
+      articles: [row('a'), row('b'), row('c', true), row('d')],
+      nextCursor: null,
+    });
+    vi.spyOn(service, 'getArticle').mockImplementation((id: string) =>
+      of({ ...ARTICLE, id, title: `標題 ${id}` }),
+    );
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    return { fixture, service, navigations, root: fixture.nativeElement as HTMLElement };
+  }
+
+  it('offers the neighbouring articles of the source page, signed out too', () => {
+    const { root, navigations } = setup('b', null);
+    const nav = root.querySelector('nav.stream-nav');
+    expect(nav?.getAttribute('aria-label')).toBe('這個來源中的上一篇與下一篇');
+    expect(root.querySelector('.prev .title')?.textContent).toBe('標題 a');
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 c');
+    // c is already read, so n offers d.
+    expect(root.querySelector('.next-unread .title')?.textContent).toBe('標題 d');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(navigations).toEqual([['/articles', 'c']]);
+  });
+
+  it('marks the row read on the remembered page when signed in', () => {
+    const { service } = setup('b', 'user-1');
+    const rows = service.restoreFeedPage('feed-1', 'user-1')!.articles;
+    expect(rows.find((a) => a.id === 'b')?.is_read).toBe(true);
+    expect(rows.find((a) => a.id === 'a')?.is_read).toBe(false);
+  });
+
+  it('shows no neighbours for an article the source page did not list', () => {
+    const { root } = setup('z', null);
+    expect(root.querySelector('nav.stream-nav')).toBeNull();
+  });
+});

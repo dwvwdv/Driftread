@@ -22,6 +22,13 @@ import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
+
+/** A row of the list the reader walks: the stream or a source page. */
+interface WalkItem {
+  id: string;
+  title: string;
+  is_read: boolean;
+}
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { isWebUrl, looksLikeHtml } from '../../shared/html';
@@ -97,31 +104,45 @@ export class ArticleReader implements OnInit {
    */
   /**
    * Position of this article in the reading stream the reader came from, when
-   * it is there: 上一篇／下一篇 and j/k then walk the same list, in the same
-   * order, without going back each time. Only the loaded pages count; the
-   * stream itself pulls the next page when the reader returns to it.
+   * it is there. Only the loaded pages count; the stream itself pulls the next
+   * page when the reader returns to it.
    */
   private streamIndex = computed(() => {
     const id = this.article()?.id;
     if (!id || !this.auth.session()) return -1;
     return this.stream.items().findIndex((a) => a.id === id);
   });
-  prevInStream = computed(() => {
+
+  /**
+   * The list 上一篇／下一篇 and j/k walk, in the same order, without going back
+   * each time: the reading stream when the article is in it, otherwise the
+   * rows its source page last showed (opened from there, signed in or not).
+   */
+  private walk = computed<{ items: readonly WalkItem[]; index: number; label: string } | null>(() => {
+    const a = this.article();
+    if (!a) return null;
     const i = this.streamIndex();
-    return i > 0 ? this.stream.items()[i - 1] : null;
+    if (i >= 0) return { items: this.stream.items(), index: i, label: '我的閱讀中的上一篇與下一篇' };
+    const memo = this.articleService.restoreFeedPage(a.feed_id, this.auth.session()?.user?.id ?? null);
+    const index = memo ? memo.articles.findIndex((row) => row.id === a.id) : -1;
+    return memo && index >= 0 ? { items: memo.articles, index, label: '這個來源中的上一篇與下一篇' } : null;
+  });
+  walkLabel = computed(() => this.walk()?.label ?? '');
+  prevInStream = computed(() => {
+    const w = this.walk();
+    return w && w.index > 0 ? w.items[w.index - 1] : null;
   });
   nextInStream = computed(() => {
-    const i = this.streamIndex();
-    const items = this.stream.items();
-    return i >= 0 && i < items.length - 1 ? items[i + 1] : null;
+    const w = this.walk();
+    return w && w.index < w.items.length - 1 ? w.items[w.index + 1] : null;
   });
-  /** The next article down the stream that is still unread — `n` skips the
+  /** The next article down the list that is still unread — `n` skips the
    * ones already read, which j would walk through one by one. Only offered
    * when it is not simply the next article. */
   nextUnreadInStream = computed(() => {
-    const i = this.streamIndex();
-    if (i < 0) return null;
-    const found = this.stream.items().slice(i + 1).find((a) => !a.is_read) ?? null;
+    const w = this.walk();
+    if (!w) return null;
+    const found = w.items.slice(w.index + 1).find((a) => !a.is_read) ?? null;
     return found && found.id !== this.nextInStream()?.id ? found : null;
   });
 
@@ -198,9 +219,11 @@ export class ArticleReader implements OnInit {
       if (inStream) {
         this.stream.markRead(article.id);
       } else {
+        this.setFeedPageRead(article, true);
         this.me.markRead(article.id).subscribe({
           error: () => {
             if (this.article()?.id === article.id) this.isRead.set(false);
+            this.setFeedPageRead(article, false);
           },
         });
       }
@@ -254,13 +277,21 @@ export class ArticleReader implements OnInit {
       return;
     }
     this.readPending = true;
+    this.setFeedPageRead(a, next);
     (next ? this.me.markRead(a.id) : this.me.markUnread(a.id)).subscribe({
       next: () => (this.readPending = false),
       error: (err: unknown) => {
         this.readPending = false;
+        this.setFeedPageRead(a, !next);
         failed(err);
       },
     });
+  }
+
+  /** Keeps the remembered source page's row in step, for the way back. */
+  private setFeedPageRead(article: Article, isRead: boolean): void {
+    const owner = this.auth.session()?.user?.id ?? null;
+    this.articleService.setFeedPageRead(article.feed_id, owner, article.id, isRead);
   }
 
   /**
@@ -273,8 +304,8 @@ export class ArticleReader implements OnInit {
 
   /** Shortcut table, also rendered by the help panel so the two can't drift. */
   readonly shortcuts: readonly { keys: string; label: string; signedIn?: boolean }[] = [
-    { keys: 'j／k', label: '我的閱讀的下一篇／上一篇' },
-    { keys: 'n', label: '我的閱讀的下一篇未讀' },
+    { keys: 'j／k', label: '下一篇／上一篇（我的閱讀或來源頁）' },
+    { keys: 'n', label: '下一篇未讀（我的閱讀或來源頁）' },
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀', signedIn: true },
     { keys: 's', label: '加入／移出稍後讀', signedIn: true },

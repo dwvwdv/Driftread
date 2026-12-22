@@ -151,7 +151,7 @@
 
     @if (prevInStream() || nextInStream()) {
       <!-- Third-party titles: interpolation only. -->
-      <nav class="stream-nav" aria-label="我的閱讀中的上一篇與下一篇">
+      <nav class="stream-nav" [attr.aria-label]="walkLabel()">
         @if (prevInStream(); as p) {
           <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm prev" aria-keyshortcuts="k" (click)="goTo(p.id)">
             <span class="label">上一篇 <kbd>k</kbd></span>
