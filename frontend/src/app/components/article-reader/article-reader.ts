@@ -19,6 +19,7 @@ import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
+import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
@@ -41,7 +42,7 @@ import { apiMessage } from '../../shared/http-errors';
 @Component({
   selector: 'app-article-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObContentLinks],
+  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObContentLinks, TextSize],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },

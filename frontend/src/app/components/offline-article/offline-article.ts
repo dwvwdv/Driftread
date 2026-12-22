@@ -10,6 +10,8 @@ import { ObEmpty, ObLoading } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { toggleOffline } from '../../offline/offline-toggle';
 import { ObContentLinks } from '../../shared/content-links';
+import { ReaderTextSizeService } from '../../services/reader-text-size';
+import { TextSize } from '../text-size/text-size';
 
 /**
  * /me/offline/:id — one cached article. The /me/sync snapshot carries the
@@ -20,13 +22,14 @@ import { ObContentLinks } from '../../shared/content-links';
 @Component({
   selector: 'app-offline-article',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading, ObContentLinks],
+  imports: [DatePipe, RouterLink, ObIcon, ObEmpty, ObLoading, ObContentLinks, TextSize],
   templateUrl: './offline-article.html',
   styleUrl: './offline-article.scss',
 })
 export class OfflineArticle {
   protected offline = inject(OfflineReadingService);
   private toast = inject(ToastService);
+  protected textSize = inject(ReaderTextSizeService);
 
   private readonly id = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('id') ?? '')),

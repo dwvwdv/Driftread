@@ -11,30 +11,7 @@
       {{ canGoBack ? '返回' : '返回信息源' }}
     </a>
 
-    <div class="size" role="group" aria-label="文字大小">
-      <button
-        type="button"
-        class="ob-btn ob-btn--ghost ob-btn--sm"
-        aria-label="縮小文字"
-        aria-keyshortcuts="-"
-        title="縮小文字（-）"
-        [disabled]="!textSize.canShrink()"
-        (click)="textSize.shrink()"
-      >
-        A−
-      </button>
-      <button
-        type="button"
-        class="ob-btn ob-btn--ghost ob-btn--sm"
-        aria-label="放大文字"
-        aria-keyshortcuts="+"
-        title="放大文字（+）"
-        [disabled]="!textSize.canGrow()"
-        (click)="textSize.grow()"
-      >
-        A+
-      </button>
-    </div>
+    <app-text-size />
 
     @if (auth.session()) {
       <div class="actions">

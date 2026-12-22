@@ -3,6 +3,9 @@
     <ob-icon name="arrow-left" [size]="14" />
     返回離線閱讀
   </a>
+  @if (view()) {
+    <app-text-size />
+  }
   @if (view(); as v) {
     @if (offline.mode() === 'session') {
       <div class="actions">
@@ -35,7 +38,7 @@
 @if (!offline.loaded()) {
   <ob-loading label="讀取離線快取" />
 } @else if (view(); as v) {
-  <article class="reader">
+  <article class="reader" [style.--read-scale]="textSize.scale()">
     <header class="head">
       <h1>{{ v.article.title || '（無標題）' }}</h1>
       <p class="meta">

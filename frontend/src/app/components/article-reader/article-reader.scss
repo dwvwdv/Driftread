@@ -38,23 +38,6 @@
   margin: 0 auto;
 }
 
-.size {
-  display: flex;
-  gap: var(--sp-1);
-  margin-left: auto;
-}
-
-// The text-size control scales only the article body. The type tokens are
-// redefined on .prose, so the global prose rules (headings, quotes, code)
-// keep their proportions; values mirror _tokens.scss.
-.prose {
-  --text-sm: calc(0.8125rem * var(--read-scale, 1));
-  --text-base: calc(0.9375rem * var(--read-scale, 1));
-  --text-md: calc(1.0625rem * var(--read-scale, 1));
-  --text-lg: calc(1.25rem * var(--read-scale, 1));
-  --text-xl: calc(1.75rem * var(--read-scale, 1));
-}
-
 .head {
   padding-bottom: var(--sp-5);
   margin-bottom: var(--sp-6);
