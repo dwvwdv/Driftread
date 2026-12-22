@@ -61,6 +61,18 @@ view encapsulation 會給元件樣式加 `_ngcontent` 屬性，而 `[innerHTML]`
 `bypassSecurityTrustHtml`**。
 同一個元素再加上 `[obContentLinks]="同一個值"`（`shared/content-links.ts`）：圖片與 iframe
 延遲載入，文章裡的外部連結開新分頁並帶 `noopener noreferrer`。它只設屬性，不插入任何標記。
+`.prose` 依祖先元素的 `--read-scale` 重新定義 `--text-sm`～`--text-xl`，閱讀頁與離線閱讀頁的
+A−／A+（`components/text-size`、`services/reader-text-size.ts`）只設這個變數；改字級 token 時，
+`_prose.scss` 開頭那組數值要一起改。
+
+## 鍵盤快捷鍵
+
+頁面層級的單鍵快捷鍵（我的閱讀、閱讀頁、猜你喜歡）掛在 `host: { '(document:keydown)': … }`，
+處理前一律先問 `shared/shortcuts.ts` 的 `ignoreShortcut(event, document)`：已被處理的事件、
+按著修飾鍵、在輸入欄位裡打字，或有模態對話框開著時都不攔截。對話框以 CDK 的
+`.cdk-overlay-backdrop` 判斷，**不要用 `.cdk-overlay-pane`**——通知（toast）也是 overlay，
+而且第一則通知之後整個工作階段都留著，用 pane 判斷會讓快捷鍵在顯示過一次通知後全部失效。
+有快捷鍵的按鈕加上 `aria-keyshortcuts`；說明面板與按鍵處理共用同一份清單，避免兩邊不一致。
 
 ## 主題
 
