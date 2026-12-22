@@ -252,6 +252,7 @@ export class ArticleReader implements OnInit {
     { keys: 's', label: '加入／移出稍後讀', signedIn: true },
     { keys: 'f', label: '收藏／取消收藏', signedIn: true },
     { keys: '+／-', label: '放大／縮小文字' },
+    { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
   ];
 

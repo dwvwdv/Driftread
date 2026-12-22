@@ -103,5 +103,53 @@ describe('PublicLayout focus on navigation', () => {
   });
 });
 
+describe('PublicLayout / shortcut', () => {
+  function setup() {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [PublicLayout],
+      providers: [
+        provideRouter([{ path: 'search', component: BlankPage }]),
+        { provide: AuthService, useValue: { session: signal(null), userEmail: null, signOut: vi.fn() } },
+        {
+          provide: OfflineReadingService,
+          useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
+        },
+        { provide: ReadingStreamService, useValue: { totalUnread: signal(0) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PublicLayout);
+    fixture.detectChanges();
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    return { layout: fixture.componentInstance, navigate };
+  }
+
+  it('opens search with / and asks it to focus the box', () => {
+    const { layout, navigate } = setup();
+    const event = new KeyboardEvent('keydown', { key: '/', cancelable: true });
+    layout.onKeydown(event);
+    expect(navigate).toHaveBeenCalledWith(['/search'], { state: { focusQuery: true } });
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('focuses the search box when it is already on the page, and leaves typing alone', () => {
+    const { layout, navigate } = setup();
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.name = 'q';
+    document.body.appendChild(input);
+    layout.onKeydown(new KeyboardEvent('keydown', { key: '/' }));
+    expect(document.activeElement).toBe(input);
+    expect(navigate).not.toHaveBeenCalled();
+
+    const typed = new KeyboardEvent('keydown', { key: '/' });
+    Object.defineProperty(typed, 'target', { value: input });
+    layout.onKeydown(typed);
+    expect(navigate).not.toHaveBeenCalled();
+    input.remove();
+  });
+});
+
 @Component({ selector: 'app-blank-page', template: '' })
 class BlankPage {}

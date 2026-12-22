@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
@@ -123,7 +123,15 @@ export class Search {
   private feedGeneration = 0;
   private feedLoadedForKey: string | null = null;
 
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   constructor() {
+    // Opened with the global `/` shortcut: put the cursor in the box. After
+    // render, so it lands after the layout has moved focus to <main>.
+    if ((this.router.currentNavigation?.()?.extras.state as { focusQuery?: boolean } | undefined)?.focusQuery) {
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLInputElement>('input[name="q"]')?.focus());
+    }
+
     // The search lives in the URL so that coming back from an article (or
     // reloading, or sharing the link) shows the same results instead of an
     // empty page. User actions update state directly and then the URL; this
