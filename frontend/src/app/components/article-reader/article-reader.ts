@@ -336,6 +336,17 @@ export class ArticleReader implements OnInit {
     this.location.back();
   }
 
+  /** `u`: back to the list the article was opened from, the same as 返回;
+   * opened directly, to its source page. */
+  private leave(): void {
+    if (this.canGoBack) {
+      this.location.back();
+      return;
+    }
+    const feedId = this.article()?.feed_id;
+    if (feedId) void this.router.navigate(['/feeds', feedId]);
+  }
+
   ngOnInit(): void {
     // The route reuses this component when moving to another article, so the
     // id is followed rather than read once.
@@ -472,6 +483,7 @@ export class ArticleReader implements OnInit {
   readonly shortcuts: readonly { keys: string; label: string; signedIn?: boolean }[] = [
     { keys: 'j／k', label: '下一篇／上一篇（打開這篇的列表）' },
     { keys: 'n', label: '下一篇未讀（打開這篇的列表）' },
+    { keys: 'u', label: '返回列表' },
     { keys: 'v', label: '在新分頁開啟原文' },
     { keys: 'm', label: '切換已讀／未讀', signedIn: true },
     { keys: 's', label: '加入／移出稍後讀', signedIn: true },
@@ -495,6 +507,11 @@ export class ArticleReader implements OnInit {
     if (event.key === 'Escape' && this.showShortcuts()) {
       event.preventDefault();
       this.showShortcuts.set(false);
+      return;
+    }
+    if (event.key === 'u') {
+      event.preventDefault();
+      this.leave();
       return;
     }
     if (event.key === '+' || event.key === '=' || event.key === '-') {

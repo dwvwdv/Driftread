@@ -12,7 +12,7 @@
   <!-- Decorative: the scroll position is already the reader's own. -->
   <div class="progress" aria-hidden="true" [style.transform]="'scaleX(' + scrolled() + ')'"></div>
   <div class="bar">
-    <a class="back" [routerLink]="['/feeds', a.feed_id]" (click)="back($event)">
+    <a class="back" [routerLink]="['/feeds', a.feed_id]" aria-keyshortcuts="u" (click)="back($event)">
       <ob-icon name="arrow-left" [size]="14" />
       {{ canGoBack ? '返回' : '返回信息源' }}
     </a>
