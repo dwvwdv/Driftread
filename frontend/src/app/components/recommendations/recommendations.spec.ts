@@ -7,7 +7,7 @@ import { ArticleService } from '../../services/article';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { ToastService } from '../../ui/toast/toast';
-import { Feed, FeedArticle, RecommendedFeed } from '../../models';
+import { Feed, FeedArticle, FeedFeedbackType, RecommendedFeed } from '../../models';
 
 const feed: Feed = {
   id: 'feed-1',
@@ -44,6 +44,8 @@ describe('Recommendations subscribe action', () => {
     like: (id: string) => void;
     dislike: (id: string) => void;
     skip: (id: string) => void;
+    feedbackOf: (id: string) => FeedFeedbackType | null;
+    restore: (id: string, previous: FeedFeedbackType | null) => void;
     getRecommendations: () => ReturnType<RecommendationService['getRecommendations']>;
     rememberDeck: RecommendationService['rememberDeck'];
     restoreDeck: RecommendationService['restoreDeck'];
@@ -69,6 +71,8 @@ describe('Recommendations subscribe action', () => {
       like: (id) => rec.likeCalls.push(id),
       dislike: () => {},
       skip: () => {},
+      feedbackOf: () => null,
+      restore: () => {},
       getRecommendations: () => of([item]),
       rememberDeck: () => {},
       restoreDeck: () => null,
@@ -175,6 +179,8 @@ describe('Recommendations feedback actions', () => {
     like: (id: string) => void;
     dislike: (id: string) => void;
     skip: (id: string) => void;
+    feedbackOf: (id: string) => FeedFeedbackType | null;
+    restore: (id: string, previous: FeedFeedbackType | null) => void;
     getRecommendations: () => ReturnType<RecommendationService['getRecommendations']>;
     rememberDeck: RecommendationService['rememberDeck'];
     restoreDeck: RecommendationService['restoreDeck'];
@@ -206,6 +212,8 @@ describe('Recommendations feedback actions', () => {
       },
       dislike: (id) => rec.calls.push(['dislike', id]),
       skip: (id) => rec.calls.push(['skip', id]),
+      feedbackOf: (id) => (rec.likedIds.includes(id) ? 'liked' : null),
+      restore: (id, previous) => rec.calls.push([`restore:${previous}`, id]),
       getRecommendations: () => of([item, nextItem]),
       rememberDeck: () => {},
       restoreDeck: () => null,
@@ -250,6 +258,28 @@ describe('Recommendations feedback actions', () => {
     fixture.detectChanges();
     return fixture.componentInstance;
   }
+
+  it('復原 takes back the last answer: the card comes back and its signal is put back as it was', () => {
+    const page = setup();
+    rec.likedIds.push('feed-1'); // liked once before, from feed detail
+    page.dislike(item);
+    expect(page.currentIndex()).toBe(1);
+    expect(page.canUndo).toBe(true);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', cancelable: true }));
+    expect(page.currentIndex()).toBe(0);
+    expect(rec.calls).toEqual([
+      ['dislike', 'feed-1'],
+      ['restore:liked', 'feed-1'],
+    ]);
+    expect(page.canUndo).toBe(false); // one step only
+
+    page.skip(item);
+    page.skip(nextItem);
+    page.undo();
+    expect(page.currentIndex()).toBe(1);
+    expect(rec.calls.at(-1)).toEqual(['restore:null', 'feed-2']);
+  });
 
   it('records 喜歡 for the card on screen and advances the deck', () => {
     const page = setup();
@@ -436,6 +466,8 @@ describe('Recommendations latest articles', () => {
             like: () => {},
             dislike: () => {},
             skip: () => {},
+            feedbackOf: () => null,
+            restore: () => {},
             getRecommendations: () => of([item, nextItem]),
             rememberDeck: () => {},
             restoreDeck: () => null,

@@ -286,3 +286,21 @@
 
 - backend `pytest`（含真 PostgreSQL，2100 passed、4 skipped）；前端 `ng test`（951 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：真 Supabase／PostgREST 上的 `ilike` 查詢與實際後台畫面
+
+## 階段二三五：猜你喜歡可以復原上一張的選擇（PR_TBD，2026-12-22）
+
+### 為什麼
+
+猜你喜歡一張接一張按，誤按「不喜歡」是常見的事；不喜歡會壓低同類來源的推薦，但卡片一按就換下一張，沒有辦法收回，只能到那個來源的頁面再改
+
+### 做了什麼
+
+- 按過喜歡／不喜歡／跳過之後，頁首下方顯示「已不喜歡「來源名稱」」與「復原（z）」；按下回到那一張，並把該來源的回饋恢復成按之前的狀態：原本有別的回饋就恢復那一種，原本沒有就清除本機紀錄、登入時呼叫既有的 `DELETE /me/feed-feedback/{feed_id}`
+- `RecommendationService` 新增 `feedbackOf()` 與 `restore()`，清除沿用同一個「每個來源最多一個進行中請求」的機制，不會與先前的 PUT 亂序
+- 只能復原最近一次；換新的一批、讀取中或冷卻中時不顯示
+- FEATURES 的 `/recommendations` 補上；spec 覆蓋 `z` 與按鈕復原、恢復成原本的回饋或清除、只能一步，以及 service 對伺服器的呼叫順序
+
+### 驗證
+
+- 前端 `ng test`（953 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面與真 API 的 DELETE

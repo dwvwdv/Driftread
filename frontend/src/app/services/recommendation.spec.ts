@@ -10,7 +10,11 @@ import { FeedFeedbackType } from '../models';
 
 describe('RecommendationService', () => {
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
-  let me: { feedbackCalls: [string, FeedFeedbackType][]; setFeedFeedback: MeService['setFeedFeedback'] };
+  let me: {
+    feedbackCalls: [string, FeedFeedbackType | null][];
+    setFeedFeedback: MeService['setFeedFeedback'];
+    clearFeedFeedback: MeService['clearFeedFeedback'];
+  };
   let httpMock: HttpTestingController;
 
   function setup(): RecommendationService {
@@ -20,6 +24,10 @@ describe('RecommendationService', () => {
       feedbackCalls: [],
       setFeedFeedback: (feedId: string, type: FeedFeedbackType) => {
         me.feedbackCalls.push([feedId, type]);
+        return of(undefined);
+      },
+      clearFeedFeedback: (feedId: string) => {
+        me.feedbackCalls.push([feedId, null]);
         return of(undefined);
       },
     };
@@ -39,6 +47,25 @@ describe('RecommendationService', () => {
   }
 
   afterEach(() => httpMock.verify());
+
+  it('restore puts a feed back to its earlier signal, or clears it here and on the server', () => {
+    const service = setup();
+    session.set({ user: { id: 'u1' } });
+    service.like('f1');
+    expect(service.feedbackOf('f1')).toBe('liked');
+    service.dislike('f1');
+    service.restore('f1', 'liked');
+    expect(service.feedbackOf('f1')).toBe('liked');
+    service.restore('f1', null);
+    expect(service.feedbackOf('f1')).toBeNull();
+    expect([...service.liked(), ...service.disliked(), ...service.skipped()]).toEqual([]);
+    expect(me.feedbackCalls).toEqual([
+      ['f1', 'liked'],
+      ['f1', 'disliked'],
+      ['f1', 'liked'],
+      ['f1', null],
+    ]);
+  });
 
   it('keeps the deck for the same reader and drops it for another or after 30 minutes', () => {
     vi.useFakeTimers();
