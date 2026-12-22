@@ -449,6 +449,21 @@ describe('ReadingStream', () => {
       open.mockRestore();
     });
 
+    it('v marks the opened article read, and leaves an already-read one alone', () => {
+      const { page, stream } = setup();
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      page.onKeydown(key('j'));
+      page.onKeydown(key('v'));
+      expect(stream.items().find((a) => a.id === 'a')?.is_read).toBe(true);
+      expect(stream.totalUnread()).toBe(0);
+
+      page.onKeydown(key('j')); // b, already read
+      page.onKeydown(key('v'));
+      expect(stream.items().find((a) => a.id === 'b')?.is_read).toBe(true);
+      expect(open).toHaveBeenCalledTimes(2);
+      open.mockRestore();
+    });
+
     it('ignores keys typed into form fields or with modifiers held', () => {
       const { page, stream } = setup();
       page.onKeydown(key('j', {}, document.createElement('input')));
