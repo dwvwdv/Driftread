@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { of } from 'rxjs';
 import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
@@ -362,5 +363,108 @@ describe('ReadingStream', () => {
       page.onKeydown(key('Escape'));
       expect(page.selectedId()).toBeNull();
     });
+  });
+});
+
+describe('ReadingStream URL filters', () => {
+  const FEED = '11111111-1111-4111-8111-111111111111';
+  const FOLDER = '22222222-2222-4222-8222-222222222222';
+  let streamCalls: { feedId?: string | null; folder?: string | null; unreadOnly?: boolean }[];
+  let heatCalls: unknown[];
+  let navigations: Record<string, string | null>[];
+  let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
+
+  function setup(initial: Record<string, string>) {
+    streamCalls = [];
+    heatCalls = [];
+    navigations = [];
+    params = new BehaviorSubject(convertToParamMap(initial));
+    const me = {
+      listFolders: () => of([{ id: FOLDER, name: '技術', position: 0 }]),
+      getStream: (opts: { feedId?: string | null; folder?: string | null; unreadOnly?: boolean }) => {
+        streamCalls.push(opts);
+        return of({ items: [], next_cursor: null });
+      },
+      getPersonalHeat: (opts: unknown) => {
+        heatCalls.push(opts);
+        return of({ items: [], next_cursor: null, snapshot_at: null, complete: true, behind_participant_count: 0, candidate_limit: 500 });
+      },
+      getUnreadCounts: () => of({ total_unread: 0, feeds: [] }),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ReadingStream],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
+        {
+          provide: Router,
+          useValue: {
+            navigate: (_c: unknown[], extras: { queryParams: Record<string, string | null>; replaceUrl: boolean }) => {
+              expect(extras.replaceUrl).toBe(true);
+              navigations.push(extras.queryParams);
+              return Promise.resolve(true);
+            },
+          },
+        },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: MeService, useValue: me },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+        { provide: ToastService, useValue: { danger: () => {}, info: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+
+  it('starts with the filters from the URL, in one load', () => {
+    const page = setup({ feed: FEED, folder: FOLDER, unread: '1', hide: 'read' });
+    expect(page.feedId()).toBe(FEED);
+    expect(page.folder()).toBe(FOLDER);
+    expect(page.unreadOnly()).toBe(true);
+    expect(page.hideRead()).toBe(true);
+    expect(streamCalls).toHaveLength(1);
+    expect(streamCalls[0]).toMatchObject({ feedId: FEED, folder: FOLDER, unreadOnly: true });
+    expect(navigations).toEqual([]);
+  });
+
+  it('opens personal heat from the URL and ignores a folder there', () => {
+    const page = setup({ mode: 'heat', folder: FOLDER });
+    expect(page.mode()).toBe('heat');
+    expect(page.folder()).toBeNull();
+    expect(heatCalls).toHaveLength(1);
+  });
+
+  it('drops ids that cannot be real', () => {
+    const page = setup({ feed: 'not-a-feed', folder: '<b>' });
+    expect(page.feedId()).toBeNull();
+    expect(page.folder()).toBeNull();
+  });
+
+  it('writes each filter change back to the URL', () => {
+    const page = setup({});
+    page.onUnreadOnly(true);
+    page.onHideRead(true);
+    page.onFeedFilter(FEED);
+    page.clearFilters();
+    expect(navigations).toEqual([
+      { feed: null, folder: null, unread: '1', hide: null, mode: null },
+      { feed: null, folder: null, unread: '1', hide: 'read', mode: null },
+      { feed: FEED, folder: null, unread: '1', hide: 'read', mode: null },
+      { feed: null, folder: null, unread: null, hide: null, mode: null },
+    ]);
+  });
+
+  it('follows the URL when it changes under the page, without a reload for hide-read alone', () => {
+    const page = setup({ feed: FEED });
+    expect(streamCalls).toHaveLength(1);
+    params.next(convertToParamMap({ feed: FEED, hide: 'read' }));
+    expect(page.hideRead()).toBe(true);
+    expect(streamCalls).toHaveLength(1);
+    params.next(convertToParamMap({}));
+    expect(page.feedId()).toBeNull();
+    expect(streamCalls).toHaveLength(2);
+    expect(streamCalls[1].feedId ?? null).toBeNull();
   });
 });

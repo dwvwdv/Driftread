@@ -435,8 +435,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/discover` | `discover` |
 | `/search` | `search`（文章／來源兩個分頁，各自獨立分頁與篩選）；搜尋條件寫在網址 `?q=&tab=feeds&lang=&mine=1`，返回、重新整理或分享連結都會重跑同一個搜尋；新關鍵字新增一筆瀏覽紀錄，切換分頁與篩選只取代目前這筆；`mine=1` 在沒登入時改搜全部來源 |
 | `/login` | `login` |
-| `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下）|
-| `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口）|
+| `/me/stream` | `reading-stream`（主要閱讀入口——聚合所有已訂閱來源的文章時間流，見下；篩選寫在網址 `?feed=&folder=&unread=1&hide=read&mode=heat`，從文章返回、重新整理都保留，切換篩選取代目前的瀏覽紀錄）|
+| `/me/feeds` | `my-feeds`（來源管理：依資料夾分組的訂閱清單、資料夾管理、需要留意的來源、內容重複的訂閱、OPML；不再是主要閱讀入口。每個未靜音的來源與每個資料夾都有「閱讀」連到只看它的我的閱讀）|
 | `/me/bookmarks` | `bookmarks` |
 | `/me/digest` | `daily-digest`（登入後的每日摘要；前一天／後一天切換，不能選未來的日期；摘要以純文字預覽顯示） |
 | `/me/offline` | `offline-reading`（PWA 離線閱讀：本機快取的最近 100 篇摘要、離線標記排隊，見 [行動裝置閱讀出口](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）|

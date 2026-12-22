@@ -1,6 +1,7 @@
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { MeService } from '../../services/me';
@@ -40,6 +41,7 @@ export class ReadingStream {
   private router = inject(Router);
   private document = inject(DOCUMENT);
   private me = inject(MeService);
+  private route = inject(ActivatedRoute);
 
   readonly unfiled = UNFILED_FOLDER;
   feedId = signal<string | null>(null);
@@ -126,6 +128,14 @@ export class ReadingStream {
   private loadedFor: string | null = null;
 
   constructor() {
+    // Filters live in the URL (?feed=&folder=&unread=1&hide=read&mode=heat):
+    // coming back from an article recreates this page, and without it the
+    // reader landed on the unfiltered stream every time. Emits synchronously
+    // on subscribe, so the first load below already uses the URL's filters.
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed())
+      .subscribe((params) => this.applyParams(params));
+
     effect(() => {
       const userId = this.auth.session()?.user?.id ?? null;
       if (!userId) {
@@ -154,20 +164,85 @@ export class ReadingStream {
     );
   }
 
+  /** Only ids that could be real: anything else in a hand-edited URL is
+   * dropped instead of being sent to the API and coming back as an error. */
+  private static readonly UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  private applyParams(params: ParamMap): void {
+    const feed = params.get('feed');
+    const folder = params.get('folder');
+    const mode = params.get('mode') === 'heat' ? 'heat' : 'timeline';
+    const next = {
+      feedId: feed && ReadingStream.UUID.test(feed) ? feed : null,
+      folder:
+        mode === 'timeline' && folder && (folder === UNFILED_FOLDER || ReadingStream.UUID.test(folder))
+          ? folder
+          : null,
+      unreadOnly: params.get('unread') === '1',
+      hideRead: params.get('hide') === 'read',
+      mode,
+    } as const;
+    if (
+      next.feedId === this.feedId() &&
+      next.folder === this.folder() &&
+      next.unreadOnly === this.unreadOnly() &&
+      next.hideRead === this.hideRead() &&
+      next.mode === this.mode()
+    ) {
+      return;
+    }
+    const reload =
+      next.feedId !== this.feedId() ||
+      next.folder !== this.folder() ||
+      next.unreadOnly !== this.unreadOnly() ||
+      next.mode !== this.mode();
+    this.feedId.set(next.feedId);
+    this.folder.set(next.folder);
+    this.unreadOnly.set(next.unreadOnly);
+    this.hideRead.set(next.hideRead);
+    this.mode.set(next.mode);
+    // Before the first load the effect picks these up; afterwards (e.g. the
+    // nav link to a bare /me/stream while filtered) the page follows the URL.
+    if (reload && this.loadedFor !== null) this.loadStream();
+  }
+
+  /** Replaces the current entry: a filter change is not a place to go back to. */
+  private syncUrl(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        feed: this.feedId(),
+        folder: this.folder(),
+        unread: this.unreadOnly() ? '1' : null,
+        hide: this.hideRead() ? 'read' : null,
+        mode: this.mode() === 'heat' ? 'heat' : null,
+      },
+      replaceUrl: true,
+    });
+  }
+
   onUnreadOnly(checked: boolean): void {
     this.unreadOnly.set(checked);
     this.loadStream();
+    this.syncUrl();
+  }
+
+  onHideRead(checked: boolean): void {
+    this.hideRead.set(checked);
+    this.syncUrl();
   }
 
   onMode(value: string): void {
     this.mode.set(value === 'heat' ? 'heat' : 'timeline');
     if (this.mode() === 'heat') this.folder.set(null);
     this.loadStream();
+    this.syncUrl();
   }
 
   onFeedFilter(value: string): void {
     this.feedId.set(value || null);
     this.loadStream();
+    this.syncUrl();
   }
 
   /** Narrows the timeline to one folder (or 未分類). A source filter that
@@ -177,6 +252,7 @@ export class ReadingStream {
     const feed = this.feedId();
     if (feed && !this.feedOptions().some((f) => f.feed_id === feed)) this.feedId.set(null);
     this.loadStream();
+    this.syncUrl();
   }
 
   /** Folder names and order for the picker. A failure only leaves the picker
@@ -190,6 +266,7 @@ export class ReadingStream {
         if (folder && folder !== UNFILED_FOLDER && !folders.some((f) => f.id === folder)) {
           this.folder.set(null);
           this.loadStream();
+          this.syncUrl();
         }
       },
       error: () => this.folders.set([]),
@@ -203,6 +280,7 @@ export class ReadingStream {
     this.unreadOnly.set(false);
     this.hideRead.set(false);
     this.loadStream();
+    this.syncUrl();
   }
 
   loadMore(): void {

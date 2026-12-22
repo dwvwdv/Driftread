@@ -57,7 +57,7 @@
         <input
           type="checkbox"
           [checked]="hideRead()"
-          (change)="hideRead.set($any($event.target).checked)"
+          (change)="onHideRead($any($event.target).checked)"
         />
         隱藏已讀
       </label>

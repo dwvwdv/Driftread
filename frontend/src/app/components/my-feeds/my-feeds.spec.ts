@@ -454,6 +454,17 @@ describe('MyFeeds stale-response handling', () => {
     expect(page.mutingIds().has('a')).toBe(false);
   });
 
+  it('links each unmuted source to its own reading stream', () => {
+    setup({
+      listSubscriptions: () => of([feed('a'), { ...feed('b'), muted_at: '2026-02-01T00:00:00Z' }]),
+    });
+    detect();
+    const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('a.ob-btn'))
+      .filter((a) => a.textContent?.trim() === '閱讀')
+      .map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/me/stream?feed=a']);
+  });
+
   it('unmutes an already-muted feed', () => {
     const calls: Array<[string, boolean]> = [];
     const mutedFeed = { ...feed('a'), muted_at: '2026-02-01T00:00:00Z' };
