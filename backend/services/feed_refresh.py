@@ -139,6 +139,31 @@ def _finish(db: "Client", feed_id: str, at: str, ok: bool, changes: dict) -> Non
     }).execute()
 
 
+_UNTITLED = "Untitled"
+
+
+def _name_untitled_feed(db: "Client", feed: dict, parsed) -> None:
+    """Give a source still catalogued as "Untitled" the title its feed now has.
+
+    Titles are written once, at import; a feed imported before it named
+    itself (or before untitled channels were named after their host) stayed
+    "Untitled" for good. Only that exact placeholder is replaced — a title
+    anyone set is never touched — and the update is conditional on it, so a
+    rename in the meantime wins. Best effort: a failure here never fails the
+    refresh.
+    """
+    current = feed.get("title")
+    if current != _UNTITLED or not getattr(parsed, "has_title", False):
+        return
+    title = " ".join((parsed.title or "").split())[:200]
+    if not title or title == _UNTITLED:
+        return
+    try:
+        db.table("feeds").update({"title": title}).eq("id", str(feed.get("id"))).eq("title", _UNTITLED).execute()
+    except Exception:
+        logger.warning("Could not name untitled feed %s", feed.get("id"))
+
+
 def select_due_feeds(db: "Client", limit: int) -> list[dict]:
     now = datetime.now(timezone.utc).isoformat()
     result = (
@@ -328,6 +353,7 @@ async def _store_fetched(db, feed, fetched, diagnostics, *, force: bool = False)
         update["admitted_at"] = now.isoformat()
     diagnostics["stage"] = "completion_update"
     await asyncio.to_thread(_finish, db, feed_id, now.isoformat(), True, update)
+    await asyncio.to_thread(_name_untitled_feed, db, feed, fetched.parsed)
 
     return RefreshResult(
         feed_id=feed_id,
