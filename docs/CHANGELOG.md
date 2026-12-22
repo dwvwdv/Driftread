@@ -270,7 +270,7 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 - `ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
-## 階段一〇四：閱讀頁加上 v 開原文與 f 收藏快捷鍵（PR_TBD，2026-12-22）
+## 階段一〇四：閱讀頁加上 v 開原文與 f 收藏快捷鍵（PR #166，2026-12-22）
 
 ### 為什麼
 
