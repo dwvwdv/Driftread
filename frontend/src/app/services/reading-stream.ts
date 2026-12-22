@@ -133,6 +133,37 @@ export class ReadingStreamService {
    * invalidated if a `load()` supersedes it first. */
   private _itemsGeneration = 0;
 
+  /** Filters and time of the first page `items` currently starts with; null
+   * while a load is in flight, after it failed, or before any load. */
+  private _loadedPage: { key: string; at: number } | null = null;
+
+  private static filterKey(filters: StreamFilters): string {
+    return JSON.stringify([
+      filters.feedId ?? null,
+      filters.folder ?? null,
+      !!filters.unreadOnly,
+      filters.mode ?? 'timeline',
+    ]);
+  }
+
+  /**
+   * Whether `items` already holds a page for exactly these filters, loaded
+   * less than `maxAgeMs` ago. The page itself is recreated each time the
+   * reader comes back from an article; reusing a fresh list keeps every page
+   * they had loaded (and with it the scroll position) instead of starting
+   * over from the first page. Read state is current anyway: the reader marks
+   * reads through this service.
+   */
+  hasFreshPage(filters: StreamFilters, maxAgeMs: number): boolean {
+    const page = this._loadedPage;
+    return (
+      page !== null &&
+      !this._loading() &&
+      page.key === ReadingStreamService.filterKey(filters) &&
+      Date.now() - page.at < maxAgeMs
+    );
+  }
+
   /** Single monotonic sequence shared by every fetch-start (`beginFetch()`)
    * and every write commit, exactly like SubscriptionService's `version` —
    * what lets a GET and a write be ordered against each other regardless of
@@ -184,6 +215,7 @@ export class ReadingStreamService {
       if (this.loadedFor === userId) return;
       this.loadedFor = userId;
       this._itemsGeneration++;
+      this._loadedPage = null;
       this._totalUnread.set(0);
       this._feedCounts.set([]);
       this._countsLoaded.set(false);
@@ -315,6 +347,8 @@ export class ReadingStreamService {
     const requestedFor = this.loadedFor;
     const generation = ++this._itemsGeneration;
     const asOf = this.beginFetch();
+    const key = ReadingStreamService.filterKey(filters);
+    this._loadedPage = null;
     this._loading.set(true);
     // A fresh load supersedes any load-more in flight for the previous
     // generation — that request's own callback will now bail out on the
@@ -334,6 +368,7 @@ export class ReadingStreamService {
         this._items.set(this.reconcileItems(page.items, asOf));
         this._nextCursor.set(page.next_cursor);
         if (filters.mode === 'heat') this._heatSnapshot.set(page as PersonalHeatSnapshot);
+        this._loadedPage = { key, at: Date.now() };
       },
       error: (err: unknown) => {
         if (this.loadedFor !== requestedFor || generation !== this._itemsGeneration) return;

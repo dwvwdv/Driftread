@@ -144,8 +144,28 @@ export class ReadingStream {
       }
       if (this.loadedFor === userId) return;
       this.loadedFor = userId;
-      this.reload();
+      this.initialLoad();
     });
+  }
+
+  /** A list loaded this recently is kept when the page is recreated (coming
+   * back from an article); `r` and the refresh button always reload. */
+  private static readonly FRESH_MS = 5 * 60 * 1000;
+
+  private get filters() {
+    return { feedId: this.feedId(), folder: this.folder(), unreadOnly: this.unreadOnly(), mode: this.mode() };
+  }
+
+  /** First load for this page instance: folders and counts always; the list
+   * only when the service doesn't already hold a fresh one for these filters. */
+  private initialLoad(): void {
+    if (!this.stream.hasFreshPage(this.filters, ReadingStream.FRESH_MS)) {
+      this.reload();
+      return;
+    }
+    this.error.set('');
+    this.loadFolders();
+    this.stream.loadCounts((e) => this.toast.danger(apiMessage(e, '讀取未讀數失敗')));
   }
 
   /** Full refresh (first visit, the refresh button, `r`): folders too. */
