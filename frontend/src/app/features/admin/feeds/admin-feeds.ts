@@ -5,7 +5,7 @@ import { AdminService } from '../../../services/admin';
 import { Feed, FeedHealthSummary } from '../../../models';
 import { ObIcon } from '../../../ui/icon/icon';
 import { ObListRow } from '../../../ui/list-row/list-row';
-import { ObLoading, ObEmpty } from '../../../ui/state/state';
+import { ObLoading, ObEmpty, ObError } from '../../../ui/state/state';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObPaginator } from '../../../ui/paginator/paginator';
 import { ObTabs } from '../../../ui/tabs/tabs';
@@ -23,7 +23,7 @@ import { clampPage } from '../../../shared/paging';
 @Component({
   selector: 'app-admin-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, ObIcon, ObListRow, ObLoading, ObEmpty, ObPageHeader, ObPaginator, ObTabs],
+  imports: [DatePipe, FormsModule, ObIcon, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObPaginator, ObTabs],
   templateUrl: './admin-feeds.html',
   styleUrl: './admin-feeds.scss',
 })
@@ -120,6 +120,10 @@ export class AdminFeeds implements OnInit {
     this.onTab(this.tab());
   }
 
+  /** The current tab's list didn't load (AdminService already toasted why);
+   * the page says so instead of claiming the list is empty. */
+  protected loadFailed = signal(false);
+
   /**
    * Generation counter for the active list — see the note on archive(). Several
    * backfills can overlap during a run of archives, and an earlier response
@@ -131,40 +135,52 @@ export class AdminFeeds implements OnInit {
   protected loadActive(quiet = false): void {
     const seq = ++this.activeSeq;
     if (!quiet) this.loading.set(true);
+    if (!quiet) this.loadFailed.set(false);
 
     this.admin.listFeeds(this.page(), this.pageSize(), false).subscribe({
       next: (result) => {
         if (seq !== this.activeSeq) return;
         this.active.set(result.items);
         this.activeTotal.set(result.total);
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
         if (seq !== this.activeSeq) return;
         this.loading.set(false);
+        // A quiet backfill keeps the rows it was refreshing on screen.
+        if (!quiet) this.loadFailed.set(true);
       },
     });
   }
 
   protected loadArchived(): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.admin.listArchived().subscribe({
       next: (feeds) => {
         this.archived.set(feeds);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        this.loading.set(false);
+        this.loadFailed.set(true);
+      },
     });
   }
 
   protected loadUnhealthy(): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.admin.listUnhealthy().subscribe({
       next: (feeds) => {
         this.unhealthy.set(feeds);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: () => {
+        this.loading.set(false);
+        this.loadFailed.set(true);
+      },
     });
   }
 

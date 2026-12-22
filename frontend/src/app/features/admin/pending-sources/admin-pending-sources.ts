@@ -14,7 +14,7 @@ import { ConfirmService } from '../../../ui/confirm/confirm';
 import { ToastService } from '../../../ui/toast/toast';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObPaginator } from '../../../ui/paginator/paginator';
-import { ObEmpty, ObLoading } from '../../../ui/state/state';
+import { ObEmpty, ObError, ObLoading } from '../../../ui/state/state';
 import { ObListRow } from '../../../ui/list-row/list-row';
 import { DiscoveryControlPanel } from '../discovery-control/discovery-control';
 
@@ -26,6 +26,7 @@ import { DiscoveryControlPanel } from '../discovery-control/discovery-control';
     ObPageHeader,
     ObPaginator,
     ObEmpty,
+    ObError,
     ObLoading,
     ObListRow,
     DiscoveryControlPanel,
@@ -43,6 +44,8 @@ export class AdminPendingSources implements OnInit, OnDestroy {
   protected selected = signal(new Set<string>());
   protected busy = signal(false);
   protected loading = signal(false);
+  /** The list didn't load (AdminService already toasted why). */
+  protected loadFailed = signal(false);
   private sequence = 0;
   private destroyed = false;
   ngOnInit(): void {
@@ -56,6 +59,7 @@ export class AdminPendingSources implements OnInit, OnDestroy {
     if (this.busy()) return;
     const seq = ++this.sequence;
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.admin.pendingTargets((this.page() - 1) * 50).subscribe({
       next: (data) => {
         if (seq !== this.sequence || this.destroyed) return;
@@ -75,6 +79,7 @@ export class AdminPendingSources implements OnInit, OnDestroy {
           this.total.set(0);
           this.selected.set(new Set());
           this.loading.set(false);
+          this.loadFailed.set(true);
         }
       },
     });

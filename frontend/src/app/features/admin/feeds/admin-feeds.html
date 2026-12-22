@@ -45,6 +45,10 @@
 <ob-tabs [tabs]="tabs" [selected]="tab()" (selectedChange)="onTab($event)">
   @if (loading()) {
     <ob-loading label="讀取中" />
+  } @else if (loadFailed()) {
+    <ob-error message="無法讀取這個分頁的信息源。">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="reload()">重試</button>
+    </ob-error>
   } @else {
     <!-- 使用中 -->
     @if (tab() === 0) {
