@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable, throwError } from 'rxjs';
 import { of } from 'rxjs';
 import { ReadingStream } from './reading-stream';
 import { AuthService } from '../../services/auth';
@@ -546,5 +546,76 @@ describe('ReadingStream keeps a fresh list when recreated', () => {
     const page = open().componentInstance;
     page.reload();
     expect(streamCalls).toBe(2);
+  });
+});
+
+describe('ReadingStream save for later', () => {
+  let adds: [string, string][];
+  let addResult: () => Observable<undefined>;
+  let toasts: string[];
+
+  function setup() {
+    adds = [];
+    toasts = [];
+    addResult = () => of(undefined);
+    const me = {
+      listFolders: () => of([]),
+      getStream: () => of({ items: [article('a'), article('b')], next_cursor: null }),
+      getUnreadCounts: () => of({ total_unread: 2, feeds: [] }),
+      addBookmark: (id: string, type: string) => {
+        adds.push([id, type]);
+        return addResult();
+      },
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ReadingStream],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: MeService, useValue: me },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+        {
+          provide: ToastService,
+          useValue: { danger: (t: string) => toasts.push(t), info: (t: string) => toasts.push(t) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ReadingStream);
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance };
+  }
+
+  it('saves the article to read-later once and marks the row', () => {
+    const { fixture, page } = setup();
+    page.saveForLater(article('a'));
+    page.saveForLater(article('a'));
+    fixture.detectChanges();
+    expect(adds).toEqual([['a', 'read_later']]);
+    expect(page.savedIds().has('a')).toBe(true);
+    expect(toasts).toEqual(['已加入稍後讀']);
+    const button = fixture.nativeElement.querySelector('#stream-row-a button[aria-label="已加入稍後讀"]');
+    expect(button?.disabled).toBe(true);
+  });
+
+  it('lets the reader try again after a failure', () => {
+    const { page } = setup();
+    addResult = () => throwError(() => new Error('down'));
+    page.saveForLater(article('b'));
+    expect(page.savedIds().has('b')).toBe(false);
+    expect(page.savingIds().has('b')).toBe(false);
+    addResult = () => of(undefined);
+    page.saveForLater(article('b'));
+    expect(adds).toEqual([
+      ['b', 'read_later'],
+      ['b', 'read_later'],
+    ]);
+  });
+
+  it('saves the selected article with s', () => {
+    const { page } = setup();
+    page.onKeydown(new KeyboardEvent('keydown', { key: 'j' }));
+    page.onKeydown(new KeyboardEvent('keydown', { key: 's' }));
+    expect(adds).toEqual([['a', 'read_later']]);
   });
 });
