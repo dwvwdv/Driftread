@@ -115,6 +115,12 @@
   <section aria-labelledby="articles-heading">
     <div class="section-head">
       <h2 id="articles-heading" class="ob-label section">文章</h2>
+      @if (auth.session()) {
+        <label class="ob-checkbox">
+          <input type="checkbox" [checked]="hideRead()" (change)="hideRead.set($any($event.target).checked)" />
+          隱藏已讀
+        </label>
+      }
       @if (canMarkAllRead) {
         <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="markingAll()" (click)="markAllRead()">
           這個來源全部已讀
@@ -131,8 +137,11 @@
     } @else if (articles().length === 0) {
       <ob-empty message="這個來源目前還沒有抓到文章。" />
     } @else {
+      @if (visibleArticles().length === 0) {
+        <p class="all-read" role="status">已載入的文章都讀過了。</p>
+      }
       <div class="list" appListKeys>
-        @for (article of articles(); track article.id) {
+        @for (article of visibleArticles(); track article.id) {
           <ob-list-row>
             <a
               rowTitle
