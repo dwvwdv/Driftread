@@ -402,7 +402,7 @@
 - 前端 `ng test`（948 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
 
-## 階段二三〇：backend 測試不再產生 550 筆警告（PR_TBD，2026-12-22）
+## 階段二三〇：backend 測試不再產生 550 筆警告（PR #292，2026-12-22）
 
 ### 為什麼
 
