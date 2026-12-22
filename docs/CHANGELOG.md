@@ -344,3 +344,20 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2127 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式資料庫中既有 Untitled 來源的實際更新
+
+## 階段二五八：來源缺少的描述與網站網址在抓取時補上（PR #320，2026-12-22）
+
+### 為什麼
+
+與標題一樣，來源的描述與網站網址只在匯入時寫入；匯入當時沒有這些資訊的來源，目錄裡一直沒有描述、信息源頁也沒有網站連結
+
+### 做了什麼
+
+- `services/feed_refresh.py` 新增 `_fill_feed_metadata()`：排程抓取成功後，存的描述或網站網址是空的而 feed 有提供時補上；描述去掉標籤、解碼實體、收斂空白、最多 1000 字，網站網址只收 http(s)、最多 2048 字
+- 每個欄位各自以「仍是 NULL」為條件更新，已有值（包括後台設定的）一律不動；不改 `finish_feed_refresh` 白名單、不需要 migration；失敗只記 log
+- `docs/CRAWLER_OPERATIONS.md` 補上；測試覆蓋兩個欄位的補值與轉換、條件式更新、已有值不動與非 http(s) 網址被略過
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2129 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫的實際補值

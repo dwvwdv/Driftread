@@ -964,3 +964,43 @@ async def test_refresh_names_a_source_still_called_untitled(stored, has_title, r
     assert title_updates == ([{"title": "Real Title"}] if renamed else [])
     if renamed:
         assert ("eq", ("title", "Untitled")) in [op[:2] for op in db.feeds.ops]
+
+
+@pytest.mark.asyncio
+async def test_refresh_fills_missing_description_and_site_only():
+    db = _FakeDB(articles_counts=[0, 1])
+    feed = _feed_row(title="T", description=None, website_url=None)
+    parsed = _parsed(1)
+    parsed.description = "<p>A  blog &amp; more</p>"
+    parsed.website_url = "https://example.com/"
+
+    with (
+        patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
+        patch("services.feed_refresh.fetch_and_parse_conditional",
+              return_value=ConditionalFetch(not_modified=False, parsed=parsed)),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 1)),
+    ):
+        await refresh_one(db, feed)
+
+    filled = [u for u in db.feed_updates if set(u) & {"description", "website_url"}]
+    assert filled == [{"description": "A blog & more"}, {"website_url": "https://example.com/"}]
+    assert ("is_", ("description", "null")) in [op[:2] for op in db.feeds.ops]
+
+
+@pytest.mark.asyncio
+async def test_refresh_leaves_existing_metadata_and_non_web_sites_alone():
+    db = _FakeDB(articles_counts=[0, 1])
+    feed = _feed_row(title="T", description="Mine", website_url=None)
+    parsed = _parsed(1)
+    parsed.description = "Theirs"
+    parsed.website_url = "javascript:alert(1)"
+
+    with (
+        patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
+        patch("services.feed_refresh.fetch_and_parse_conditional",
+              return_value=ConditionalFetch(not_modified=False, parsed=parsed)),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 1)),
+    ):
+        await refresh_one(db, feed)
+
+    assert [u for u in db.feed_updates if set(u) & {"description", "website_url"}] == []
