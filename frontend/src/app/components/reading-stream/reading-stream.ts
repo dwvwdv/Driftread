@@ -123,6 +123,7 @@ export class ReadingStream {
     { keys: 'm', label: '切換已讀／未讀' },
     { keys: 's', label: '加入／移出稍後讀' },
     { keys: 'r', label: '重新整理' },
+    { keys: '/', label: '搜尋' },
     { keys: '?', label: '顯示／隱藏快捷鍵說明' },
     { keys: 'Esc', label: '取消選取' },
   ];

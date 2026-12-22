@@ -334,7 +334,7 @@ describe('Search URL state', () => {
   let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
   let resolveReady: () => void;
 
-  function setup(initial: Record<string, string> = {}, signedIn = false) {
+  function setup(initial: Record<string, string> = {}, signedIn = false, navigationState?: Record<string, unknown>) {
     articleCalls = [];
     feedCalls = [];
     navigations = [];
@@ -355,6 +355,7 @@ describe('Search URL state', () => {
               navigations.push({ queryParams: extras.queryParams, replaceUrl: extras.replaceUrl });
               return Promise.resolve(true);
             },
+            currentNavigation: () => (navigationState ? { extras: { state: navigationState } } : null),
           },
         },
         { provide: AuthService, useValue: { session, ready } },
@@ -376,9 +377,24 @@ describe('Search URL state', () => {
       ],
     });
     const fixture = TestBed.createComponent(Search);
+    // Focus only lands on an attached element; attach before the first render.
+    document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     return { page: fixture.componentInstance, fixture };
   }
+
+  it('puts the cursor in the box when opened with the / shortcut, and only then', async () => {
+    const shortcut = setup({}, false, { focusQuery: true });
+    await shortcut.fixture.whenStable();
+    expect(document.activeElement).toBe(shortcut.fixture.nativeElement.querySelector('input[name="q"]'));
+    shortcut.fixture.nativeElement.remove();
+
+    (document.activeElement as HTMLElement | null)?.blur();
+    const plain = setup();
+    await plain.fixture.whenStable();
+    expect(document.activeElement).not.toBe(plain.fixture.nativeElement.querySelector('input[name="q"]'));
+    plain.fixture.nativeElement.remove();
+  });
 
   it('runs the search named in the URL on a direct visit', () => {
     const { page } = setup({ q: ' rust ', lang: 'en' });

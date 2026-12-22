@@ -1,8 +1,10 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { ignoreShortcut } from '../../shared/shortcuts';
 import { OfflineReadingService } from '../../offline/offline-reading';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
@@ -29,6 +31,7 @@ import { ObThemeToggle } from '../../ui/theme-toggle/theme-toggle';
   imports: [A11yModule, RouterOutlet, RouterLink, RouterLinkActive, ObIcon, ObThemeToggle],
   templateUrl: './public-layout.html',
   styleUrl: './public-layout.scss',
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class PublicLayout {
   protected auth = inject(AuthService);
@@ -63,6 +66,25 @@ export class PublicLayout {
         this.accountOpen.set(false);
         this.focusMainOnNewPage((event as NavigationEnd).urlAfterRedirects);
       });
+  }
+
+  private document = inject(DOCUMENT);
+
+  /**
+   * `/` jumps to search from any page, the way most reading sites do. On the
+   * search page itself it only focuses the box; elsewhere it opens /search,
+   * which focuses its own box once rendered (see Search's `focusQuery`).
+   */
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key !== '/' || ignoreShortcut(event, this.document)) return;
+    event.preventDefault();
+    const input = this.document.querySelector<HTMLInputElement>('input[name="q"][type="search"]');
+    if (input) {
+      input.focus();
+      input.select();
+      return;
+    }
+    void this.router.navigate(['/search'], { state: { focusQuery: true } });
   }
 
   /** Path of the page last shown, without query or fragment; null before the first. */
