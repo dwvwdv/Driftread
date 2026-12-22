@@ -248,6 +248,12 @@ export interface DiscoverResponse {
 
 export type BookmarkType = 'favorite' | 'read_later';
 
+/** GET /me/bookmarks/page: newest saved first, keyset paged. */
+export interface PaginatedBookmarks {
+  items: ArticleSummary[];
+  next_cursor: string | null;
+}
+
 /** GET /me/articles/{id}/bookmarks: the caller's membership for one article. */
 export interface BookmarkState {
   favorite: boolean;

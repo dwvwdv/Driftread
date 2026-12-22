@@ -5,7 +5,7 @@ import { Bookmarks } from './bookmarks';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ToastService } from '../../ui/toast/toast';
-import { ArticleSummary, BookmarkType } from '../../models';
+import { ArticleSummary, BookmarkType, PaginatedBookmarks } from '../../models';
 
 const article = (i: number): ArticleSummary => ({
   id: `article-${i}`,
@@ -31,7 +31,8 @@ describe('Bookmarks tab scoping', () => {
     };
 
     const me = {
-      listBookmarks: (type: BookmarkType) => of(lists[type]),
+      listBookmarksPage: (type: BookmarkType) =>
+        of({ items: lists[type], next_cursor: null } as PaginatedBookmarks),
       removeBookmark: () => deletion,
     };
 
@@ -76,5 +77,77 @@ describe('Bookmarks tab scoping', () => {
 
     // article-1 is still a valid read-later entry; only the favourite went.
     expect(page.items().map((a) => a.id)).toEqual(['article-1', 'article-3']);
+  });
+});
+
+describe('Bookmarks paging', () => {
+  let requests: { type: BookmarkType; cursor: string | null; reply: Subject<PaginatedBookmarks> }[];
+
+  function setup() {
+    requests = [];
+    const me = {
+      listBookmarksPage: (type: BookmarkType, cursor: string | null = null) => {
+        const reply = new Subject<PaginatedBookmarks>();
+        requests.push({ type, cursor, reply });
+        return reply;
+      },
+      removeBookmark: () => of(undefined),
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [Bookmarks],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: MeService, useValue: me },
+        {
+          provide: ToastService,
+          useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(Bookmarks);
+    fixture.detectChanges();
+    return { page: fixture.componentInstance, fixture };
+  }
+
+  it('loads the next page with the cursor and appends it', () => {
+    const { page, fixture } = setup();
+    requests[0].reply.next({ items: [article(1), article(2)], next_cursor: 'c1' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('載入更多');
+
+    page.loadMore();
+    page.loadMore(); // ignored while the first is in flight
+    expect(requests.map((r) => r.cursor)).toEqual([null, 'c1']);
+
+    requests[1].reply.next({ items: [article(2), article(3)], next_cursor: null });
+    fixture.detectChanges();
+    expect(page.items().map((a) => a.id)).toEqual(['article-1', 'article-2', 'article-3']);
+    expect(page.nextCursor()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('載入更多');
+  });
+
+  it('drops a page that lands after a tab switch', () => {
+    const { page } = setup();
+    requests[0].reply.next({ items: [article(1)], next_cursor: 'c1' });
+    page.loadMore();
+    page.onTab(1);
+    expect(requests.map((r) => r.type)).toEqual(['favorite', 'favorite', 'read_later']);
+
+    // The favourites page arrives late; the read-later list must not absorb it.
+    requests[1].reply.next({ items: [article(9)], next_cursor: null });
+    requests[2].reply.next({ items: [article(3)], next_cursor: null });
+    expect(page.items().map((a) => a.id)).toEqual(['article-3']);
+    expect(page.loadingMore()).toBe(false);
+  });
+
+  it('ignores a first page from the previous tab that lands after the new one', () => {
+    const { page } = setup();
+    page.onTab(1);
+    requests[1].reply.next({ items: [article(3)], next_cursor: null });
+    requests[0].reply.next({ items: [article(1)], next_cursor: 'c1' });
+    expect(page.items().map((a) => a.id)).toEqual(['article-3']);
+    expect(page.nextCursor()).toBeNull();
   });
 });

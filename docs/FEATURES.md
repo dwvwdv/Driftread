@@ -328,7 +328,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/reads/mark-all` | 批次標已讀：帶 `article_ids` 為明確清單（目前頁面，已被文章上限刪除的 id 會略過，`marked` 只算實際存在的），省略則依 `feed_id`／`before`／`folder_id`／`unfiled` 篩選（明確範圍；`folder_id` 與 `unfiled` 同時給回 422），全部皆空即整個閱讀流全部標已讀。回傳 `{marked}` |
 | GET | `/me/stream` | 我的閱讀流：跨所有已訂閱來源的文章時間流，cursor pagination（`cursor`／`limit`，上限 100），可用 `feed_id`／`unread_only` 篩選，`folder_id` 只看自己某個資料夾、`unfiled=true` 只看未分類（兩者同時給回 422，別人的資料夾 id 只會得到空結果），每筆帶 `is_read`／`read_at` |
 | GET | `/me/stream/unread-counts` | 總未讀數與各已訂閱來源的未讀數，每個來源帶所在的 `folder_id`（`null` 為未分類）|
-| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`） |
+| GET | `/me/bookmarks` | 收藏 / 稍後讀（依 `bookmark_type`）的完整清單；舊端點，前端改用下面的分頁版 |
+| GET | `/me/bookmarks/page` | 收藏 / 稍後讀的 keyset 分頁，最新收藏在前；`bookmark_type`、`cursor`、`limit`（1–100，預設 50）；cursor 綁定呼叫者與收藏類型 |
 | GET | `/me/articles/{article_id}/bookmarks` | 呼叫者自己對單篇文章的收藏狀態 `{favorite, read_later}`；閱讀頁用它取代讀兩份完整清單，文章不存在時回兩個 false |
 | POST | `/me/bookmarks` | 加入收藏（204） |
 | DELETE | `/me/bookmarks/{article_id}` | 移除收藏（204） |
@@ -567,7 +568,7 @@ db-side dedup，供 `GET /feeds/categories`、`GET /feeds/languages` 與偏好�
 `REVOKE ALL FROM PUBLIC, anon, authenticated`，只有 service_role 能 EXECUTE，同
 `sample_feed_candidates` 的鎖法。
 
-目前文章列表／閱讀流／收藏／文章搜尋使用 `list_feed_publications`、`list_reading_publications`（帶資料夾條件時改用 `list_reading_publications_by_folder`，範圍已讀對應 `mark_reading_stream_read_by_folder`）、`list_bookmark_publications`、`search_publications`；個人消費出口使用 `list_personal_publications`。排序為 `timeline_at,id`，搜尋加上 rank，cursor 綁定 endpoint／user／query。舊 `list_reading_stream`、`list_feed_articles`、`search_articles` 保持原 return contract 作為相容 wrapper，不代表可以繞過 publication。未讀數與範圍已讀同樣依 projection 與本人未靜音訂閱決定；詳見 [PUBLICATION.md](PUBLICATION.md)。
+目前文章列表／閱讀流／收藏／文章搜尋使用 `list_feed_publications`、`list_reading_publications`（帶資料夾條件時改用 `list_reading_publications_by_folder`，範圍已讀對應 `mark_reading_stream_read_by_folder`）、`list_bookmark_publications`（收藏頁分頁用 `list_bookmark_publications_page`）、`search_publications`；個人消費出口使用 `list_personal_publications`。排序為 `timeline_at,id`，搜尋加上 rank，cursor 綁定 endpoint／user／query。舊 `list_reading_stream`、`list_feed_articles`、`search_articles` 保持原 return contract 作為相容 wrapper，不代表可以繞過 publication。未讀數與範圍已讀同樣依 projection 與本人未靜音訂閱決定；詳見 [PUBLICATION.md](PUBLICATION.md)。
 
 這些 RPC 都是 service-only `SECURITY INVOKER`，後端顯式帶 user_id；RLS 是縱深防禦而非 service-role 查詢隔離本身。個人同步改為快照 digest，不再有同步 trigger 或 ledger（見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md#同步與離線快取的限制)）。
 

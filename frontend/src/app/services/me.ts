@@ -5,6 +5,7 @@ import { environment } from '../../environments/environment';
 import {
   ArticleSummary,
   BookmarkState,
+  PaginatedBookmarks,
   BookmarkType,
   DuplicateSubscription,
   Feed,
@@ -160,9 +161,13 @@ export class MeService {
     return this.http.get<PersonalHeatSnapshot>(`${this.base}/me/personal-heat`, { params });
   }
 
-  listBookmarks(bookmarkType: BookmarkType = 'favorite'): Observable<ArticleSummary[]> {
-    const params = new HttpParams().set('bookmark_type', bookmarkType);
-    return this.http.get<ArticleSummary[]>(`${this.base}/me/bookmarks`, { params });
+  listBookmarksPage(
+    bookmarkType: BookmarkType,
+    cursor: string | null = null,
+  ): Observable<PaginatedBookmarks> {
+    let params = new HttpParams().set('bookmark_type', bookmarkType).set('limit', 50);
+    if (cursor) params = params.set('cursor', cursor);
+    return this.http.get<PaginatedBookmarks>(`${this.base}/me/bookmarks/page`, { params });
   }
 
   bookmarkState(articleId: string): Observable<BookmarkState> {

@@ -672,3 +672,27 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 ### 驗證
 
 - 這個檔案連跑六次全部通過（修改前在 master 上四次失敗三次）；backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
+
+## 階段七十八：收藏清單改成分頁載入（PR #140，2026-12-22）
+
+### 為什麼
+
+收藏頁（`/me/bookmarks`）一次讀完整份清單，`list_bookmark_publications` 沒有 LIMIT。清單只會越來越長，每次切換分頁都整份重抓；超過 PostgREST 的列數上限後，較早的收藏會直接消失在畫面上。另外快速切換「收藏」「稍後閱讀」時，較慢回來的舊回應會蓋掉新分頁的清單。
+
+### 做了什麼
+
+- 新函式 `list_bookmark_publications_page`（migration `20261222100000_bookmark_pages.sql`）：以 `(created_at, article_id)` 做 keyset，同一時間收藏的文章用 id 決勝；`limit` 夾在 1–100；只給 service_role。沿用 migration 013 的 `user_bookmarks_user_type_created_idx`，不新增索引。另開函式名，舊函式簽章不動，ledger 清空重跑也不需要 DROP。
+- 新增 `GET /me/bookmarks/page`（預設 50 筆），cursor 綁定呼叫者與收藏類型，拿收藏的 cursor 去翻稍後閱讀會回 400；`tests/test_me_isolation.py` 補一項。舊的 `GET /me/bookmarks` 保留給舊版前端。
+- 前端收藏頁改成分頁，底部「載入更多」；每次重新載入（切換分頁、換帳號）都換一個世代序號，晚到的舊回應直接丟掉，不會出現在錯的分頁或被接到新清單後面；載入更多時跳過已經顯示過的文章。
+- `docs/RUNBOOK.md` 的加法 migration 段落與「一次升級到 2026-12 版」改為十一支。
+
+### 沒做的事
+
+- 沒有移除舊的 `GET /me/bookmarks` 與 `list_bookmark_publications`，等確定沒有舊前端在用再另案移除。
+- 收藏頁沒有搜尋或依來源篩選。
+
+### 驗證
+
+- 新增 `tests/sql/test_bookmark_pages.sql` 與 `test_bookmark_pages_postgres.py`（真 PostgreSQL：與舊函式同序、逐筆翻頁剛好每筆一次且同時間收藏不重複、類型與擁有者範圍、limit 下限、封存來源與舊函式一致、重跑兩次只有一個 overload、anon／authenticated 不能呼叫）；`test_me.py` 新增三項（cursor 只在滿頁時出現且保留微秒、cursor 不能跨收藏類型、參數驗證與未登入 401）。
+- backend 全部通過（含本機 PostgreSQL 16）；前端 `ng test` 全部通過（新增翻頁、在途重複點擊、切換分頁後晚到的兩種回應）；`ng build` 通過（initial total 410.33 kB）；`scripts/check_docs.py` 通過。
+- 未驗證：瀏覽器實際操作與正式環境套用 migration（部署由使用者決定）。
