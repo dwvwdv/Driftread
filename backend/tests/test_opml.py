@@ -232,3 +232,19 @@ def test_import_opml_stores_the_resolved_language(client):
 
     assert resp.status_code == 200
     assert [d["language"] for d in stored] == ["en", "zh"]
+
+
+def test_import_opml_is_rate_limited_per_client(client):
+    # Each file can make the server fetch up to 200 client-chosen URLs, so
+    # repeated uploads are bounded like /discover (rate_limit.py).
+    from routers.opml import OPML_IMPORTS_PER_WINDOW
+
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    files = {"file": ("feeds.opml", b"not xml", "text/xml")}
+    for _ in range(OPML_IMPORTS_PER_WINDOW):
+        assert c.post("/api/me/import/opml", files=files, headers=headers).status_code == 400
+    resp = c.post("/api/me/import/opml", files=files, headers=headers)
+    assert resp.status_code == 429
+    assert int(resp.headers["Retry-After"]) > 0
+    mock_db.table.assert_not_called()

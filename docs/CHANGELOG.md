@@ -415,3 +415,24 @@
 - 前端 `ng test` 全部通過（新增一項：`?` 開啟、未登入不列 m、`Esc` 關閉、頁尾按鈕開啟與 `aria-expanded`）；`ng build` 通過（initial total 412.54 kB）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器操作。
 
+## 階段一一九：OPML 匯入加上頻率上限（PR_TBD，2026-12-22）
+
+### 為什麼
+
+一個 OPML 檔案最多會讓伺服器抓 200 個使用者指定的網址，但 `POST /me/import/opml` 是少數會外連卻沒有 `rate_limit()` 的端點。已登入帳號重複上傳同一個檔案，就能把伺服器變成對第三方網站的放大器，倍數比 `/discover` 大得多（見 `docs/SECURITY.md` #38）。
+
+### 做了什麼
+
+- `routers/opml.py` 加上獨立配額：每個 client IP 每 10 分鐘 5 個檔案（`OPML_IMPORTS_PER_WINDOW`／`OPML_IMPORT_WINDOW_SECONDS`），超過回 `429` 並帶 `Retry-After`，在讀檔與資料庫工作之前就擋下。
+- 我的訂閱遇到 429 時顯示「OPML 匯入太頻繁，請 N 秒後再試」，取代後端的英文訊息。
+- `docs/SECURITY.md` 新增 #38 並更新防線總覽；`docs/FEATURES.md` 的 API 表與限制表同步。
+
+### 沒做的事
+
+- 沒有改單檔 200 個 outline 的上限，也沒有把匯入改成背景工作。
+- rate limit 仍是單一 process、以 client IP 計算，與其他端點相同。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16），新增一項：第 6 次上傳回 429、帶 `Retry-After`、沒有碰資料庫。
+- 前端 `ng test` 全部通過（新增一項：429 時的提示與 importing 狀態解除）；`ng build` 通過；`scripts/check_docs.py` 通過。
