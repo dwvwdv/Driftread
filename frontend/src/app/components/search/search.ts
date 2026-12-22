@@ -18,7 +18,10 @@ import { pageTitle } from '../../shared/page-title';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ListKeys } from '../../shared/list-keys';
+import { ListKey, ListKeys } from '../../shared/list-keys';
+import { MeService } from '../../services/me';
+import { ReadEvents } from '../../services/read-events';
+import { ObIcon } from '../../ui/icon/icon';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
@@ -60,6 +63,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
   imports: [
     ReadProgressChip,
     ListKeys,
+    ObIcon,
     RouterLink,
     DatePipe,
     FormsModule,
@@ -81,6 +85,8 @@ export class Search {
   private feedService = inject(FeedService);
   private subs = inject(SubscriptionService);
   private toast = inject(ToastService);
+  private me = inject(MeService);
+  private readEvents = inject(ReadEvents);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private title = inject(Title);
@@ -503,6 +509,69 @@ export class Search {
 
   /** Opening an article signed in marks it read (the reader does that), so the
    * row kept for the way back already shows it read. */
+  private readonly pending = signal<ReadonlySet<string>>(new Set());
+  isPending = (kind: 'read' | 'bookmark', id: string) => this.pending().has(`${kind}:${id}`);
+
+  private setPending(kind: 'read' | 'bookmark', id: string, on: boolean): void {
+    this.pending.update((keys) => {
+      const next = new Set(keys);
+      if (on) next.add(`${kind}:${id}`);
+      else next.delete(`${kind}:${id}`);
+      return next;
+    });
+  }
+
+  private patchArticle(id: string, patch: Partial<ArticleSearchResult>): void {
+    this.articleItems.update((items) => items.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  }
+
+  /** One result's read state, from its button or `m` on its focused title:
+   * shown straight away, put back if the write fails. Signed in only. */
+  toggleRead(article: ArticleSearchResult): void {
+    if (!this.signedIn() || this.isPending('read', article.id)) return;
+    const wasRead = article.is_read;
+    const generation = this.articleGeneration;
+    this.setPending('read', article.id, true);
+    this.patchArticle(article.id, { is_read: !wasRead });
+    (wasRead ? this.me.markUnread(article.id) : this.me.markRead(article.id)).subscribe({
+      next: () => {
+        this.setPending('read', article.id, false);
+        this.readEvents.announce([article.id], !wasRead);
+      },
+      error: (e: unknown) => {
+        this.setPending('read', article.id, false);
+        if (generation !== this.articleGeneration) return;
+        this.patchArticle(article.id, { is_read: wasRead });
+        this.toast.danger(apiMessage(e, wasRead ? '標為未讀失敗' : '標為已讀失敗'));
+      },
+    });
+  }
+
+  /** 收藏 on one result, the same way. */
+  toggleBookmark(article: ArticleSearchResult): void {
+    if (!this.signedIn() || this.isPending('bookmark', article.id)) return;
+    const was = article.is_bookmarked;
+    const generation = this.articleGeneration;
+    this.setPending('bookmark', article.id, true);
+    this.patchArticle(article.id, { is_bookmarked: !was });
+    (was ? this.me.removeBookmark(article.id, 'favorite') : this.me.addBookmark(article.id, 'favorite')).subscribe({
+      next: () => this.setPending('bookmark', article.id, false),
+      error: (e: unknown) => {
+        this.setPending('bookmark', article.id, false);
+        if (generation !== this.articleGeneration) return;
+        this.patchArticle(article.id, { is_bookmarked: was });
+        this.toast.danger(apiMessage(e, was ? '取消收藏失敗' : '收藏失敗'));
+      },
+    });
+  }
+
+  onListKey({ key, index }: ListKey): void {
+    const article = this.articleRows()[index]?.article;
+    if (!article) return;
+    if (key === 'm') this.toggleRead(article);
+    else if (key === 'f') this.toggleBookmark(article);
+  }
+
   opened(article: ArticleSearchResult): void {
     if (!this.signedIn() || article.is_read) return;
     this.articleItems.update((items) =>
