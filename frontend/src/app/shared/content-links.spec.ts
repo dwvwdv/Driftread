@@ -25,6 +25,15 @@ describe('decorate', () => {
     expect(mail.getAttribute('href')).toBe('mailto:x@example.com');
   });
 
+  it('resolves relative srcset candidates and keeps their descriptors', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<img src="/a.png" srcset="/a-1x.png 1x, https://cdn.example/a-2x.png 2x, a-wide.png 800w">';
+    decorate(root, 'https://blog.example/post/');
+    expect(root.querySelector('img')!.getAttribute('srcset')).toBe(
+      'https://blog.example/a-1x.png 1x, https://cdn.example/a-2x.png 2x, https://blog.example/post/a-wide.png 800w',
+    );
+  });
+
   it('leaves relative addresses alone without an http(s) base', () => {
     const root = document.createElement('div');
     root.innerHTML = '<img src="/a.png">';

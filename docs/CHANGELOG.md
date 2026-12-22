@@ -362,3 +362,19 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 
 - 前端 `ng test`（959 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實文章的圖片顯示
+
+## 階段二四九：正文圖片 srcset 裡的相對網址也補全（PR #311，2026-12-22）
+
+### 為什麼
+
+上一輪補全了 `src` 的相對網址，但支援 `srcset` 的瀏覽器會優先從 `srcset` 挑圖；Hugo 等產生器輸出的 `srcset` 也常是相對網址，這類圖片補了 `src` 仍然破圖
+
+### 做了什麼
+
+- `decorate()` 也處理 `img`／`source` 的 `srcset`：逐個候選把相對網址以原文網址補全，保留 `1x`、`800w` 等描述；已是絕對網址的候選不動，沒有變化時不改寫屬性
+- frontend README 補上；spec 覆蓋混合相對與絕對候選、描述保留
+
+### 驗證
+
+- 前端 `ng test`（960 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中真實文章的圖片顯示
