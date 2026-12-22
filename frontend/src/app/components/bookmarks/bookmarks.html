@@ -19,6 +19,10 @@
             <a rowTitle [routerLink]="['/articles', row.article.id]">{{ row.article.title }}</a>
             <div rowLines>
               <span>
+                @if (row.article.feed_title) {
+                  <!-- Third-party name: interpolation only. -->
+                  <a class="feed" [routerLink]="['/feeds', row.article.feed_id]">{{ row.article.feed_title }}</a> ・
+                }
                 @if (row.article.author) {
                   {{ row.article.author }} ・
                 }
@@ -37,6 +41,7 @@
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
+                [attr.aria-label]="'移除「' + row.article.title + '」'"
                 (click)="remove(row.article)"
               >
                 移除

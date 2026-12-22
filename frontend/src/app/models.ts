@@ -250,9 +250,14 @@ export interface DiscoverResponse {
 
 export type BookmarkType = 'favorite' | 'read_later';
 
+/** One saved article; feed_title names its source (null when the source row is gone). */
+export interface BookmarkedArticle extends ArticleSummary {
+  feed_title?: string | null;
+}
+
 /** GET /me/bookmarks/page: newest saved first, keyset paged. */
 export interface PaginatedBookmarks {
-  items: ArticleSummary[];
+  items: BookmarkedArticle[];
   next_cursor: string | null;
 }
 

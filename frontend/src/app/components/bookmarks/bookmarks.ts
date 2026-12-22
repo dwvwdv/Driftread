@@ -10,7 +10,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
-import { ArticleSummary, BookmarkType } from '../../models';
+import { ArticleSummary, BookmarkType, BookmarkedArticle } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
@@ -39,7 +39,7 @@ export class Bookmarks {
 
   protected readonly tabs = ['收藏', '稍後閱讀'] as const;
   tabIndex = signal(0);
-  items = signal<ArticleSummary[]>([]);
+  items = signal<BookmarkedArticle[]>([]);
   loading = signal(false);
   loadingMore = signal(false);
   nextCursor = signal<string | null>(null);
