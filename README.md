@@ -19,7 +19,7 @@ RSS 推薦平台 — 挖掘你心儀的資訊源。
 - **全文閱讀**：文章全文快取在平台內，直接讀
 - **猜你喜歡**：依 category / tags / language 加權評分，推薦未訂閱的 feed
 - **用戶系統**：Supabase Auth 註冊 / 登入；訂閱、已讀、收藏、稍後讀
-- **Auto-discover**：貼任意網址，自動找出 RSS / Atom feed
+- **Auto-discover**：貼任意網址，自動找出 RSS、Atom、RSS 1.0 或 JSON Feed
 - **主動發現新的 RSS 源**：平台自己從文章外連、blogroll 與目錄頁挖出候選源，探測驗證後進後台審核佇列，核准即入庫。**預設關閉**，啟用前請先讀 [`docs/SECURITY.md`](docs/SECURITY.md)
 - **來源收錄評審**：外部 agent 管理 MCP 或 Jev 審核候選樣本，後台可開啟「跳過人工覆核」自動收錄；預設關閉，詳見 [`docs/SOURCE_REVIEW.md`](docs/SOURCE_REVIEW.md)
 - **OPML 匯入 / 匯出**：與 Feedly / Inoreader 互通

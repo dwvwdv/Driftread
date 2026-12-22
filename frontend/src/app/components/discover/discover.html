@@ -1,7 +1,7 @@
 <ob-page-header
   kicker="DISCOVER"
   heading="從網址發現 RSS"
-  subtitle="貼上任何網站、部落格或文章網址，我們會找出可用的 RSS / Atom feed"
+  subtitle="貼上任何網站、部落格或文章網址，我們會找出可用的 feed（RSS、Atom、RSS 1.0 或 JSON Feed）"
 />
 
 <form class="row" (ngSubmit)="run()">
@@ -34,7 +34,7 @@
 
   @if (candidates(); as list) {
     @if (list.length === 0) {
-      <ob-empty message="沒有找到 RSS / Atom feed。試試這個網站的首頁網址？" />
+      <ob-empty message="沒有找到 feed。試試這個網站的首頁網址？" />
     } @else {
       <ul class="ob-grid results">
         @for (candidate of list; track candidate.feed_url) {

@@ -17,7 +17,7 @@ function render(feeds, cfgOk) {
   if (!feeds.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = '此頁面沒有偵測到 RSS / Atom feed。';
+    empty.textContent = '此頁面沒有偵測到 feed。';
     list.appendChild(empty);
     return;
   }
