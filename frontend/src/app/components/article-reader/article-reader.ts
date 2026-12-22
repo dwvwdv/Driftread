@@ -19,31 +19,14 @@ import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
-import { SearchResultsMemory } from '../../services/search-results-memory';
-import { DigestMemory } from '../../services/digest-memory';
 import { ReadEvents } from '../../services/read-events';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { ReadingProgressService } from '../../services/reading-progress';
+import { ReaderWalk } from './reader-walk';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 
-/** The list the reader walks, where this article sits in it, and the cursor
- * of the page after the loaded ones (null for the stream, which pages itself). */
-interface WalkList {
-  items: readonly WalkItem[];
-  index: number;
-  label: string;
-  cursor: string | null;
-}
-
-/** A row of the list the reader walks: the stream or a source page. */
-interface WalkItem {
-  id: string;
-  title: string;
-  /** Bookmark rows don't carry it; they walk as unread. */
-  is_read?: boolean;
-}
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { isWebUrl, looksLikeHtml } from '../../shared/html';
@@ -67,6 +50,7 @@ import { apiMessage, isMissing } from '../../shared/http-errors';
   imports: [RouterLink, DatePipe, DecimalPipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, TextSize],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
+  providers: [ReaderWalk],
   host: { '(document:keydown)': 'onKeydown($event)', '(window:scroll)': 'onScroll()' },
 })
 export class ArticleReader implements OnInit {
@@ -80,8 +64,6 @@ export class ArticleReader implements OnInit {
   private router = inject(Router);
   private stream = inject(ReadingStreamService);
   private bookmarkLists = inject(BookmarkListMemory);
-  private searchResults = inject(SearchResultsMemory);
-  private digests = inject(DigestMemory);
   private readEvents = inject(ReadEvents);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
@@ -121,17 +103,6 @@ export class ArticleReader implements OnInit {
    */
   readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
 
-  /**
-   * The list this article was opened from, when it was a source page or a
-   * bookmarks tab: those links pass it as navigation state, and 上一篇／下一篇
-   * keep passing it on. A shared link or another page passes nothing, so it
-   * gets no neighbours from a list the reader didn't come from.
-   */
-  private readonly walkState = this.location.getState() as { walk?: unknown; key?: unknown } | null;
-  private readonly walkFrom = this.walkState?.walk ?? null;
-  /** Which search or day, for an article opened from search or 每日閱讀. */
-  private readonly walkKey = typeof this.walkState?.key === 'string' ? this.walkState.key : null;
-
   article = signal<Article | null>(null);
   loading = signal(true);
   error = signal('');
@@ -161,70 +132,12 @@ export class ArticleReader implements OnInit {
     return this.stream.items().findIndex((a) => a.id === id);
   });
 
-  /**
-   * The list 上一篇／下一篇 and j/k walk, in the same order, without going back
-   * each time: the reading stream when the article is in it, otherwise the
-   * rows of the source page or bookmarks tab it was opened from (signed in
-   * or not).
-   */
-  private walk = computed<WalkList | null>(() => {
-    this.walkVersion();
-    const a = this.article();
-    if (!a) return null;
-    const i = this.streamIndex();
-    if (i >= 0) {
-      return { items: this.stream.items(), index: i, label: '我的閱讀中的上一篇與下一篇', cursor: null };
-    }
-    const owner = this.auth.session()?.user?.id ?? null;
-    let items: readonly WalkItem[] | undefined;
-    let cursor: string | null = null;
-    let label = '';
-    if (this.walkFrom === 'feed') {
-      const memo = this.articleService.restoreFeedPage(a.feed_id, owner);
-      items = memo?.articles;
-      cursor = memo?.nextCursor ?? null;
-      label = '這個來源中的上一篇與下一篇';
-    } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
-      const memo = this.bookmarkLists.restore(this.walkFrom, owner);
-      items = memo?.items;
-      cursor = memo?.nextCursor ?? null;
-      label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
-    } else if (this.walkFrom === 'digest' && this.walkKey) {
-      items = this.digests.restore(this.walkKey, owner)?.items;
-      label = '每日閱讀中的上一篇與下一篇';
-    } else if (this.walkFrom === 'search' && this.walkKey) {
-      const page = this.searchResults.restore(this.walkKey, owner);
-      if (page?.kind === 'articles') {
-        items = page.items;
-        cursor = page.more ? page.cursor : null;
-      }
-      label = '搜尋結果中的上一篇與下一篇';
-    }
-    const index = items ? items.findIndex((row) => row.id === a.id) : -1;
-    return items && index >= 0 ? { items, index, label, cursor } : null;
-  });
-  /** Bumped when a remembered list grows, since the lists themselves aren't signals. */
-  private walkVersion = signal(0);
-  /** The list length a next page was last fetched at, so it is fetched once. */
-  private walkExtendedAt = -1;
-  walkLabel = computed(() => this.walk()?.label ?? '');
-  prevInStream = computed(() => {
-    const w = this.walk();
-    return w && w.index > 0 ? w.items[w.index - 1] : null;
-  });
-  nextInStream = computed(() => {
-    const w = this.walk();
-    return w && w.index < w.items.length - 1 ? w.items[w.index + 1] : null;
-  });
-  /** The next article down the list that is still unread — `n` skips the
-   * ones already read, which j would walk through one by one. Only offered
-   * when it is not simply the next article. */
-  nextUnreadInStream = computed(() => {
-    const w = this.walk();
-    if (!w) return null;
-    const found = w.items.slice(w.index + 1).find((a) => !a.is_read) ?? null;
-    return found && found.id !== this.nextInStream()?.id ? found : null;
-  });
+  /** 上一篇／下一篇 and j/k: the list this article was opened from (see ReaderWalk). */
+  private walk = inject(ReaderWalk);
+  walkLabel = this.walk.label;
+  prevInStream = this.walk.prev;
+  nextInStream = this.walk.next;
+  nextUnreadInStream = this.walk.nextUnread;
 
   /** Rough minutes to read the body shown (content, else the summary). */
   readingTime = computed(() => {
@@ -252,6 +165,8 @@ export class ArticleReader implements OnInit {
   private extendedAtLength = -1;
 
   constructor() {
+    this.walk.bind(this.article, this.streamIndex);
+
     // Moves the stream's j/k selection along with the reader, so going back
     // lands on the article last read.
     effect(() => {
@@ -273,17 +188,6 @@ export class ArticleReader implements OnInit {
       if (length === this.extendedAtLength) return;
       this.extendedAtLength = length;
       untracked(() => this.stream.continueLoaded());
-    });
-
-    // The same for a source page, bookmarks tab or search: on its last loaded article,
-    // fetch the page after it into the remembered list, so 下一篇 goes on and
-    // the list page shows those rows too when the reader goes back.
-    effect(() => {
-      const w = this.walk();
-      if (!w?.cursor || w.index !== w.items.length - 1 || w.items.length === this.walkExtendedAt) return;
-      this.walkExtendedAt = w.items.length;
-      const cursor = w.cursor;
-      untracked(() => this.extendWalk(cursor));
     });
 
     // Reactive rather than sampled once inside the article callback.
@@ -310,12 +214,12 @@ export class ArticleReader implements OnInit {
       if (inStream) {
         this.stream.markRead(article.id);
       } else {
-        this.setFeedPageRead(article, true);
+        this.walk.setRead(article, true);
         this.me.markRead(article.id).subscribe({
           next: () => this.readEvents.announce([article.id], true),
           error: () => {
             if (this.article()?.id === article.id) this.isRead.set(false);
-            this.setFeedPageRead(article, false);
+            this.walk.setRead(article, false);
           },
         });
       }
@@ -357,12 +261,8 @@ export class ArticleReader implements OnInit {
 
   /** Replaces the history entry, so 返回 still leads back to the stream. */
   goTo(articleId: string): void {
-    void this.router.navigate(
-      ['/articles', articleId],
-      this.walkFrom
-        ? { replaceUrl: true, state: { walk: this.walkFrom, ...(this.walkKey ? { key: this.walkKey } : {}) } }
-        : { replaceUrl: true },
-    );
+    const state = this.walk.navigationState();
+    void this.router.navigate(['/articles', articleId], state ? { replaceUrl: true, state } : { replaceUrl: true });
   }
 
   /**
@@ -385,7 +285,7 @@ export class ArticleReader implements OnInit {
       return;
     }
     this.readPending = true;
-    this.setFeedPageRead(a, next);
+    this.walk.setRead(a, next);
     (next ? this.me.markRead(a.id) : this.me.markUnread(a.id)).subscribe({
       next: () => {
         this.readPending = false;
@@ -393,82 +293,10 @@ export class ArticleReader implements OnInit {
       },
       error: (err: unknown) => {
         this.readPending = false;
-        this.setFeedPageRead(a, !next);
+        this.walk.setRead(a, !next);
         failed(err);
       },
     });
-  }
-
-  private extendWalk(cursor: string): void {
-    const a = this.article();
-    if (!a) return;
-    const owner = this.auth.session()?.user?.id ?? null;
-    const grew = () => this.walkVersion.update((v) => v + 1);
-    const ignore = () => {};
-    if (this.walkFrom === 'feed') {
-      const feedId = a.feed_id;
-      this.articleService.getArticles(feedId, cursor).subscribe({
-        next: (page) => {
-          const memo = this.articleService.restoreFeedPage(feedId, owner);
-          // Moved on, or the source page was reloaded meanwhile.
-          if (!memo || memo.nextCursor !== cursor) return;
-          const seen = new Set(memo.articles.map((row) => row.id));
-          this.articleService.rememberFeedPage({
-            ...memo,
-            articles: [...memo.articles, ...page.items.filter((row) => !seen.has(row.id))],
-            nextCursor: page.next_cursor,
-          });
-          grew();
-        },
-        // 下一篇 simply stays hidden; the source page's own 載入更多 still works.
-        error: ignore,
-      });
-    } else if (this.walkFrom === 'favorite' || this.walkFrom === 'read_later') {
-      const type = this.walkFrom;
-      this.me.listBookmarksPage(type, cursor).subscribe({
-        next: (page) => {
-          const memo = this.bookmarkLists.restore(type, owner);
-          if (!memo || memo.nextCursor !== cursor) return;
-          const seen = new Set(memo.items.map((row) => row.id));
-          this.bookmarkLists.remember(type, owner, {
-            items: [...memo.items, ...page.items.filter((row) => !seen.has(row.id))],
-            nextCursor: page.next_cursor,
-          });
-          grew();
-        },
-        error: ignore,
-      });
-    } else if (this.walkFrom === 'search' && this.walkKey) {
-      const key = this.walkKey;
-      const more = this.searchResults.restore(key, owner);
-      if (more?.kind !== 'articles' || !more.more) return;
-      more.more(cursor).subscribe({
-        next: (page) => {
-          const memo = this.searchResults.restore(key, owner);
-          if (memo?.kind !== 'articles' || memo.cursor !== cursor) return;
-          const seen = new Set(memo.items.map((row) => row.id));
-          this.searchResults.remember(key, owner, {
-            ...memo,
-            items: [...memo.items, ...page.items.filter((row) => !seen.has(row.id))],
-            cursor: page.next_cursor,
-          });
-          grew();
-        },
-        error: ignore,
-      });
-    }
-  }
-
-  /** Keeps the remembered source page's, search results' and day's rows in step,
-   * for the way back. */
-  private setFeedPageRead(article: Article, isRead: boolean): void {
-    const owner = this.auth.session()?.user?.id ?? null;
-    this.articleService.setFeedPageRead(article.feed_id, owner, article.id, isRead);
-    if (this.walkFrom === 'search' && this.walkKey) {
-      this.searchResults.setArticleRead(this.walkKey, owner, article.id, isRead);
-    } else if (this.walkFrom === 'digest' && this.walkKey) {
-      this.digests.setRead(this.walkKey, owner, article.id, isRead);
-    }
   }
 
   /**
