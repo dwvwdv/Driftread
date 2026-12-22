@@ -279,7 +279,7 @@
 
 - backend `pytest` 全數通過（2031 passed、4 skipped，含真 PostgreSQL 測試）；`scripts/check_docs.py` 通過
 
-## 階段一五三：Auto-discover 的網址錯誤改用讀者看得懂的中文，不回內部訊息（PR_TBD，2026-12-22）
+## 階段一五三：Auto-discover 的網址錯誤改用讀者看得懂的中文，不回內部訊息（PR #215，2026-12-22）
 
 ### 為什麼
 
