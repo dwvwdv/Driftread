@@ -388,3 +388,24 @@ Angular 換頁不會重新載入頁面，鍵盤焦點留在剛按下的連結上
 - `node --test extension/tests/*.test.js` 全部通過（52 項，新增兩項：惡意標題只以文字呈現且按鈕帶名稱、失敗後可重試且第二次成功後停用）；`scripts/check_docs.py` 通過。
 - 未驗證：實際瀏覽器載入擴充。
 
+## 階段一二八：擴充偵測 feed 時不再因一個壞連結整頁失效，重複開啟也不累積監聽（PR #190，2026-12-22）
+
+### 為什麼
+
+擴充的 `content.js` 掃描目前頁面的 `<link rel="alternate">`。只要其中一個 `href` 解析不成網址（例如 `http://[bad`），`new URL()` 丟出例外，整次偵測失敗，popup 會說「此頁面沒有偵測到 feed」，連正常的那幾個也看不到。同一個 feed 宣告兩次時會列兩次；非 http(s) 的 `href` 也會被列出來。另外 popup 每次打開都把 `content.js` 重新注入目前分頁，每次都再加一個訊息監聽，同一頁開幾次 popup 就有幾個監聽。
+
+### 做了什麼
+
+- 每個連結各自解析，失敗的略過；只列 http(s)；同一個絕對網址只列一次（保留第一個的標題）。
+- 以 `globalThis` 上的旗標確保同一頁只註冊一個訊息監聽。
+- 新增 `extension/tests/content-detect.test.js`。
+
+### 沒做的事
+
+- 沒有改偵測的類型條件（rss／atom／xml）。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 全部通過（54 項，新增兩項：壞連結、重複、`javascript:` 與非 feed 類型的處理；同一頁執行兩次只有一個監聽）；`scripts/check_docs.py` 通過。
+- 未驗證：實際瀏覽器載入擴充。
+
