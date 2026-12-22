@@ -149,7 +149,8 @@
                 class="ob-input"
                 type="text"
                 maxlength="100"
-                aria-label="資料夾名稱"
+                data-folder-name-input
+                [attr.aria-label]="'資料夾「' + group.folder.name + '」的新名稱'"
                 [value]="folderNameValue()"
                 (input)="folderNameValue.set($any($event.target).value)"
                 (keydown.enter)="saveFolderRename(group.folder)"
@@ -209,6 +210,8 @@
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
                 [disabled]="folderBusy()"
+                [attr.aria-label]="'重新命名資料夾「' + group.folder.name + '」'"
+                [attr.data-folder-rename-for]="group.folder.id"
                 (click)="startFolderRename(group.folder)"
               >
                 重新命名
@@ -217,6 +220,7 @@
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"
                 [disabled]="folderBusy()"
+                [attr.aria-label]="'刪除資料夾「' + group.folder.name + '」'"
                 (click)="deleteFolder(group)"
               >
                 刪除
