@@ -70,6 +70,20 @@ export function decorate(root: HTMLElement, base?: string | null): void {
         if (resolved) el.setAttribute(attribute, resolved);
       }
     }
+    // A browser that understands srcset loads from it instead of src, so a
+    // relative candidate there kept the image broken even with src fixed.
+    for (const el of Array.from(root.querySelectorAll('img[srcset], source[srcset]'))) {
+      const srcset = el.getAttribute('srcset') ?? '';
+      const fixed = srcset
+        .split(',')
+        .map((candidate) => {
+          const [address, ...descriptor] = candidate.trim().split(/\s+/);
+          const resolved = address ? resolveRelative(address, baseUrl) : null;
+          return resolved ? [resolved, ...descriptor].join(' ') : candidate.trim();
+        })
+        .join(', ');
+      if (fixed !== srcset) el.setAttribute('srcset', fixed);
+    }
   }
   for (const media of Array.from(root.querySelectorAll<HTMLImageElement | HTMLIFrameElement>('img, iframe'))) {
     media.setAttribute('loading', 'lazy');
