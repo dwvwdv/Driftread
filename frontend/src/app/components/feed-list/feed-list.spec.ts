@@ -37,6 +37,7 @@ describe('FeedList quick-subscribe', () => {
     subscribe: (id: string) => void;
   };
   let navCalls: unknown[][];
+  let root: HTMLElement;
 
   beforeEach(() => {
     session = { user: { id: 'user-1' } };
@@ -76,6 +77,7 @@ describe('FeedList quick-subscribe', () => {
 
     const fixture = TestBed.createComponent(FeedList);
     fixture.detectChanges();
+    root = fixture.nativeElement;
 
     navCalls = [];
     const router = TestBed.inject(Router);
@@ -95,6 +97,12 @@ describe('FeedList quick-subscribe', () => {
 
     expect(navCalls).toEqual([[['/login'], { queryParams: { redirect: '/', subscribeFeed: 'a' } }]]);
     expect(subs.subscribeCalls).toEqual([]);
+  });
+
+  it('names the source on its subscribe button', () => {
+    setup();
+    const button = root.querySelector<HTMLButtonElement>('.subscribe-btn')!;
+    expect(button.getAttribute('aria-label')).toBe(`訂閱「${feed('a').title}」`);
   });
 
   it('subscribes a signed-in reader directly', () => {

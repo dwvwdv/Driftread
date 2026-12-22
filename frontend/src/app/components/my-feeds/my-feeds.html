@@ -319,7 +319,7 @@
         <div class="actions">
           @if (folders().length) {
             <label class="folder-pick">
-              <span class="ob-visually-hidden">資料夾</span>
+              <span class="ob-visually-hidden">「{{ feedName(feed) }}」的資料夾</span>
               <select
                 class="ob-select"
                 [disabled]="movingIds().has(feed.id)"
@@ -340,7 +340,7 @@
               class="ob-btn ob-btn--ghost ob-btn--sm"
               routerLink="/me/stream"
               [queryParams]="{ feed: feed.id }"
-              [attr.aria-label]="unreadFor(feed.id) ? '閱讀，' + unreadFor(feed.id) + ' 篇未讀' : null"
+              [attr.aria-label]="'閱讀「' + feedName(feed) + '」' + (unreadFor(feed.id) ? '，' + unreadFor(feed.id) + ' 篇未讀' : '')"
               >閱讀@if (unreadFor(feed.id); as n) {
                 <span class="ob-chip unread" aria-hidden="true">{{ n }}</span>
               }</a
@@ -349,6 +349,7 @@
           <button
             type="button"
             class="ob-btn ob-btn--ghost ob-btn--sm"
+            [attr.aria-label]="'重新命名「' + feedName(feed) + '」'"
             (click)="startRename(feed)"
           >
             重新命名
@@ -357,6 +358,7 @@
             type="button"
             class="ob-btn ob-btn--ghost ob-btn--sm"
             [disabled]="mutingIds().has(feed.id)"
+            [attr.aria-label]="(feed.muted_at ? '取消靜音「' : '靜音「') + feedName(feed) + '」'"
             (click)="toggleMute(feed)"
           >
             {{ feed.muted_at ? '取消靜音' : '靜音' }}
@@ -364,6 +366,7 @@
           <button
             type="button"
             class="ob-btn ob-btn--ghost ob-btn--sm"
+            [attr.aria-label]="'取消訂閱「' + feedName(feed) + '」'"
             (click)="unsubscribe(feed)"
           >
             取消訂閱
