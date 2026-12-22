@@ -232,3 +232,25 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 ### 驗證
 
 - 與 master 上的原文 diff 只差那個連結與結尾空行；`scripts/check_docs.py` 通過
+
+## 階段二五二：文章裡嵌入的影片改成連結，不再無聲消失（PR_TBD，2026-12-22）
+
+### 為什麼
+
+Angular 的 sanitizer 會把 `<iframe>` 整個移除；以 YouTube、Vimeo 影片為主體的文章打開後只剩前後文字，讀者看不出這裡原本有影片
+
+### 做了什麼
+
+- `shared/lazy-images.ts` 新增 `prepareArticleBody()` 與 `articleBody` pipe（取代上一輪的 `lazyImages`），在同一次惰性解析裡做兩件事：延遲載入圖片的網址搬到 `src`，以及把 http(s)（含 `//` 開頭）的 `<iframe>` 換成「嵌入內容：網域」的連結；不是網址的 iframe 照舊移除
+- 只在正文含 `<img` 與延遲載入屬性、或含 `<iframe` 時才解析，其他正文原樣通過
+- 連結段落有虛線框（`_prose.scss` 的 `.embed-link`），連結沿用既有規則開新分頁
+- frontend README 與 FEATURES 的 `/articles/:id` 補上；spec 覆蓋 YouTube、`//` 開頭的 Vimeo、`javascript:` 被移除，以及與延遲載入圖片同時存在
+
+### 沒做的事
+
+- 不直接嵌入播放器：要開放 iframe 得繞過 sanitizer 或維護白名單，風險與維護成本都高
+
+### 驗證
+
+- 前端 `ng test`（965 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中真實含影片的文章
