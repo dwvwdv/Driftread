@@ -336,7 +336,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀 `folder_id` 與 `user_folders`，可以直接回滾應用程式；不需要刪表。
 
-## 閱讀與搜尋的加法 migration（PR #131、#132、#135、#136、#140、PR_TBD）
+## 閱讀與搜尋的加法 migration（PR #131、#132、#135、#136、#140、#142）
 
 `20261211080000_stream_folder_filter.sql`、`20261211090000_duplicate_subscriptions.sql`、`20261211100000_stream_mute_keywords.sql`、`20261211110000_search_subscribed.sql`、`20261222100000_bookmark_pages.sql`、`20261222110000_ingest_bytes.sql` 由 API 的 migration runner 套用。前兩支、第四支與第五支只新增 service-only 函式，第六支以相同簽章 `CREATE OR REPLACE` 後台用的 `source_ingest_activity`，回傳多一個欄位與一份清單；`stream_mute_keywords` 新增 `user_mute_keywords` 表（RLS owner-only），並以相同簽章 `CREATE OR REPLACE` 三支閱讀流函式（`list_reading_publications`、`list_reading_publications_by_folder`、`reading_stream_unread_counts`），只多一個靜音條件。沒有新的環境變數或 Dashboard 設定。
 
