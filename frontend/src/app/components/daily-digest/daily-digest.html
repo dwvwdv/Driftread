@@ -77,6 +77,10 @@
   } @else if (result(); as digest) {
     <div class="summary-row">
       <p class="summary">{{ digest.date }}・{{ digest.timezone }}・{{ digest.items.length }} 篇</p>
+      <label class="ob-checkbox">
+        <input type="checkbox" [checked]="hideRead()" (change)="hideRead.set($any($event.target).checked)" />
+        隱藏已讀
+      </label>
       @if (unreadIds().length > 0) {
         <button
           type="button"
@@ -96,8 +100,11 @@
         <a class="ob-btn ob-btn--ghost" routerLink="/me/stream">前往我的閱讀</a>
       </ob-empty>
     } @else {
+      @if (visibleRows().length === 0) {
+        <p class="summary" role="status">這一天的文章都讀過了。</p>
+      }
       <div class="list" appListKeys [listKeys]="['m']" (listKey)="onListKey($event)">
-        @for (row of rows(); track row.article.id) {
+        @for (row of visibleRows(); track row.article.id) {
           <ob-list-row>
             <!-- Third-party title/summary: interpolation only. -->
             <a

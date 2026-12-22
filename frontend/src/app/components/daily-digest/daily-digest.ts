@@ -91,6 +91,13 @@ export class DailyDigest implements OnDestroy {
   readonly isToday = computed(() => this.day() >= this.today);
 
   /** Preview text derived once per result, never markup in a list row. */
+  /** 隱藏已讀: the day narrowed to unread rows, on screen only (the day kept
+   * for the way back and 上一篇／下一篇 still hold every row). */
+  readonly hideRead = signal(false);
+  readonly visibleRows = computed(() =>
+    this.hideRead() ? this.rows().filter((row) => row.article.is_read !== true) : this.rows(),
+  );
+
   readonly rows = computed(() => {
     const digest = this.result();
     if (!digest) return [];
@@ -227,7 +234,7 @@ export class DailyDigest implements OnDestroy {
   }
 
   onListKey({ key, index }: ListKey): void {
-    const article = this.rows()[index]?.article;
+    const article = this.visibleRows()[index]?.article;
     if (key === 'm' && article) this.toggleRead(article);
   }
 
