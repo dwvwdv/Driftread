@@ -218,7 +218,7 @@
 
 - backend `pytest`（含真 PostgreSQL）2098 passed、4 skipped，`-W default` 下警告從 551 筆降到 1 筆
 
-## 階段二三一：CHANGELOG 歸檔階段二一一～二二〇（PR_TBD，2026-12-22）
+## 階段二三一：CHANGELOG 歸檔階段二一一～二二〇（PR #293，2026-12-22）
 
 ### 為什麼
 
