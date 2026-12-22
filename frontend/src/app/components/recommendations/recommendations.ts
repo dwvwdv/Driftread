@@ -78,6 +78,13 @@ export class Recommendations implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const saved = this.rec.restoreDeck();
+    if (saved) {
+      this.feeds.set(saved.feeds);
+      this.currentIndex.set(saved.index);
+      this.loading.set(false);
+      return;
+    }
     this.loadMore();
   }
 
@@ -95,6 +102,7 @@ export class Recommendations implements OnInit, OnDestroy {
         this.feeds.set(feeds);
         this.currentIndex.set(0);
         this.loading.set(false);
+        this.rec.rememberDeck(feeds, 0);
       },
       error: (e: unknown) => {
         this.loading.set(false);
@@ -218,6 +226,7 @@ export class Recommendations implements OnInit, OnDestroy {
    */
   next(): void {
     this.currentIndex.update((index) => index + 1);
+    this.rec.rememberDeck(this.feeds(), this.currentIndex());
   }
 
   private startCooldown(seconds: number): void {

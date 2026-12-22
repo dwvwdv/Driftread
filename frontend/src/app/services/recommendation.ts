@@ -50,6 +50,31 @@ export class RecommendationService {
   private _disliked = signal<string[]>(this._load(DISLIKED_KEY));
   private _skipped = signal<string[]>(this._load(SKIPPED_KEY));
 
+  /**
+   * The deck on screen and the card reached, kept for this tab so leaving for
+   * a source page and coming back resumes the same card instead of spending
+   * another rate-limited request on a fresh deck. Tied to the reader, and
+   * dropped after DECK_TTL_MS so a returning reader isn't handed an old deck.
+   */
+  private _deck: { owner: string | null; feeds: RecommendedFeed[]; index: number; at: number } | null =
+    null;
+  private static readonly DECK_TTL_MS = 30 * 60 * 1000;
+
+  rememberDeck(feeds: RecommendedFeed[], index: number): void {
+    this._deck = { owner: this.auth.session()?.user?.id ?? null, feeds, index, at: Date.now() };
+  }
+
+  restoreDeck(): { feeds: RecommendedFeed[]; index: number } | null {
+    const deck = this._deck;
+    if (!deck) return null;
+    const owner = this.auth.session()?.user?.id ?? null;
+    if (deck.owner !== owner || Date.now() - deck.at > RecommendationService.DECK_TTL_MS) {
+      this._deck = null;
+      return null;
+    }
+    return { feeds: deck.feeds, index: deck.index };
+  }
+
   liked = this._liked.asReadonly();
   disliked = this._disliked.asReadonly();
   skipped = this._skipped.asReadonly();
