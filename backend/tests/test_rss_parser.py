@@ -815,3 +815,12 @@ def test_media_thumbnail_must_be_http_and_rss_items_use_it_too():
     assert (first.summary, first.content) == (None, None)
     assert second.summary == "Photo caption"
     assert second.content == '<p><img src="https://x.com/p.jpg" alt=""></p><p>Photo caption</p>'
+
+
+def test_podcast_episode_summary_from_itunes_tags():
+    rss = """<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>P</title><link>https://p.example</link>
+      <item><title>Ep 1</title><link>https://p.example/1</link><itunes:summary>Guest  talk &amp; news</itunes:summary></item>
+      <item><title>Ep 2</title><link>https://p.example/2</link><itunes:subtitle>Short one</itunes:subtitle></item>
+      <item><title>Ep 3</title><link>https://p.example/3</link><description>Own</description><itunes:summary>ignored</itunes:summary></item>
+    </channel></rss>"""
+    assert [a.summary for a in parse_feed(rss).articles] == ["Guest talk & news", "Short one", "Own"]
