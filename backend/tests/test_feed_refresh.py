@@ -937,3 +937,30 @@ async def test_refresh_pauses_at_the_storage_limit(monkeypatch, caplog):
     assert "paused" in caplog.text
     monkeypatch.setenv("DRIFTREAD_STORAGE_LIMIT_MB", "0")  # guard disabled
     assert not feed_refresh.storage_exhausted(db)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored,has_title,renamed", [
+    ("Untitled", True, True),     # the placeholder gets the feed's own title
+    ("My name", True, False),     # a real title is never touched
+    ("Untitled", False, False),   # nothing better to offer
+])
+async def test_refresh_names_a_source_still_called_untitled(stored, has_title, renamed):
+    db = _FakeDB(articles_counts=[0, 2])
+    feed = _feed_row(title=stored)
+    parsed = _parsed(2)
+    parsed.title = "Real Title"
+    parsed.has_title = has_title
+
+    with (
+        patch("services.feed_refresh.validate_fetch_url", side_effect=lambda u: u),
+        patch("services.feed_refresh.fetch_and_parse_conditional",
+              return_value=ConditionalFetch(not_modified=False, parsed=parsed)),
+        patch("services.feed_refresh.ingest_articles", side_effect=_ingested(db, 2)),
+    ):
+        await refresh_one(db, feed)
+
+    title_updates = [u for u in db.feed_updates if "title" in u]
+    assert title_updates == ([{"title": "Real Title"}] if renamed else [])
+    if renamed:
+        assert ("eq", ("title", "Untitled")) in [op[:2] for op in db.feeds.ops]

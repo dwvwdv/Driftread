@@ -326,3 +326,21 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2124 passed、4 skipped；`scripts/check_docs.py` 通過
+
+## 階段二五七：仍叫「Untitled」的來源在抓取時補上 feed 的標題（PR #319，2026-12-22）
+
+### 為什麼
+
+來源標題只在匯入時寫入；之前匯入、當時沒有標題（或在新的命名規則之前）的來源永遠叫「Untitled」，即使 feed 後來有了標題
+
+### 做了什麼
+
+- `services/feed_refresh.py` 新增 `_name_untitled_feed()`：排程抓取成功、存的標題正好是 `Untitled`、且 feed 這次有自己的標題（`has_title`）時，把標題更新成 feed 的標題（收斂空白、最多 200 字）
+- 只替換 `Untitled` 這個佔位名稱，更新條件含 `title = 'Untitled'`，期間有人改名就不覆蓋；任何其他標題都不動
+- 用獨立的一次更新，不改 `finish_feed_refresh` 的欄位白名單，所以不需要 migration；失敗只記 log，不影響抓取結果
+- `docs/CRAWLER_OPERATIONS.md` 補上；測試覆蓋佔位名稱被更新、真正的標題不動、feed 沒有標題時不動，以及條件式更新
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2127 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：正式資料庫中既有 Untitled 來源的實際更新
