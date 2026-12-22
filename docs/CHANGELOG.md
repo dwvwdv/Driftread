@@ -270,3 +270,24 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 
 - `scripts/check_docs.py` 通過
 - 歸檔內容與 master 原文逐字比對一致
+
+## 階段一九二：文章頁的上一篇／下一篇邏輯拆成 ReaderWalk（PR #254，2026-12-22）
+
+### 為什麼
+
+階段一六九到一八三陸續讓文章頁能在信息源頁、收藏、搜尋與每日閱讀裡往下讀並先載入下一頁，這些邏輯全部堆在 `ArticleReader`，元件長到 738 行，和已讀、收藏、捲動位置等其他職責混在一起，之後再加一種列表都得在大元件裡找位置
+
+### 做了什麼
+
+- 新增 `components/article-reader/reader-walk.ts` 的 `ReaderWalk`（由 `ArticleReader` 自己的 `providers` 提供，每個文章頁一份）：解析導覽 state、找出要走的列表、上一篇／下一篇／下一篇未讀、在最後一篇時載入下一頁、已讀變更時同步記住的列表，以及切換文章時帶的 state
+- `ArticleReader` 只把自己的文章與在時間流的位置交給它，模板與對外的 `prevInStream`／`nextInStream`／`nextUnreadInStream`／`walkLabel` 名稱不變；元件減到 566 行
+- 行為沒有改變，既有的 spec 全部照舊通過
+
+### 沒做的事
+
+- 時間流自己的「讀到最後一篇先載入下一頁」與選取同步仍留在元件，因為它們直接操作 `ReadingStreamService`
+- 沒有新增功能
+
+### 驗證
+
+- 前端 `ng test`（891 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
