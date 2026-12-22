@@ -80,6 +80,14 @@
       </p>
     </header>
 
+    @if (resumeAt(); as at) {
+      <p class="resume">
+        <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="resume()">
+          從上次讀到的地方繼續（約 {{ at * 100 | number: '1.0-0' }}%）
+        </button>
+      </p>
+    }
+
     @if (a.content_compacted_at) {
       <p class="none">這篇文章的完整正文已依保存期限移除，仍可前往原文閱讀。</p>
     }

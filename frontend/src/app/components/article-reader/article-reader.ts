@@ -1,4 +1,4 @@
-import { DatePipe, DOCUMENT, Location } from '@angular/common';
+import { DatePipe, DecimalPipe, DOCUMENT, Location } from '@angular/common';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
 import {
@@ -22,6 +22,7 @@ import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
 import { DigestMemory } from '../../services/digest-memory';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
+import { ReadingProgressService } from '../../services/reading-progress';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
@@ -62,10 +63,10 @@ import { apiMessage, isMissing } from '../../shared/http-errors';
 @Component({
   selector: 'app-article-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, TextSize],
+  imports: [RouterLink, DatePipe, DecimalPipe, ObIcon, ObLoading, ObError, ObEmpty, ObContentLinks, TextSize],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
-  host: { '(document:keydown)': 'onKeydown($event)' },
+  host: { '(document:keydown)': 'onKeydown($event)', '(window:scroll)': 'onScroll()' },
 })
 export class ArticleReader implements OnInit {
   private route = inject(ActivatedRoute);
@@ -83,6 +84,16 @@ export class ArticleReader implements OnInit {
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
   protected textSize = inject(ReaderTextSizeService);
+  private progress = inject(ReadingProgressService);
+
+  /**
+   * Where the reader got to last time in this article (a fraction of the
+   * page), offered as 從上次的位置繼續 rather than jumped to, since landing
+   * mid-article unasked is disorienting. Cleared once used or scrolled past.
+   */
+  resumeAt = signal<number | null>(null);
+  /** The fraction last saved, so scrolling writes only on real movement. */
+  private savedFraction = -1;
 
   /** Bumped per load so a slow response for an article the reader has
    * already moved past can't replace the one on screen. */
@@ -507,6 +518,40 @@ export class ArticleReader implements OnInit {
     return next && !next.is_read ? next : null;
   }
 
+  private owner(): string | null {
+    return this.auth.session()?.user?.id ?? null;
+  }
+
+  private scrollFraction(): number | null {
+    const view = this.document.defaultView;
+    const root = this.document.documentElement;
+    if (!view) return null;
+    const room = root.scrollHeight - view.innerHeight;
+    return room > 0 ? view.scrollY / room : null;
+  }
+
+  /** Keeps this article's place as the reader scrolls. */
+  onScroll(): void {
+    const a = this.article();
+    if (!a || this.loading()) return;
+    const fraction = this.scrollFraction();
+    if (fraction === null) return;
+    const resume = this.resumeAt();
+    if (resume !== null && fraction >= resume - 0.02) this.resumeAt.set(null);
+    if (Math.abs(fraction - this.savedFraction) < 0.02) return;
+    this.savedFraction = fraction;
+    this.progress.save(this.owner(), a.id, fraction);
+  }
+
+  resume(): void {
+    const at = this.resumeAt();
+    const view = this.document.defaultView;
+    if (at === null || !view) return;
+    this.resumeAt.set(null);
+    const room = this.document.documentElement.scrollHeight - view.innerHeight;
+    view.scrollTo({ top: Math.max(0, at * room) });
+  }
+
   load(id: string = this.currentId): void {
     this.currentId = id;
     const generation = ++this.loadGeneration;
@@ -526,6 +571,8 @@ export class ArticleReader implements OnInit {
       next: (a) => {
         if (generation !== this.loadGeneration) return;
         this.article.set(a);
+        this.savedFraction = -1;
+        this.resumeAt.set(this.progress.get(this.owner(), a.id));
         // The tab, history and screen readers name the article, not 「文章」.
         this.title.setTitle(pageTitle(a.title, '文章'));
         this.loading.set(false);
