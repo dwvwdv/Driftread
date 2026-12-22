@@ -44,11 +44,7 @@
               }
             </div>
             <div rowMeta>
-              @if (progressOf(row.article.id); as read) {
-                <span class="ob-chip">
-                  讀到 {{ read * 100 | number: '1.0-0' }}%
-                </span>
-              }
+              <app-read-progress [articleId]="row.article.id" />
               <button
                 type="button"
                 class="ob-btn ob-btn--ghost ob-btn--sm"

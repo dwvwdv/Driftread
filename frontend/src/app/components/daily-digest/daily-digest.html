@@ -102,6 +102,9 @@
                 <span class="preview">{{ row.preview }}</span>
               }
             </div>
+            <div rowMeta>
+              <app-read-progress [articleId]="row.article.id" />
+            </div>
           </ob-list-row>
         }
       </div>

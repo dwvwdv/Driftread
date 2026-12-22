@@ -173,11 +173,7 @@
             }
           </div>
           <div rowMeta>
-            @if (progressOf(row.article.id); as read) {
-              <span class="ob-chip">
-                讀到 {{ read * 100 | number: '1.0-0' }}%
-              </span>
-            }
+            <app-read-progress [articleId]="row.article.id" />
             @if (!row.article.is_read) {
               <span class="ob-chip">未讀</span>
             }

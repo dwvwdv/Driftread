@@ -75,6 +75,7 @@
               }
             </div>
             <div rowMeta>
+              <app-read-progress [articleId]="row.article.id" />
               @if (!row.article.is_read) {
                 <span class="ob-chip">未讀</span>
               }

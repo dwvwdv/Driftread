@@ -135,6 +135,7 @@
             </div>
             @if (auth.session()) {
               <div rowMeta>
+                <app-read-progress [articleId]="article.id" />
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm ob-btn--icon"
