@@ -918,3 +918,24 @@ TODO 的「backend 測試中的 DNS／外部網路依賴全部 mock」一直沒�
 
 - 前端 `ng test` 全部通過（新增三項：只送一次並標記該列、失敗後可再試、`s` 套用在選取的文章）；`ng build` 通過（initial total 412.16 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
+
+## 階段八十九：搜尋結果醒目標示命中的字詞（PR_TBD，2026-12-22）
+
+### 為什麼
+
+搜尋 API 的片段由 PostgreSQL `ts_headline` 產生，命中的字詞前後已經有 `<b>…</b>`。前端一直把片段丟進 `stripHtml`，標記跟著被移掉，結果列表看不出這筆為什麼符合，長文的片段尤其難判斷。
+
+### 做了什麼
+
+- 新函式 `highlightSegments()`（`shared/highlight.ts`）把片段拆成一般文字與命中字詞；其他像標籤的殘留丟掉、HTML entity 解碼（與 `stripHtml` 相同，沿用匯出的 `decodeEntities`），空白收成一個但保留片段邊緣的空白，英文不會黏在一起、中文也不會多出空格。
+- 文章與來源兩個分頁的結果改以 `@for` 插值輸出，命中字詞包在 `<mark>`（`--accent-soft` 底、`--text-strong` 字），從不使用 `[innerHTML]`；沒有片段時照舊顯示摘要預覽。
+
+### 沒做的事
+
+- 沒有改後端的 `ts_headline` 參數或回傳格式。
+- 原文本身若含有字面的 `<b>` 文字（解碼後），會被當成命中標記；這需要來源把 `&lt;b&gt;` 寫在內文裡，實務上很少見。
+
+### 驗證
+
+- 前端 `ng test` 全部通過（`highlightSegments` 三項：英文空白、中文、其他標籤／entity／空值；搜尋頁一項：`<mark>` 只包命中字詞、`<i>` 不被渲染成元素）；`ng build` 通過（initial total 412.16 kB）；`scripts/check_docs.py` 通過。
+- 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
