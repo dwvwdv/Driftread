@@ -23,6 +23,7 @@ import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObTabs } from '../../ui/tabs/tabs';
 import { ToastService } from '../../ui/toast/toast';
+import { ConfirmService } from '../../ui/confirm/confirm';
 
 /** The most rows the background refresh of a restored list re-reads at once
  * (the endpoint's own limit). */
@@ -48,6 +49,7 @@ export class Bookmarks {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private memory = inject(BookmarkListMemory);
+  private confirm = inject(ConfirmService);
   /** Built for a back/forward step: the remembered list may be shown. */
   private readonly fromHistory = isHistoryNavigation(this.router);
 
@@ -197,6 +199,34 @@ export class Bookmarks {
         if (generation !== this.generation) return;
         this.loadingMore.set(false);
         this.toast.danger(apiMessage(e, '讀取失敗'));
+      },
+    });
+  }
+
+  /** 稍後讀 only: at least one loaded row is read, so 「移出已讀的」 has
+   * something to do (the server clears read ones beyond the loaded pages too). */
+  hasReadLater = computed(() => this.tabIndex() === 1 && this.items().some((a) => a.is_read));
+  clearingRead = signal(false);
+
+  async removeRead(): Promise<void> {
+    if (this.clearingRead()) return;
+    const ok = await this.confirm.ask({
+      heading: '移出已讀的文章',
+      body: '把稍後讀裡已經讀過的文章全部移出，包含尚未載入的部分。',
+      confirmLabel: '移出',
+    });
+    if (!ok) return;
+    const from = this.tab;
+    this.clearingRead.set(true);
+    this.me.removeReadBookmarks(from).subscribe({
+      next: ({ removed }) => {
+        this.clearingRead.set(false);
+        this.toast.info(removed ? `已移出 ${removed} 篇已讀的文章` : '沒有已讀的文章');
+        if (this.tab === from) this.load();
+      },
+      error: (e: unknown) => {
+        this.clearingRead.set(false);
+        this.toast.danger(apiMessage(e, '移出失敗'));
       },
     });
   }

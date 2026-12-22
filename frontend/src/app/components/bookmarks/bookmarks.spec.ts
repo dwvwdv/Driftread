@@ -5,6 +5,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { ReadingProgressService } from '../../services/reading-progress';
 import { Bookmarks } from './bookmarks';
+import { ConfirmService } from '../../ui/confirm/confirm';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
 import { ToastService } from '../../ui/toast/toast';
@@ -85,9 +86,11 @@ describe('Bookmarks tab scoping', () => {
 
 describe('Bookmarks paging', () => {
   let requests: { type: BookmarkType; cursor: string | null; reply: Subject<PaginatedBookmarks> }[];
+  let removeReadCalls: BookmarkType[];
 
   function setup() {
     requests = [];
+    removeReadCalls = [];
     const me = {
       listBookmarksPage: (type: BookmarkType, cursor: string | null = null) => {
         const reply = new Subject<PaginatedBookmarks>();
@@ -95,6 +98,10 @@ describe('Bookmarks paging', () => {
         return reply;
       },
       removeBookmark: () => of(undefined),
+      removeReadBookmarks: (type: BookmarkType) => {
+        removeReadCalls.push(type);
+        return of({ removed: 1 });
+      },
     };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -103,6 +110,7 @@ describe('Bookmarks paging', () => {
         provideRouter([]),
         { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
         { provide: MeService, useValue: me },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
         {
           provide: ToastService,
           useValue: { info: () => {}, danger: () => {}, success: () => {}, warning: () => {} },
@@ -157,6 +165,23 @@ describe('Bookmarks paging', () => {
     page.opened(page.items()[1]);
     fixture.detectChanges();
     expect(titles().map((a) => a.classList.contains('is-read'))).toEqual([true, true]);
+  });
+
+  it('offers 移出已讀的 on 稍後讀 when a row is read, and reloads after it', async () => {
+    const { page, fixture } = setup();
+    requests[0].reply.next({ items: [{ ...article(1), is_read: true }], next_cursor: null });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bulk')).toBeNull(); // 收藏 tab
+
+    page.onTab(1);
+    requests[1].reply.next({ items: [{ ...article(1), is_read: true }, article(2)], next_cursor: null });
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.bulk button');
+    expect(button.textContent?.trim()).toBe('移出已讀的');
+
+    await page.removeRead();
+    expect(removeReadCalls).toEqual(['read_later']);
+    expect(requests.map((r) => r.type)).toEqual(['favorite', 'read_later', 'read_later']);
   });
 
   it('drops a page that lands after a tab switch', () => {

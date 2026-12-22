@@ -968,3 +968,29 @@ def test_duplicate_feeds_classifies_mirror_and_subset(client):
 def test_duplicate_feeds_requires_auth(client):
     c, _ = client
     assert c.get("/api/me/duplicate-feeds").status_code == 401
+
+
+def test_remove_read_bookmarks_pages_the_scan_and_deletes_only_read_ones(client, monkeypatch):
+    import routers.me as me_router
+    monkeypatch.setattr(me_router, "_BOOKMARK_SCAN_PAGE", 2)
+    monkeypatch.setattr(me_router, "_BOOKMARK_ID_CHUNK", 2)
+    c, mock_db = client
+    headers = {"Authorization": f"Bearer {_token()}"}
+    ids = [f"0000000{i}-0000-0000-0000-000000000000" for i in range(3)]
+    scan = mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.order.return_value.range
+    scan.return_value.execute.side_effect = [
+        MagicMock(data=[{"article_id": ids[0]}, {"article_id": ids[1]}]),
+        MagicMock(data=[{"article_id": ids[2]}]),
+    ]
+    reads = mock_db.table.return_value.select.return_value.eq.return_value.in_
+    reads.return_value.execute.side_effect = [
+        MagicMock(data=[{"article_id": ids[1]}]),
+        MagicMock(data=[]),
+    ]
+    resp = c.post("/api/me/bookmarks/remove-read", headers=headers)
+    assert resp.status_code == 200
+    assert resp.json() == {"removed": 1}
+    assert [call.args for call in scan.call_args_list] == [(0, 1), (2, 3)]
+    deletes = mock_db.table.return_value.delete.return_value.eq.return_value.eq.return_value.in_
+    assert [call.args for call in deletes.call_args_list] == [("article_id", [ids[1]])]
+    assert c.post("/api/me/bookmarks/remove-read?bookmark_type=x", headers=headers).status_code == 400

@@ -19,6 +19,7 @@ from models import (
     FeedUnreadCount,
     MarkAllReadRequest,
     MarkAllReadResult,
+    RemoveReadBookmarksResult,
     PaginatedBookmarks,
     PaginatedReads,
     PaginatedStream,
@@ -553,6 +554,57 @@ def remove_bookmark(
     db.table("user_bookmarks").delete().eq("user_id", user.id).eq(
         "article_id", str(article_id)
     ).eq("bookmark_type", bookmark_type).execute()
+
+
+# Rows per PostgREST read (Supabase caps a response at 1000 by default) and ids
+# per `in` filter when clearing read bookmarks.
+_BOOKMARK_SCAN_PAGE = 1000
+_BOOKMARK_ID_CHUNK = 200
+
+
+@router.post("/bookmarks/remove-read", response_model=RemoveReadBookmarksResult)
+def remove_read_bookmarks(
+    bookmark_type: str = Query("read_later"),
+    user: AuthUser = Depends(get_current_user),
+    db: Client = Depends(get_client),
+) -> RemoveReadBookmarksResult:
+    """「移出已讀的」: removes the caller's bookmarks of one kind whose
+    article the caller has read — 稍後讀 is a queue, and read items are the
+    ones done with. Every read and delete carries the caller's user_id.
+
+    Not atomic as a whole: an article read while this runs may stay, which
+    the next press clears. The scan pages through the caller's bookmarks so
+    a long list is not cut at PostgREST's row limit."""
+    if bookmark_type not in ("favorite", "read_later"):
+        raise HTTPException(status_code=400, detail="Invalid bookmark_type")
+    ids: list[str] = []
+    offset = 0
+    while True:
+        rows = (
+            db.table("user_bookmarks").select("article_id")
+            .eq("user_id", user.id).eq("bookmark_type", bookmark_type)
+            .order("article_id").range(offset, offset + _BOOKMARK_SCAN_PAGE - 1)
+            .execute().data or []
+        )
+        ids.extend(str(row["article_id"]) for row in rows)
+        if len(rows) < _BOOKMARK_SCAN_PAGE:
+            break
+        offset += _BOOKMARK_SCAN_PAGE
+    removed = 0
+    for start in range(0, len(ids), _BOOKMARK_ID_CHUNK):
+        chunk = ids[start:start + _BOOKMARK_ID_CHUNK]
+        reads = (
+            db.table("user_article_reads").select("article_id")
+            .eq("user_id", user.id).in_("article_id", chunk).execute().data or []
+        )
+        read_ids = sorted({str(row["article_id"]) for row in reads})
+        if not read_ids:
+            continue
+        db.table("user_bookmarks").delete().eq("user_id", user.id).eq(
+            "bookmark_type", bookmark_type
+        ).in_("article_id", read_ids).execute()
+        removed += len(read_ids)
+    return RemoveReadBookmarksResult(removed=removed)
 
 
 # --- Recommendation feedback --------------------------------------------------

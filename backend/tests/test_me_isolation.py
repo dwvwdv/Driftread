@@ -322,6 +322,22 @@ def test_bookmark_page_read_state_is_the_callers_own(client):
     _assert_isolated(select.eq.call_args_list)
 
 
+def test_remove_read_bookmarks_touches_only_the_callers_rows(client):
+    c, mock_db = client
+    select = mock_db.table.return_value.select.return_value
+    select.eq.return_value.eq.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(
+        data=[{"article_id": ARTICLE_ID}])
+    select.eq.return_value.in_.return_value.execute.return_value = MagicMock(data=[{"article_id": ARTICLE_ID}])
+    r1 = c.post("/api/me/bookmarks/remove-read", headers=_auth(USER_A))
+    r2 = c.post("/api/me/bookmarks/remove-read", headers=_auth(USER_B))
+    assert r1.status_code == r2.status_code == 200
+    assert r1.json() == {"removed": 1}
+    # Each request's bookmark scan, read lookup and delete name its own caller.
+    assert [call.args for call in select.eq.call_args_list] == [
+        ("user_id", USER_A), ("user_id", USER_A), ("user_id", USER_B), ("user_id", USER_B)]
+    _assert_isolated(mock_db.table.return_value.delete.return_value.eq.call_args_list)
+
+
 def test_bookmark_lookup_scoped_per_user(client):
     c, mock_db = client
     select = mock_db.table.return_value.select.return_value
