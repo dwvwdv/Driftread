@@ -218,7 +218,7 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 - 前端 `ng test`（963 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實延遲載入網站的文章
 
-## 階段二五一：CHANGELOG 歸檔階段二三一～二四〇（PR_TBD，2026-12-22）
+## 階段二五一：CHANGELOG 歸檔階段二三一～二四〇（PR #313，2026-12-22）
 
 ### 為什麼
 
