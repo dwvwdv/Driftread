@@ -114,6 +114,28 @@ describe('AdminFeeds active paging', () => {
     expect(reader.active().map((f) => f.id)).toEqual(['feed-2', 'feed-3', 'feed-4']);
   });
 
+  it('brings the source form into view and focus, and returns focus to the row on cancel', async () => {
+    const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    try {
+      (root.querySelector('button[data-source-for="feed-1"]') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+      const heading = root.querySelector('#source-form-heading');
+      expect(document.activeElement).toBe(heading);
+      expect(root.querySelector('form')?.getAttribute('aria-labelledby')).toBe('source-form-heading');
+
+      [...root.querySelectorAll('form button')].find((b) => b.textContent?.trim() === '取消')!.dispatchEvent(new Event('click'));
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(root.querySelector('form')).toBeNull();
+      expect(document.activeElement).toBe(root.querySelector('button[data-source-for="feed-1"]'));
+    } finally {
+      root.remove();
+    }
+  });
+
   it('retains unsaved source edits after failure and refreshes inventory after retry', () => {
     const { reader } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
     reader.editSource(feed(1));

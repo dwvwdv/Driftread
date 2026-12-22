@@ -11,8 +11,8 @@
 </ob-page-header>
 
 @if (editing(); as feed) {
-  <form (ngSubmit)="saveSource()">
-    <h2>來源設定：{{ feed.title }}</h2>
+  <form (ngSubmit)="saveSource()" aria-labelledby="source-form-heading">
+    <h2 id="source-form-heading" tabindex="-1">來源設定：{{ feed.title }}</h2>
     <p>一般來源提供閱讀；訊號來源只參與熱度；私有來源僅限管理者存取。</p>
     <label>來源角色
       <select class="ob-select" name="role" [(ngModel)]="sourceRole" [disabled]="savingSource()">
@@ -38,7 +38,7 @@
     </label>
     <p>超過上限時排程會刪除最舊的文章；收藏、稍後讀與人工事件引用的文章不刪除也不計入。</p>
     <button type="submit" class="ob-btn ob-btn--primary" [disabled]="savingSource()">{{ savingSource() ? '儲存中…' : '儲存' }}</button>
-    <button type="button" class="ob-btn ob-btn--ghost" [disabled]="savingSource()" (click)="editing.set(null)">取消</button>
+    <button type="button" class="ob-btn ob-btn--ghost" [disabled]="savingSource()" (click)="cancelSource()">取消</button>
   </form>
 }
 
@@ -82,6 +82,7 @@
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
                   [attr.aria-label]="'來源設定：' + feed.title"
+                  [attr.data-source-for]="feed.id"
                   [disabled]="savingSource()"
                   (click)="editSource(feed)"
                 >
