@@ -217,6 +217,14 @@ export class ReadingStreamService {
    * (only moves once a response is actually accepted). */
   private _countsLatestIssuedAsOf = -1;
 
+  /**
+   * The stream's keyboard selection (j/k), kept here rather than on the page
+   * so it survives opening an article and coming back. The article reader
+   * moves it to whatever article the reader went on to, so returning lands
+   * on the last one read instead of starting j from the top again.
+   */
+  readonly selectedId = signal<string | null>(null);
+
   constructor() {
     effect(() => {
       const userId = this.auth.session()?.user?.id ?? null;
@@ -230,6 +238,7 @@ export class ReadingStreamService {
       this._items.set([]);
       this._nextCursor.set(null);
       this._heatSnapshot.set(null);
+      this.selectedId.set(null);
       this._pending.set(new Set());
       this._confirmedRead.clear();
       this._confirmedReadAt.clear();

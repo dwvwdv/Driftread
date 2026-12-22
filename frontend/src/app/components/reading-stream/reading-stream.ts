@@ -117,7 +117,7 @@ export class ReadingStream {
   /** Keyboard selection (j/k). Tracked by article id, not index, so a reload,
    * "隱藏已讀" or a load-more that changes the list never silently moves the
    * cursor onto a different article. */
-  selectedId = signal<string | null>(null);
+  selectedId = this.stream.selectedId;
   selectedIndex = computed(() => {
     const id = this.selectedId();
     return id === null ? -1 : this.visibleItems().findIndex((a) => a.id === id);

@@ -287,6 +287,7 @@ describe('ArticleReader back link', () => {
 describe('ArticleReader stream navigation', () => {
   let hasMore = false;
   let continued = 0;
+  let streamSelected = signal<string | null>(null);
   const streamItem = (id: string, isRead = false) =>
     ({ id, feed_id: 'feed-1', title: `標題 ${id}`, url: `https://example.com/${id}`, is_read: isRead }) as const;
 
@@ -298,6 +299,7 @@ describe('ArticleReader stream navigation', () => {
     const meReads: string[] = [];
     const streamItems = signal(items);
     continued = 0;
+    streamSelected = signal<string | null>(null);
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -313,6 +315,7 @@ describe('ArticleReader stream navigation', () => {
             continueLoaded: () => {
               continued++;
             },
+            selectedId: streamSelected,
           },
         },
         {
@@ -396,6 +399,16 @@ describe('ArticleReader stream navigation', () => {
     const { land } = setup([streamItem('a'), streamItem('b')]);
     land('b');
     expect(continued).toBe(0);
+  });
+
+  it('moves the stream selection to the article being read', () => {
+    const { reader, land, params } = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+    land('b');
+    expect(streamSelected()).toBe('b');
+    params.next(convertToParamMap({ id: 'c' }));
+    land('c');
+    expect(streamSelected()).toBe('c');
+    void reader;
   });
 
   it('walks with j and k and leaves typing alone', () => {
@@ -593,6 +606,7 @@ describe('ArticleReader read toggle', () => {
             hasMore: () => false,
             loadingMore: () => false,
             continueLoaded: () => {},
+            selectedId: signal<string | null>(null),
           },
         },
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
