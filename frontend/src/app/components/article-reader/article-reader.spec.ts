@@ -1,12 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Location } from '@angular/common';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ArticleReader } from './article-reader';
 import { ArticleService } from '../../services/article';
 import { AuthService } from '../../services/auth';
 import { MeService } from '../../services/me';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { Article, BookmarkState, BookmarkType } from '../../models';
 import { ToastService } from '../../ui/toast/toast';
 
@@ -35,6 +37,7 @@ describe('ArticleReader session restore race', () => {
     TestBed.configureTestingModule({
       imports: [ArticleReader],
       providers: [
+        { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session } },
         {
@@ -51,7 +54,7 @@ describe('ArticleReader session restore race', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) } },
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) }, paramMap: of(convertToParamMap({ id: 'article-1' })) },
         },
       ],
     });
@@ -105,13 +108,14 @@ describe('ArticleReader bookmark state', () => {
     TestBed.configureTestingModule({
       imports: [ArticleReader],
       providers: [
+        { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => ({ user: {} }) } },
         { provide: MeService, useValue: me },
         { provide: ToastService, useValue: { danger: (t: string) => toasts.push(t) } },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) } },
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) }, paramMap: of(convertToParamMap({ id: 'article-1' })) },
         },
       ],
     });
@@ -214,6 +218,7 @@ describe('ArticleReader back link', () => {
     TestBed.configureTestingModule({
       imports: [ArticleReader],
       providers: [
+        { provide: ReadingStreamService, useValue: { items: () => [], markRead: () => undefined } },
         { provide: ArticleService, useValue: { getArticle: () => of(ARTICLE) } },
         { provide: AuthService, useValue: { session: () => null } },
         { provide: MeService, useValue: {} },
@@ -226,7 +231,7 @@ describe('ArticleReader back link', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) } },
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: 'article-1' }) }, paramMap: of(convertToParamMap({ id: 'article-1' })) },
         },
       ],
     });
@@ -274,5 +279,124 @@ describe('ArticleReader back link', () => {
       expect(event.defaultPrevented).toBe(false);
     }
     expect(backs).toEqual([]);
+  });
+});
+
+describe('ArticleReader stream navigation', () => {
+  const streamItem = (id: string, isRead = false) =>
+    ({ id, feed_id: 'feed-1', title: `標題 ${id}`, url: `https://example.com/${id}`, is_read: isRead }) as const;
+
+  function setup(items: ReturnType<typeof streamItem>[], signedIn = true) {
+    const params = new BehaviorSubject(convertToParamMap({ id: 'b' }));
+    const responses = new Map<string, Subject<Article>>();
+    const navigations: { commands: unknown[]; extras: unknown }[] = [];
+    const streamReads: string[] = [];
+    const meReads: string[] = [];
+    const streamItems = signal(items);
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [ArticleReader],
+      providers: [
+        {
+          provide: ReadingStreamService,
+          useValue: { items: streamItems, markRead: (id: string) => streamReads.push(id) },
+        },
+        {
+          provide: ArticleService,
+          useValue: {
+            getArticle: (id: string) => {
+              const subject = new Subject<Article>();
+              responses.set(id, subject);
+              return subject;
+            },
+          },
+        },
+        { provide: AuthService, useValue: { session: () => (signedIn ? { user: {} } : null) } },
+        {
+          provide: MeService,
+          useValue: {
+            markRead: (id: string) => {
+              meReads.push(id);
+              return of(undefined);
+            },
+            bookmarkState: () => of({ favorite: false, read_later: false }),
+          },
+        },
+        {
+          provide: Router,
+          useValue: {
+            navigate: (commands: unknown[], extras: unknown) => {
+              navigations.push({ commands, extras });
+              return Promise.resolve(true);
+            },
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: params.value }, paramMap: params },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ArticleReader);
+    fixture.detectChanges();
+    const land = (id: string) => {
+      responses.get(id)!.next({ ...ARTICLE, id, title: `標題 ${id}` });
+      fixture.detectChanges();
+    };
+    return { fixture, reader: fixture.componentInstance, params, land, navigations, streamReads, meReads };
+  }
+
+  it('offers the neighbours from the stream and replaces history when moving', () => {
+    const { fixture, reader, land, navigations } = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+    land('b');
+    expect(reader.prevInStream()?.id).toBe('a');
+    expect(reader.nextInStream()?.id).toBe('c');
+    const nav: HTMLElement = fixture.nativeElement.querySelector('nav.stream-nav');
+    expect(nav.textContent).toContain('標題 a');
+    expect(nav.textContent).toContain('標題 c');
+
+    reader.goTo('c');
+    expect(navigations).toEqual([{ commands: ['/articles', 'c'], extras: { replaceUrl: true } }]);
+  });
+
+  it('walks with j and k and leaves typing alone', () => {
+    const { reader, land, navigations } = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+    land('b');
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'j' }));
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'k' }));
+    reader.onKeydown(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true }));
+    const input = document.createElement('input');
+    const typed = new KeyboardEvent('keydown', { key: 'j' });
+    Object.defineProperty(typed, 'target', { value: input });
+    reader.onKeydown(typed);
+    expect(navigations.map((n) => n.commands[1])).toEqual(['c', 'a']);
+  });
+
+  it('shows nothing for an article outside the stream or when signed out', () => {
+    const outside = setup([streamItem('a')]);
+    outside.land('b');
+    expect(outside.fixture.nativeElement.querySelector('nav.stream-nav')).toBeNull();
+    expect(outside.meReads).toEqual(['b']);
+
+    const anonymous = setup([streamItem('a'), streamItem('b')], false);
+    anonymous.land('b');
+    expect(anonymous.reader.prevInStream()).toBeNull();
+  });
+
+  it('marks the read through the stream when the article is in it', () => {
+    const { land, streamReads, meReads } = setup([streamItem('a'), streamItem('b')]);
+    land('b');
+    expect(streamReads).toEqual(['b']);
+    expect(meReads).toEqual([]);
+  });
+
+  it('loads the next article on a route change and ignores the slower earlier one', () => {
+    const { reader, params, land } = setup([streamItem('a'), streamItem('b'), streamItem('c')]);
+    params.next(convertToParamMap({ id: 'c' }));
+    land('c');
+    land('b'); // the first request finishes last
+    expect(reader.article()?.id).toBe('c');
+    expect(reader.loading()).toBe(false);
   });
 });

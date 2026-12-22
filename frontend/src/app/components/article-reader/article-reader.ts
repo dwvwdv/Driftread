@@ -3,15 +3,19 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  untracked,
   WritableSignal,
   computed,
   effect,
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ArticleService } from '../../services/article';
 import { MeService } from '../../services/me';
+import { ReadingStreamService } from '../../services/reading-stream';
 import { AuthService } from '../../services/auth';
 import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
@@ -33,6 +37,7 @@ import { ToastService } from '../../ui/toast/toast';
   imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
+  host: { '(document:keydown)': 'onKeydown($event)' },
 })
 export class ArticleReader implements OnInit {
   private route = inject(ActivatedRoute);
@@ -41,6 +46,15 @@ export class ArticleReader implements OnInit {
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
   private location = inject(Location);
+  private router = inject(Router);
+  private stream = inject(ReadingStreamService);
+  private destroyRef = inject(DestroyRef);
+
+  /** Bumped per load so a slow response for an article the reader has
+   * already moved past can't replace the one on screen. */
+  private loadGeneration = 0;
+  /** The article id the page is showing or loading; 重試 reloads it. */
+  private currentId = '';
 
   /**
    * Whether this page was reached by navigating inside the app. Angular stamps
@@ -67,6 +81,27 @@ export class ArticleReader implements OnInit {
    * [innerHTML]: a genuinely plain summary containing "if x < 3" would have the
    * rest of the sentence swallowed as a tag.
    */
+  /**
+   * Position of this article in the reading stream the reader came from, when
+   * it is there: 上一篇／下一篇 and j/k then walk the same list, in the same
+   * order, without going back each time. Only the loaded pages count; the
+   * stream itself pulls the next page when the reader returns to it.
+   */
+  private streamIndex = computed(() => {
+    const id = this.article()?.id;
+    if (!id || !this.auth.session()) return -1;
+    return this.stream.items().findIndex((a) => a.id === id);
+  });
+  prevInStream = computed(() => {
+    const i = this.streamIndex();
+    return i > 0 ? this.stream.items()[i - 1] : null;
+  });
+  nextInStream = computed(() => {
+    const i = this.streamIndex();
+    const items = this.stream.items();
+    return i >= 0 && i < items.length - 1 ? items[i + 1] : null;
+  });
+
   summaryIsHtml = computed(() => looksLikeHtml(this.article()?.summary));
 
   /** Bookmark types the reader has toggled — see applyBookmarkState. */
@@ -96,7 +131,14 @@ export class ArticleReader implements OnInit {
       if (!session || !article || this.syncedFor === article.id) return;
 
       this.syncedFor = article.id;
-      this.me.markRead(article.id).subscribe({ error: () => undefined });
+      // Through the stream when the article is in it, so its row and unread
+      // counts change with the read instead of waiting for the next reload.
+      const inStream = untracked(() => this.stream.items().some((a) => a.id === article.id));
+      if (inStream) {
+        this.stream.markRead(article.id);
+      } else {
+        this.me.markRead(article.id).subscribe({ error: () => undefined });
+      }
       this.loadBookmarkState(article.id);
     });
   }
@@ -115,24 +157,50 @@ export class ArticleReader implements OnInit {
   }
 
   ngOnInit(): void {
-    this.load();
+    // The route reuses this component when moving to another article, so the
+    // id is followed rather than read once.
+    this.route.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((params) => this.load(params.get('id') ?? ''));
   }
 
-  load(): void {
-    const id = this.route.snapshot.paramMap.get('id') ?? '';
+  /** Replaces the history entry, so 返回 still leads back to the stream. */
+  goTo(articleId: string): void {
+    void this.router.navigate(['/articles', articleId], { replaceUrl: true });
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const next = event.key === 'j' ? this.nextInStream() : event.key === 'k' ? this.prevInStream() : null;
+    if (!next) return;
+    event.preventDefault();
+    this.goTo(next.id);
+  }
+
+  load(id: string = this.currentId): void {
+    this.currentId = id;
+    const generation = ++this.loadGeneration;
     this.loading.set(true);
     this.error.set('');
-    // A retry re-reads the real state, so previous intent no longer wins.
+    // A retry or a new article re-reads the real state, so previous intent
+    // no longer wins and the previous article's toggles don't carry over.
     this.touched.clear();
+    this.pending.clear();
+    this.favorited.set(false);
+    this.readLater.set(false);
 
     this.articleService.getArticle(id).subscribe({
       next: (a) => {
+        if (generation !== this.loadGeneration) return;
         this.article.set(a);
         this.loading.set(false);
         // The signed-in extras (read receipt, bookmark state) are driven by the
         // effect in the constructor, which waits for the session too.
       },
       error: () => {
+        if (generation !== this.loadGeneration) return;
         this.error.set('無法載入文章。');
         this.loading.set(false);
       },
