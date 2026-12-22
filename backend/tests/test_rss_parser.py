@@ -674,3 +674,34 @@ def test_titles_are_plain_text_even_when_sent_escaped():
     feed = parse_feed(atom)
     assert feed.title == "A & B"
     assert feed.articles[0].title == "5 < 6 & more"
+
+
+def test_relative_item_links_are_made_absolute_against_the_site():
+    rss = """<rss version="2.0"><channel><title>T</title><link>https://blog.example/</link>
+      <item><title>a</title><link>/2024/05/post/</link></item>
+      <item><title>b</title><link>https://other.example/x</link></item>
+      <item><title>c</title><guid isPermaLink="false">12345</guid></item>
+      <item><title>d</title><link>javascript:alert(1)</link></item>
+    </channel></rss>"""
+    assert [a.url for a in parse_feed(rss).articles] == [
+        "https://blog.example/2024/05/post/",
+        "https://other.example/x",
+        "12345",  # a guid is not resolved
+        "javascript:alert(1)",  # has a scheme: not touched here
+    ]
+
+    atom = """<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+      <link href="https://site.example/blog/" rel="alternate"/>
+      <entry><title>x</title><link href="posts/1.html"/><id>tag:site.example,2024:1</id></entry>
+      <entry><title>y</title><id>tag:site.example,2024:2</id></entry>
+    </feed>"""
+    assert [a.url for a in parse_feed(atom).articles] == [
+        "https://site.example/blog/posts/1.html",
+        "tag:site.example,2024:2",
+    ]
+
+
+def test_relative_links_stay_as_they_are_without_an_http_site():
+    rss = """<rss version="2.0"><channel><title>T</title>
+      <item><title>a</title><link>/post</link></item></channel></rss>"""
+    assert parse_feed(rss).articles[0].url == "/post"

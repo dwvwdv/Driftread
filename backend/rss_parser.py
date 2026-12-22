@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin, urlsplit
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring as safe_fromstring
@@ -212,6 +213,23 @@ def _clean_author(author: str | None) -> str | None:
     return author
 
 
+def _absolute_link(link: str, base: str | None) -> str:
+    """An item link made absolute against the feed's site address.
+
+    Some generators write item links as paths ("/2024/05/post/"). Stored as
+    is, the 原文 button opened that path on Driftread's own host, and the
+    same post looked different from its absolute twin. Resolved only when the
+    link has no scheme and the base is an http(s) address; anything else is
+    left alone.
+    """
+    if not link or urlsplit(link).scheme or not base:
+        return link
+    if urlsplit(base).scheme not in ("http", "https"):
+        return link
+    resolved = urljoin(base, link)
+    return resolved if urlsplit(resolved).scheme in ("http", "https") else link
+
+
 def _title_text(el: ET.Element | None) -> str | None:
     """A title as plain text.
 
@@ -302,7 +320,8 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
 
     for item in channel.findall("item"):
         title = _title_text(item.find("title"))
-        link = _text(item.find("link")) or _text(item.find("guid")) or ""
+        # Only <link> is resolved: a <guid> need not be an address at all.
+        link = _absolute_link(_text(item.find("link")) or "", feed.website_url) or _text(item.find("guid")) or ""
         desc_html = _inner_html(item.find("description"))
         content = _inner_html(item.find(_tag(CONTENT_NS, "encoded")))
         # Plenty of feeds ship the entire article in <description> and never
@@ -355,6 +374,8 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
             if rel == "alternate":
                 elink = link_el.get("href")
                 break
+        # Only the link is resolved: an <id> is an identifier, often a tag: URI.
+        elink = _absolute_link(elink or "", website_url)
         if not elink:
             elink = _text(entry.find(_tag(ns, "id"))) or ""
 

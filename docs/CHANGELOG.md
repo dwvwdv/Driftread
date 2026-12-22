@@ -375,3 +375,24 @@ RSS 2.0 把 `<author>` 定義成 e-mail，Blogger 等平台輸出 `noreply@blogg
 
 - backend `pytest`（含真 PostgreSQL）2104 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實來源的重抓結果
+
+## 階段二四〇：feed 項目的相對網址補成絕對網址（PR #302，2026-12-22）
+
+### 為什麼
+
+有些靜態網站產生器把項目連結寫成路徑（`<link>/2024/05/post/</link>`）。原樣存下後，文章頁的「原文」在 Driftread 自己的網域上打開那個路徑，同一篇文章也會和它的絕對網址版本被當成不同文章
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_absolute_link()`：RSS 的 `<link>` 與 Atom link 的 `href` 沒有 scheme 時，以來源網站網址（channel `<link>`／Atom alternate link）`urljoin` 補成絕對網址，結果必須是 http(s)
+- `<guid>`（不一定是網址）與 Atom `<id>`（常是 `tag:` URI）只作為後備，不做解析；網站網址不是 http(s) 時維持原樣
+- `docs/CRAWLER_OPERATIONS.md` 的段落改為「標題、作者與文章網址」；測試覆蓋 RSS 與 Atom 的相對連結、guid／id 後備、已有 scheme 的連結與沒有網站網址的情況
+
+### 沒做的事
+
+- 已用相對網址入庫的文章不會改名：文章以 `(feed_id, url)` 為唯一鍵，重抓後會以絕對網址成為新的一篇，舊的那篇隨保存期限自然淘汰；一次性的資料清理需要正式資料庫，不在這次範圍
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2106 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：真實使用相對連結的來源
