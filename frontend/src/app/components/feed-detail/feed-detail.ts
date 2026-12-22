@@ -15,7 +15,7 @@ import { apiMessage, isMissing } from '../../shared/http-errors';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObListRow } from '../../ui/list-row/list-row';
-import { ListKeys } from '../../shared/list-keys';
+import { ListKey, ListKeys } from '../../shared/list-keys';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
@@ -285,6 +285,16 @@ export class FeedDetail implements OnInit {
         this.toast.danger(apiMessage(err, '標記已讀失敗'));
       },
     });
+  }
+
+  /** Row keys on the focused title (shared/list-keys.ts): `m` read／unread
+   * and `f` 收藏, the same letters 我的閱讀 uses; signed in only, like the
+   * row buttons. */
+  onListKey({ key, index }: ListKey): void {
+    const article = this.visibleArticles()[index];
+    if (!article || !this.auth.session()) return;
+    if (key === 'm') this.toggleRead(article);
+    else if (key === 'f') this.toggleBookmark(article);
   }
 
   /** Opening an article signed in marks it read (the reader does that), so the

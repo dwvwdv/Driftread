@@ -824,3 +824,37 @@ describe('FeedDetail 隱藏已讀', () => {
     expect(fixture.componentInstance.articles().length).toBe(2); // still kept for the way back
   });
 });
+
+describe('FeedDetail row keys', () => {
+  it('m and f act on the focused row', () => {
+    const calls: string[] = [];
+    const page: PaginatedFeedArticles = { items: [makeArticle({ id: 'a1' }), makeArticle({ id: 'a2' })], next_cursor: null };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
+        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
+        {
+          provide: MeService,
+          useValue: {
+            markRead: (id: string) => (calls.push(`read:${id}`), of(undefined)),
+            addBookmark: (id: string) => (calls.push(`fav:${id}`), of(undefined)),
+          },
+        },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => false, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    fixture.componentInstance.onListKey({ key: 'm', index: 1 });
+    fixture.componentInstance.onListKey({ key: 'f', index: 0 });
+    fixture.componentInstance.onListKey({ key: 'f', index: 9 }); // no such row
+    expect(calls).toEqual(['read:a2', 'fav:a1']);
+  });
+});
