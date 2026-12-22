@@ -76,7 +76,14 @@ export function apiMessage(error: unknown, fallback = '請求失敗'): string {
   if (error.status === 0) return '無法連線到後端服務';
 
   const body = error.error as ApiError | string | null;
-  if (typeof body === 'string' && body.trim()) return body;
+  // A bare text body is a proxy's or the framework's own page — nginx's 502
+  // HTML while the API restarts, Starlette's "Internal Server Error" — never
+  // something written for the reader, so it is only shown when it is short
+  // plain text from a non-5xx answer.
+  if (typeof body === 'string' && body.trim()) {
+    const text = body.trim();
+    return error.status < 500 && !text.startsWith('<') && text.length <= 200 ? text : fallback;
+  }
   if (body && typeof body === 'object' && typeof body.detail === 'string') return body.detail;
   if (
     body &&
@@ -93,7 +100,9 @@ export function apiMessage(error: unknown, fallback = '請求失敗'): string {
   const validation = validationMessage(error);
   if (validation) return validation;
 
-  return error.message || fallback;
+  // HttpClient's own message ("Http failure response for <url>: 500 …") is
+  // English boilerplate with the request URL in it.
+  return fallback;
 }
 
 /**

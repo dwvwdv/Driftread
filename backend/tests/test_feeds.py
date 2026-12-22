@@ -20,7 +20,7 @@ def test_get_feed_postgrest_error_is_mapped_not_a_bare_500(client):
     resp = c.get(f"/api/feeds/{uuid4()}")
 
     assert resp.status_code == 409
-    assert resp.json() == {"detail": "Resource already exists"}
+    assert resp.json() == {"detail": "資料已經存在"}
 
 
 @pytest.mark.parametrize("execute_return", [MagicMock(data=None), None])

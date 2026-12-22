@@ -89,6 +89,15 @@ describe('apiMessage', () => {
     );
   });
 
+  it('never shows a proxy or framework page, or HttpClient boilerplate', () => {
+    const nginx = '<html><head><title>502 Bad Gateway</title></head><body>nginx</body></html>';
+    expect(apiMessage(err({ status: 502, error: nginx }), '訂閱失敗')).toBe('訂閱失敗');
+    expect(apiMessage(err({ status: 500, error: 'Internal Server Error' }), '訂閱失敗')).toBe('訂閱失敗');
+    expect(apiMessage(err({ status: 404, error: '<!doctype html><p>Not Found</p>' }), 'fb')).toBe('fb');
+    expect(apiMessage(err({ status: 500 }), '儲存失敗')).toBe('儲存失敗');
+    expect(apiMessage(err({ status: 400, error: '格式錯誤' }), 'fb')).toBe('格式錯誤');
+  });
+
   it('falls back to the validation summary rather than HttpClient boilerplate', () => {
     const error = err({
       status: 422,

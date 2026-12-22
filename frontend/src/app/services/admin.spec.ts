@@ -192,10 +192,10 @@ describe('AdminService 409 handling', () => {
 
     httpMock
       .expectOne((req) => req.url.endsWith('/admin/discovery/targets'))
-      .flush({ detail: 'Resource already exists' }, { status: 409, statusText: 'Conflict' });
+      .flush({ detail: '資料已經存在' }, { status: 409, statusText: 'Conflict' });
 
     expect(toastCalls).toEqual([
-      { tone: 'danger', text: '加入待探測失敗：Resource already exists' },
+      { tone: 'danger', text: '加入待探測失敗：資料已經存在' },
     ]);
   });
 
