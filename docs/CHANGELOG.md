@@ -340,3 +340,25 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 
 - backend `pytest`（含真 PostgreSQL）2119 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：真實使用純文字正文的 Atom 來源
+
+## 階段二四八：文章裡的相對圖片與連結以原文網址補全（PR #310，2026-12-22）
+
+### 為什麼
+
+很多自架部落格的正文用相對網址放圖片與連結（`<img src="/images/a.png">`）。文章頁直接渲染時，這些網址指向 Driftread 自己的網域，圖片全部破圖、連結打開 Driftread 的空白頁
+
+### 做了什麼
+
+- `shared/content-links.ts` 的 `decorate()` 多一個 base 參數：`img`／`iframe`／`source`／`video`／`audio` 的 `src`、`video` 的 `poster` 與 `a` 的 `href` 若是相對網址（包含 `//` 開頭），以文章原文網址補成絕對網址，結果必須是 http(s)；錨點（`#…`）、`data:`、`mailto:` 等已有 scheme 的不動；base 不是 http(s) 時完全不處理
+- 補全後的連結沿用既有規則開新分頁
+- 文章頁（正文與摘要）與離線文章頁傳入 `[obContentBase]`；在前端渲染時處理，已入庫的文章不必重抓、也不會產生新版本
+- frontend README 的文章內容渲染段落與 FEATURES 的 `/articles/:id` 補上；spec 覆蓋各種相對寫法、不動的情況與無效的 base
+
+### 已知限制
+
+- 相對網址的圖片在補全前，瀏覽器可能已對 Driftread 自己的網域發出一次（失敗的）請求；不影響顯示，也不帶任何使用者資料
+
+### 驗證
+
+- 前端 `ng test`（959 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器中真實文章的圖片顯示

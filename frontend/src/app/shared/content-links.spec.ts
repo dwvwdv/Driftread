@@ -3,6 +3,37 @@ import { TestBed } from '@angular/core/testing';
 import { ObContentLinks, decorate } from './content-links';
 
 describe('decorate', () => {
+  it('resolves relative media and links against the article address', () => {
+    const root = document.createElement('div');
+    root.innerHTML =
+      '<img src="/images/a.png"><img src="b.png"><img src="//cdn.example/c.png"><img src="data:image/png;base64,AA">' +
+      '<video poster="poster.jpg"><source src="clip.mp4"></video>' +
+      '<a href="../other/">rel</a><a href="#fn1">fn</a><a href="mailto:x@example.com">mail</a>';
+    decorate(root, 'https://blog.example/2024/05/post/');
+    expect(Array.from(root.querySelectorAll('img')).map((i) => i.getAttribute('src'))).toEqual([
+      'https://blog.example/images/a.png',
+      'https://blog.example/2024/05/post/b.png',
+      'https://cdn.example/c.png',
+      'data:image/png;base64,AA',
+    ]);
+    expect(root.querySelector('video')!.getAttribute('poster')).toBe('https://blog.example/2024/05/post/poster.jpg');
+    expect(root.querySelector('source')!.getAttribute('src')).toBe('https://blog.example/2024/05/post/clip.mp4');
+    const [rel, fn, mail] = Array.from(root.querySelectorAll('a'));
+    expect(rel.getAttribute('href')).toBe('https://blog.example/2024/05/other/');
+    expect(rel.getAttribute('target')).toBe('_blank');
+    expect(fn.getAttribute('href')).toBe('#fn1');
+    expect(mail.getAttribute('href')).toBe('mailto:x@example.com');
+  });
+
+  it('leaves relative addresses alone without an http(s) base', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<img src="/a.png">';
+    decorate(root, 'javascript:alert(1)');
+    decorate(root, 'not a url');
+    decorate(root, null);
+    expect(root.querySelector('img')!.getAttribute('src')).toBe('/a.png');
+  });
+
   it('lazy-loads media and opens external links in a new tab', () => {
     const root = document.createElement('div');
     root.innerHTML =

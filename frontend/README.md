@@ -60,7 +60,7 @@ view encapsulation 會給元件樣式加 `_ngcontent` 屬性，而 `[innerHTML]`
 文章內容一律走 `[innerHTML]` 讓 Angular 的 sanitizer 作用，**永遠不要用
 `bypassSecurityTrustHtml`**。
 同一個元素再加上 `[obContentLinks]="同一個值"`（`shared/content-links.ts`）：圖片與 iframe
-延遲載入，文章裡的外部連結開新分頁並帶 `noopener noreferrer`。它只設屬性，不插入任何標記。
+延遲載入，文章裡的外部連結開新分頁並帶 `noopener noreferrer`；再加 `[obContentBase]="文章原文網址"` 時，圖片、影音與連結的相對網址以原文網址補成絕對的 http(s) 網址（錨點、`data:` 等已有 scheme 的不動）。它只設屬性，不插入任何標記。
 `.prose` 依祖先元素的 `--read-scale` 重新定義 `--text-sm`～`--text-xl`，閱讀頁與離線閱讀頁的
 A−／A+（`components/text-size`、`services/reader-text-size.ts`）只設這個變數；改字級 token 時，
 `_prose.scss` 開頭那組數值要一起改。
