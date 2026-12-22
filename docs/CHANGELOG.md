@@ -428,7 +428,7 @@ ES256／RS256 token 的驗證要向 Supabase 的 JWKS 端點取金鑰。端點�
 - 前端 `ng test`（903 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器捲動（測試用假的 IntersectionObserver）
 
-## 階段一九九：搜尋頁說明實際搜尋的範圍與查詢語法（PR_TBD，2026-12-22）
+## 階段一九九：搜尋頁說明實際搜尋的範圍與查詢語法（PR #261，2026-12-22）
 
 ### 為什麼
 
