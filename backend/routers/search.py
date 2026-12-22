@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import Client
@@ -52,6 +53,7 @@ def search_articles(
     language: str | None = None,
     subscribed_only: bool = False,
     sort: Literal["relevance", "recent"] = "relevance",
+    feed_id: UUID | None = None,
     cursor: str | None = None,
     limit: int = Query(20, ge=1, le=100),
     user: AuthUser | None = Depends(get_optional_user),
@@ -62,6 +64,10 @@ def search_articles(
     caller gets their own read/bookmark state resolved per row, an anonymous
     one gets both false rather than the request failing. Kept separate from
     search_feeds below per that item's "Feed 名稱／描述搜尋與文章搜尋分開呈現"."""
+    if feed_id is not None:
+        # 「在這個來源裡搜尋」: one source, newest first; the scope, language
+        # and order options don't apply there.
+        return _search_in_feed(q, feed_id, cursor, limit, user, db)
     if subscribed_only and user is None:
         # 「只搜我訂閱的來源」 needs to know whose subscriptions; an anonymous
         # caller has none, so say so instead of returning an empty page.
@@ -109,6 +115,37 @@ def search_articles(
         next_cursor = encode_scoped_cursor(encode_rank_cursor(
             last.rank, getattr(last, "timeline_at", None) or last.published_at or last.fetched_at, last.id
         ), scope)
+    return PaginatedArticleSearchResults(items=items, next_cursor=next_cursor)
+
+
+def _search_in_feed(q, feed_id, cursor, limit, user, db) -> PaginatedArticleSearchResults:
+    """search_articles limited to one source: search_feed_publications
+    (migration 20261222150000), newest timeline_at first, keyset cursor
+    (timeline_at, id) bound to the source and the caller."""
+    scope = cursor_scope(
+        "search_publications", q=q, feed_id=str(feed_id), user_id=user.id if user else None,
+    )
+    cursor_sort_at: str | None = None
+    cursor_id: str | None = None
+    if cursor:
+        try:
+            _, cursor_sort_at, cursor_id = decode_rank_cursor(decode_scoped_cursor(cursor, scope))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid cursor") from exc
+    result = db.rpc("search_feed_publications", {
+        "p_feed_id": str(feed_id),
+        "p_query": websearch_query(q),
+        "p_user_id": user.id if user else None,
+        "p_cursor_sort_at": cursor_sort_at,
+        "p_cursor_id": cursor_id,
+        "p_limit": limit,
+    }).execute()
+    items = [_with_cjk_snippet(ArticleSearchResult(**row), row.get("summary"), q) for row in result.data]
+    next_cursor = None
+    if len(items) == limit:
+        last = items[-1]
+        sort_at = getattr(last, "timeline_at", None) or last.published_at or last.fetched_at
+        next_cursor = encode_scoped_cursor(encode_rank_cursor(0.0, sort_at, last.id), scope)
     return PaginatedArticleSearchResults(items=items, next_cursor=next_cursor)
 
 

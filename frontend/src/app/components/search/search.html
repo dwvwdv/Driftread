@@ -7,7 +7,7 @@
       class="ob-input"
       type="search"
       name="q"
-      placeholder="輸入關鍵字…"
+      [placeholder]="feedId() ? '在「' + (feedTitle() ?? '這個來源') + '」裡搜尋…' : '輸入關鍵字…'"
       maxlength="200"
       aria-describedby="search-hint"
       [(ngModel)]="query"
@@ -22,7 +22,7 @@
       }
     </select>
   </label>
-  @if (tabIndex() === 0) {
+  @if (tabIndex() === 0 && !feedId()) {
     <label class="lang">
       <span class="ob-visually-hidden">文章排序</span>
       <select class="ob-select" [value]="sort()" (change)="onSort($any($event.target).value)">
@@ -31,7 +31,7 @@
       </select>
     </label>
   }
-  @if (signedIn() && tabIndex() === 0) {
+  @if (signedIn() && tabIndex() === 0 && !feedId()) {
     <label class="ob-checkbox">
       <input
         type="checkbox"
@@ -60,6 +60,13 @@
     </ul>
     <button type="button" class="ob-btn ob-btn--subtle ob-btn--sm" (click)="recent.clear()">清除</button>
   </section>
+}
+
+@if (feedId() && tabIndex() === 0) {
+  <p class="feed-scope" role="status">
+    只搜「{{ feedTitle() ?? '這個來源' }}」的文章，新的在前
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="clearFeed()">搜尋全部來源</button>
+  </p>
 }
 
 <ob-tabs [tabs]="tabs" [selected]="tabIndex()" (selectedChange)="onTab($event)">

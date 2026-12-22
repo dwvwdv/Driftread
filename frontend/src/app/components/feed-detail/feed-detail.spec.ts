@@ -157,6 +157,14 @@ describe('FeedDetail subscribe action', () => {
     expect(link()?.getAttribute('href')).toBe('/me/stream?feed=feed-1');
   });
 
+  it('links to a search inside this source, signed in or not', () => {
+    setup();
+    const link = Array.from(lastFixture.nativeElement.querySelectorAll('a') as NodeListOf<HTMLAnchorElement>).find(
+      (a) => a.textContent?.trim() === '在這個來源裡搜尋',
+    );
+    expect(link?.getAttribute('href')).toBe('/search?feed=feed-1');
+  });
+
   it('names the tab after the feed', () => {
     setup();
     expect(TestBed.inject(Title).getTitle()).toBe(`${feed.title} — 漂流閱讀 Driftread`);

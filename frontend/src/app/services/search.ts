@@ -24,8 +24,11 @@ export class SearchService {
     limit = 20,
     subscribedOnly = false,
     sort: ArticleSearchSort = 'relevance',
+    feedId: string | null = null,
   ): Observable<PaginatedArticleSearchResults> {
     let params = new HttpParams().set('q', q).set('limit', limit);
+    // One source only, newest first: the backend ignores the scope and order then.
+    if (feedId) params = params.set('feed_id', feedId);
     if (language) params = params.set('language', language);
     if (subscribedOnly) params = params.set('subscribed_only', true);
     if (sort === 'recent') params = params.set('sort', 'recent');
