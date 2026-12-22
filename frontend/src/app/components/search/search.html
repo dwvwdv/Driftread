@@ -1,4 +1,4 @@
-<ob-page-header kicker="SEARCH" heading="搜尋" subtitle="全文搜尋文章標題、摘要、作者與內容，或依名稱／描述搜尋信息源" />
+<ob-page-header kicker="SEARCH" heading="搜尋" subtitle="搜尋文章標題、摘要開頭與作者，或依名稱／描述搜尋信息源" />
 
 <form class="bar" (ngSubmit)="submit()">
   <label class="query">
@@ -9,6 +9,7 @@
       name="q"
       placeholder="輸入關鍵字…"
       maxlength="200"
+      aria-describedby="search-hint"
       [(ngModel)]="query"
     />
   </label>
@@ -33,6 +34,10 @@
   }
   <button type="submit" class="ob-btn ob-btn--primary" [disabled]="!query.trim()">搜尋</button>
 </form>
+<p class="hint" id="search-hint">
+  多個詞要全部符合；用引號搜尋完整片語，例如 <code>"開源 模型"</code>；詞前加 <code>-</code> 排除，例如
+  <code>-廣告</code>；<code>or</code> 表示其中一個符合即可
+</p>
 
 <ob-tabs [tabs]="tabs" [selected]="tabIndex()" (selectedChange)="onTab($event)">
   @if (tabIndex() === 0) {

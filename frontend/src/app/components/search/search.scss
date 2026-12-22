@@ -8,6 +8,12 @@
   margin-bottom: var(--sp-5);
 }
 
+.hint {
+  margin: calc(-1 * var(--sp-3)) 0 var(--sp-5);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+
 .query {
   flex: 1;
   min-width: 200px;

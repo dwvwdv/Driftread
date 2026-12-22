@@ -133,6 +133,14 @@ describe('Search', () => {
     expect(title.getTitle()).toBe('搜尋「rust」 — 漂流閱讀 Driftread');
   });
 
+  it('explains the query syntax next to the box', () => {
+    setup();
+    const input = root.querySelector('input[type=search]') as HTMLInputElement;
+    const hint = root.querySelector('#' + input.getAttribute('aria-describedby'));
+    expect(hint?.textContent).toContain('完整片語');
+    expect(hint?.textContent).toContain('排除');
+  });
+
   it('does nothing on submit with an empty (or whitespace-only) query', () => {
     const page = setup();
     page.query = '   ';
