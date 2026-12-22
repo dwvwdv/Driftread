@@ -9,6 +9,7 @@ import { SearchService } from '../../services/search';
 import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
+import { highlightSegments } from '../../shared/highlight';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
@@ -88,6 +89,8 @@ export class Search {
     this.articleItems().map((article) => ({
       article,
       preview: stripHtml(article.snippet ?? article.summary),
+      // Matched terms are shown highlighted when the server sent a snippet.
+      segments: highlightSegments(article.snippet),
     })),
   );
   private articleCursor = signal<string | null>(null);
@@ -106,7 +109,11 @@ export class Search {
 
   feedItems = signal<FeedSearchResult[]>([]);
   feedRows = computed(() =>
-    this.feedItems().map((feed) => ({ feed, preview: stripHtml(feed.snippet ?? feed.description) })),
+    this.feedItems().map((feed) => ({
+      feed,
+      preview: stripHtml(feed.snippet ?? feed.description),
+      segments: highlightSegments(feed.snippet),
+    })),
   );
   private feedCursor = signal<string | null>(null);
   feedLoading = signal(false);

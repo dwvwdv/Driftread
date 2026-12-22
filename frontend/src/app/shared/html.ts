@@ -92,7 +92,7 @@ const BLOCK_TAGS = new Set([
  */
 const parser = new DOMParser();
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   if (!value.includes('&')) return value;
   const inert = value.replace(/</g, '&lt;');
   return parser.parseFromString(inert, 'text/html').documentElement.textContent ?? '';

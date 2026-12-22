@@ -64,6 +64,7 @@ describe('Search', () => {
   // effect (created via `effect()` in Search's constructor) actually flushes
   // in tests — same reasoning as my-feeds.spec.ts's own `detect`.
   let detect: () => void;
+  let root: HTMLElement;
 
   function setup() {
     articleCalls = [];
@@ -112,6 +113,7 @@ describe('Search', () => {
 
     const fixture = TestBed.createComponent(Search);
     detect = () => fixture.detectChanges();
+    root = fixture.nativeElement;
     detect();
     return fixture.componentInstance;
   }
@@ -122,6 +124,20 @@ describe('Search', () => {
     page.submit();
     expect(articleCalls.length).toBe(0);
     expect(page.hasQuery).toBe(false);
+  });
+
+  it('highlights the matched terms from the snippet as text', () => {
+    const p = setup();
+    p.query = 'rust';
+    p.submit();
+    articleResponses[0].next(
+      resultPage([articleResult(1, { snippet: 'Learning <b>Rust</b> &amp; <i>more</i>' })]),
+    );
+    detect();
+    const summary = root.querySelector('.summary')!;
+    expect(summary.querySelector('mark')!.textContent).toBe('Rust');
+    expect(summary.textContent).toBe('Learning Rust & more');
+    expect(summary.querySelector('i')).toBeNull();
   });
 
   it('searches articles on submit and populates results', () => {

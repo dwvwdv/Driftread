@@ -59,7 +59,12 @@
                 }
                 ・ {{ (row.article.published_at ?? row.article.fetched_at) | date: 'yyyy-MM-dd' }}
               </span>
-              @if (row.preview) {
+              @if (row.segments.length) {
+                <!-- Matches wrapped by interpolation, never [innerHTML]. -->
+                <span class="summary"
+                  >@for (seg of row.segments; track $index) {@if (seg.hit) {<mark>{{ seg.text }}</mark>} @else {<span>{{ seg.text }}</span>}}</span
+                >
+              } @else if (row.preview) {
                 <span class="summary">{{ row.preview }}</span>
               }
             </div>
@@ -112,7 +117,12 @@
                 }
                 ・ {{ row.feed.article_count }} 篇文章
               </span>
-              @if (row.preview) {
+              @if (row.segments.length) {
+                <!-- Matches wrapped by interpolation, never [innerHTML]. -->
+                <span class="summary"
+                  >@for (seg of row.segments; track $index) {@if (seg.hit) {<mark>{{ seg.text }}</mark>} @else {<span>{{ seg.text }}</span>}}</span
+                >
+              } @else if (row.preview) {
                 <span class="summary">{{ row.preview }}</span>
               }
             </div>
