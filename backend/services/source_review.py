@@ -65,12 +65,15 @@ def list_reviews(db, candidate_id=None, limit=50) -> list[dict]:
     if candidate_id is not None:
         query = query.eq('candidate_id', str(candidate_id))
     rows = query.order('created_at', desc=True).limit(max(1, min(limit, 100))).execute().data or []
+    # One read for every candidate on the page (at most 100 ids) instead of a
+    # query per distinct candidate; a summary only needs manual_override.
+    ids = sorted({str(row['candidate_id']) for row in rows})
     candidates = {}
-    for row in rows:
-        cid = row['candidate_id']
-        if cid not in candidates:
-            candidates[cid] = get_candidate(db, cid)
-    return [_summary(row, candidates[row['candidate_id']]) for row in rows]
+    if ids:
+        found = (db.table('discovery_candidates').select('id,manual_override')
+                 .in_('id', ids).execute().data or [])
+        candidates = {str(c['id']): c for c in found}
+    return [_summary(row, candidates.get(str(row['candidate_id']))) for row in rows]
 
 
 def latest_reviews(db, candidate_ids: list[str]) -> list[dict]:
