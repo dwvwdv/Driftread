@@ -333,7 +333,7 @@ Mastodon、Bluesky 橋接、狀態頁等微網誌型 feed 的項目刻意不給 
 
 - `rss_parser.py` 新增 `_fallback_title()`：RSS 與 Atom 的項目沒有標題（或只有空白）時，取純文字摘要（沒有摘要時取正文轉成的純文字）的開頭，空白收成一格，超過 80 字元截斷加「…」；完全沒有文字才維持 `Untitled`
 - 來源本身的標題規則不變
-- 已入庫的這類項目在下次重抓時由既有入庫 RPC 以新標題更新；`content_hash` 只看正文與摘要，不會因此產生新版本
+- 已入庫的這類項目在下次重抓時由既有入庫 RPC 以新標題更新；依 [CONTENT_MODEL](CONTENT_MODEL.md) 的規則，標題改變會為每篇新增一筆 `article_revisions`（一次性，之後標題穩定就不再寫入），正文雜湊不變所以不重做外連抽取
 - `docs/CRAWLER_OPERATIONS.md` 新增「沒有標題的項目」；測試覆蓋 RSS 的 HTML 摘要、空白標題、超長截斷、完全沒有文字，以及 Atom 的 HTML content
 
 ### 驗證

@@ -42,7 +42,7 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 ## 沒有標題的項目
 
-Mastodon、Bluesky 橋接等微網誌型 feed 的項目常常刻意不給 `<title>`。`rss_parser.py` 的 `_fallback_title()` 改用該項目純文字摘要的開頭（空白收成一格，超過 80 字元截斷並加「…」）當標題；連摘要都沒有時才是 `Untitled`。已入庫的項目在下次重抓時由入庫 RPC 以新標題更新（正文雜湊不變）。
+Mastodon、Bluesky 橋接等微網誌型 feed 的項目常常刻意不給 `<title>`。`rss_parser.py` 的 `_fallback_title()` 改用該項目純文字摘要的開頭（空白收成一格，超過 80 字元截斷並加「…」）當標題；連摘要都沒有時才是 `Untitled`。已入庫的項目在下次重抓時由入庫 RPC 以新標題更新：標題改變照 [CONTENT_MODEL](CONTENT_MODEL.md) 的規則每篇新增一筆版本（一次性），正文雜湊不變所以不重做外連抽取。
 
 ## 預覽與縮減正文
 
