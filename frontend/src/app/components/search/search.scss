@@ -92,6 +92,13 @@
   color: var(--text-strong);
 }
 
+// Titles keep their own colour (a read one stays dimmed); only the background marks the match.
+a[rowTitle] mark {
+  padding: 0 1px;
+  background: var(--accent-soft);
+  color: inherit;
+}
+
 .feed-scope {
   display: flex;
   align-items: center;

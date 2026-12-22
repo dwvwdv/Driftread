@@ -52,3 +52,52 @@ export function highlightSegments(snippet: string | null | undefined): SnippetSe
   }
   return segments.filter((s) => s.text.length > 0);
 }
+
+/**
+ * The words a search asked for, as the reader typed them: quoted phrases
+ * whole, bare words one by one, leaving out `-excluded` ones and the `or`
+ * keyword (the syntax the search box explains). Used to mark titles, which
+ * the server returns plain.
+ */
+export function queryTerms(query: string): string[] {
+  const terms: string[] = [];
+  for (const match of query.matchAll(/(-?)"([^"]*)"|(\S+)/g)) {
+    if (match[2] !== undefined) {
+      if (!match[1] && match[2].trim()) terms.push(match[2].trim());
+      continue;
+    }
+    const word = match[3].replace(/"/g, '');
+    if (!word || word.startsWith('-') || word.toLowerCase() === 'or') continue;
+    terms.push(word);
+  }
+  return terms;
+}
+
+/**
+ * `text` split around case-insensitive occurrences of any of `terms`, longest
+ * first so a phrase wins over a word inside it. Plain substring matching: an
+ * English stem the server matched (run → running) may go unmarked, which only
+ * means less highlighting, never a wrong one. Nothing matched: one plain
+ * segment.
+ */
+export function markTerms(text: string, terms: readonly string[]): SnippetSegment[] {
+  const wanted = [...new Set(terms.map((t) => t.toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!text || wanted.length === 0) return text ? [{ text, hit: false }] : [];
+  const lower = text.toLowerCase();
+  const segments: SnippetSegment[] = [];
+  let plainFrom = 0;
+  let i = 0;
+  while (i < text.length) {
+    const term = wanted.find((t) => lower.startsWith(t, i));
+    if (!term) {
+      i++;
+      continue;
+    }
+    if (i > plainFrom) segments.push({ text: text.slice(plainFrom, i), hit: false });
+    segments.push({ text: text.slice(i, i + term.length), hit: true });
+    i += term.length;
+    plainFrom = i;
+  }
+  if (plainFrom < text.length) segments.push({ text: text.slice(plainFrom), hit: false });
+  return segments;
+}
