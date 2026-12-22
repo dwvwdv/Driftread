@@ -19,6 +19,7 @@ import { ListKeys } from '../../shared/list-keys';
 import { ReadProgressChip } from '../../shared/read-progress-chip';
 import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
+import { ConfirmService } from '../../ui/confirm/confirm';
 
 const ARTICLES_PAGE_SIZE = 20;
 
@@ -43,6 +44,7 @@ export class FeedDetail implements OnInit {
   protected auth = inject(AuthService);
   private toast = inject(ToastService);
   private readEvents = inject(ReadEvents);
+  private confirm = inject(ConfirmService);
   private location = inject(Location);
 
   /**
@@ -239,6 +241,44 @@ export class FeedDetail implements OnInit {
         if (generation !== this.articlesGeneration) return;
         this.articlesLoadingMore.set(false);
         this.toast.danger(apiMessage(err, '載入更多文章失敗'));
+      },
+    });
+  }
+
+  markingAll = signal(false);
+
+  /** 這個來源全部已讀: subscribers only (the server scope is the reader's own
+   * subscribed stream), with something unread among the loaded rows. */
+  get canMarkAllRead(): boolean {
+    return !!this.auth.session() && this.isSubscribed && this.articles().some((a) => !a.is_read);
+  }
+
+  /** Marks every article of this source read, loaded or not
+   * (POST /me/reads/mark-all with feed_id), then the rows on screen; 我的閱讀
+   * hears about the loaded ones and reads its counts again. */
+  async markAllRead(): Promise<void> {
+    if (this.markingAll()) return;
+    const ok = await this.confirm.ask({
+      heading: '標為已讀',
+      body: '將把這個來源的所有文章標記為已讀，包含尚未載入的部分。',
+      confirmLabel: '標為已讀',
+    });
+    if (!ok) return;
+    const generation = this.articlesGeneration;
+    this.markingAll.set(true);
+    this.me.markAllRead({ feed_id: this.feedId }).subscribe({
+      next: ({ marked }) => {
+        this.markingAll.set(false);
+        this.toast.info(`已標記 ${marked} 篇為已讀`);
+        if (generation !== this.articlesGeneration) return;
+        const ids = this.articles().filter((a) => !a.is_read).map((a) => a.id);
+        this.articles.update((items) => items.map((a) => (a.is_read ? a : { ...a, is_read: true })));
+        this.rememberPage();
+        this.readEvents.announce(ids, true);
+      },
+      error: (err: unknown) => {
+        this.markingAll.set(false);
+        this.toast.danger(apiMessage(err, '標記已讀失敗'));
       },
     });
   }

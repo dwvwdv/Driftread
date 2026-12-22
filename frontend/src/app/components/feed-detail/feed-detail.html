@@ -113,7 +113,14 @@
   </header>
 
   <section aria-labelledby="articles-heading">
-    <h2 id="articles-heading" class="ob-label section">文章</h2>
+    <div class="section-head">
+      <h2 id="articles-heading" class="ob-label section">文章</h2>
+      @if (canMarkAllRead) {
+        <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="markingAll()" (click)="markAllRead()">
+          這個來源全部已讀
+        </button>
+      }
+    </div>
 
     @if (articlesLoading()) {
       <ob-loading label="讀取文章中" />

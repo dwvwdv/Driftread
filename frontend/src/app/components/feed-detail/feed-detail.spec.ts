@@ -14,6 +14,7 @@ import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
 import { ToastService } from '../../ui/toast/toast';
+import { ConfirmService } from '../../ui/confirm/confirm';
 import { FeedArticle, FeedWithArticles, PaginatedFeedArticles } from '../../models';
 
 const feed: FeedWithArticles = {
@@ -721,5 +722,65 @@ describe('FeedDetail back from an article', () => {
     session = { user: { id: 'user-2' } };
     render();
     expect(calls).toEqual([null]);
+  });
+});
+
+describe('FeedDetail 這個來源全部已讀', () => {
+  function setup(subscribed: boolean, confirmed = true) {
+    const markAllCalls: unknown[] = [];
+    const announced: { ids: readonly string[]; isRead: boolean }[] = [];
+    const page: PaginatedFeedArticles = {
+      items: [makeArticle({ id: 'a1' }), makeArticle({ id: 'a2', is_read: true })],
+      next_cursor: null,
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [FeedDetail],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } } },
+        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(page) } },
+        {
+          provide: MeService,
+          useValue: {
+            markAllRead: (body: unknown) => {
+              markAllCalls.push(body);
+              return of({ marked: 3 });
+            },
+          },
+        },
+        { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
+        { provide: SubscriptionService, useValue: { isSubscribed: () => subscribed, isPending: () => false } },
+        { provide: AuthService, useValue: { session: () => ({ user: { id: 'user-1' } }) } },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(confirmed) } },
+        { provide: ToastService, useValue: { info: () => {}, danger: () => {} } },
+      ],
+    });
+    TestBed.inject(ReadEvents).changes.subscribe((c) => announced.push({ ids: c.articleIds, isRead: c.isRead }));
+    const fixture = TestBed.createComponent(FeedDetail);
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance, markAllCalls, announced };
+  }
+
+  const button = (root: HTMLElement) =>
+    Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === '這個來源全部已讀');
+
+  it('is offered to a subscriber and marks the source, the rows and 我的閱讀', async () => {
+    const { fixture, page, markAllCalls, announced } = setup(true);
+    expect(button(fixture.nativeElement)).toBeTruthy();
+    await page.markAllRead();
+    fixture.detectChanges();
+    expect(markAllCalls).toEqual([{ feed_id: 'feed-1' }]);
+    expect(page.articles().every((a) => a.is_read)).toBe(true);
+    expect(announced).toEqual([{ ids: ['a1'], isRead: true }]);
+    expect(button(fixture.nativeElement)).toBeUndefined();
+  });
+
+  it('is not offered to a non-subscriber, and a cancelled confirm sends nothing', async () => {
+    expect(button(setup(false).fixture.nativeElement)).toBeUndefined();
+    const { page, markAllCalls } = setup(true, false);
+    await page.markAllRead();
+    expect(markAllCalls).toEqual([]);
   });
 });
