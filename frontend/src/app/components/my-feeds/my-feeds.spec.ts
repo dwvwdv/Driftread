@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { WritableSignal, signal } from '@angular/core';
@@ -71,6 +72,7 @@ describe('MyFeeds stale-response handling', () => {
     confirmAnswer?: boolean;
     listDuplicateFeeds?: () => ReturnType<MeService['listDuplicateFeeds']>;
     feedCounts?: FeedUnreadCount[];
+    importOpml?: () => ReturnType<MeService['importOpml']>;
   }) {
     session = signal<{ user: { id: string } } | null>({ user: { id: 'user-1' } });
     const me: {
@@ -88,6 +90,7 @@ describe('MyFeeds stale-response handling', () => {
       setMuted: options?.setMuted ?? (() => of(undefined)),
       listFolders: () => of([]),
       listDuplicateFeeds: options?.listDuplicateFeeds ?? (() => of([])),
+      ...(options?.importOpml ? { importOpml: options.importOpml } : {}),
       ...options?.folderApi,
     };
     let nextAsOf = 0;
@@ -499,6 +502,25 @@ describe('MyFeeds stale-response handling', () => {
       el.getAttribute('aria-label'),
     );
     expect(labels).toEqual(['閱讀「我的 A」', '重新命名「我的 A」', '靜音「我的 A」', '取消訂閱「我的 A」']);
+  });
+
+  it('says how long to wait when OPML imports are rate limited', () => {
+    const page = setup({
+      importOpml: () =>
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 429,
+              headers: new HttpHeaders({ 'Retry-After': '42' }),
+              error: { detail: 'Too many requests, please try again later' },
+            }),
+        ),
+    });
+    const input = document.createElement('input');
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'feeds.opml')] });
+    page.onOpml({ target: input } as unknown as Event);
+    expect(toastDanger).toEqual(['OPML 匯入太頻繁，請 42 秒後再試']);
+    expect(page.importing()).toBe(false);
   });
 
   it('unmutes an already-muted feed', () => {

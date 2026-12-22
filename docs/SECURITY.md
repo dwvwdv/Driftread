@@ -390,6 +390,13 @@ public origin 只能來自環境設定，不能信任 Host／forwarded headers�
 
 VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL` 不走 PostgREST RPC，而是以 `DATABASE_URL` 的 autocommit 連線、以表擁有者（migration 角色）身分執行，和管理登入狀態（`services/manage_auth.py`）一樣不切換到 service_role。限制：端點沿用管理 session 或機器 key，不授權任何 MCP；表名只接受 `articles`／`article_revisions` 兩者（pydantic Literal 加服務層再檢查），SQL 是固定語句加 `psycopg2.sql.Identifier`，請求內容不進 SQL；`pgstattuple_approx` 以 `%s::regclass` 參數傳入固定字串。statement／lock timeout 由模組常數設定；FULL 另需預設關閉的 `DB_VACUUM_FULL_ENABLED`、伺服器重新量測的回收量與配額餘裕閘門，避免重寫時超過配額讓資料庫進入唯讀。日誌與 `db_maintenance_runs` 只存 SQLSTATE 或例外類別，不存連線字串或例外文字。`database_capacity()` 與 `reloption_or_setting()` 為 INVOKER、只授權 service_role；`db_maintenance_runs` 開 RLS 零 policy。
 
+### #38 — OPML 匯入的外連次數沒有頻率上限（12-22）
+
+- **問題**：`POST /me/import/opml` 一個檔案最多會讓伺服器對 200 個使用者指定的網址發出抓取（每個都過 SSRF 守門與 5 MiB 上限），但端點沒有 `rate_limit()`。任何已登入帳號重複上傳同一個檔案，就能把伺服器當成對第三方網站的放大器——正是 `rate_limit.py` 為 `/discover` 擋下的情況，只是每次請求的放大倍數大得多。
+- **修法**：加上獨立配額的 `rate_limit("opml_import", 5, 600)`：每個 client IP 每 10 分鐘 5 個檔案，超過回 `429` 並帶 `Retry-After`，在讀檔與任何資料庫工作之前就擋下。匯入是偶爾才做的事，5 個檔案足夠修正檔案後重試。前端遇到 429 顯示要等幾秒。
+- **限制**：與其他 rate limit 一樣是單一 process、以 client IP 計算；單檔 200 個 outline 的上限不變。
+- **測試**：`backend/tests/test_opml.py` 新增第 6 次上傳回 429、帶 `Retry-After` 且沒有碰資料庫；`my-feeds.spec.ts` 新增 429 的提示。
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
@@ -406,7 +413,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 |----|------|------|
 | Request 入口 | `Content-Length` > 6 MiB → 413（讀 body 前）；未宣告或宣告不實時改由串流位元組計數兜底，超額同樣 413（見 #27）——最外層 middleware | `main.py::MaxBodySizeMiddleware` |
 | Client 識別 | `ProxyHeadersMiddleware(trusted_hosts="*")` + nginx `X-Forwarded-For $remote_addr` | `main.py`、`frontend/nginx.conf` |
-| 濫用防護 | 預設每 IP 每端點 20 req / 60s，追蹤上限 10k clients；管理 MCP OAuth 驗證另限 60 req / 60s 與獨立 4 個並發名額 | `rate_limit.py`、`services/admin_review_mcp.py` |
+| 濫用防護 | 預設每 IP 每端點 20 req / 60s，追蹤上限 10k clients；OPML 匯入每 IP 每 10 分鐘 5 個檔案；管理 MCP OAuth 驗證另限 60 req / 60s 與獨立 4 個並發名額 | `rate_limit.py`、`services/admin_review_mcp.py` |
 | 外連目標 | `fetch_with_cap()` 對**初始 URL 與每個 redirect hop**都跑 `validate_fetch_url()`，阻擋私網 / loopback / link-local——本身是 `async def`，解析走專屬、固定大小的執行緒池且受逾時約束，不會卡住事件迴圈（見 #26）；傳輸層 `PinnedTransport` 對實際連線目標做獨立的單次解析並驗證，關閉 #22 記載的 DNS rebinding check-then-fetch 缺口；該解析同樣受呼叫端配置的連線逾時約束，且在同一個專屬、固定大小的執行緒池執行，逾時後即使查詢仍在跑也不會佔用 app 其他地方共用的預設執行緒池（見 #25） | `services/feed_discovery.py` |
 | 爬取政策 | `allow_url` hook 掛在同一個 choke point，對初始 URL 與每個 hop 評估 denylist ∧ robots（在 SSRF gate 之後）| `services/feed_discovery.py`、`discovery_probe.py::_make_gate` |
 | 外連大小 | `fetch_with_cap()` 串流 + 5 MiB（所有對外抓取共用）；robots.txt 另限 512 KiB | `services/feed_discovery.py`、`services/robots.py` |

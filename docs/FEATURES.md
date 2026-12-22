@@ -339,7 +339,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | DELETE | `/me/feed-feedback/{feed_id}` | 清除對該 feed 的回饋（204） |
 | GET | `/me/preferences` | 取得偏好 |
 | PUT | `/me/preferences` | 更新偏好（`preferred_categories` / `preferred_languages` 各上限 50 筆） |
-| POST | `/me/import/opml` | 匯入 OPML（檔案上限 5 MiB、單檔最多處理 200 個 outline）；留言 feed 列入 failed，鏡像來源改訂閱既有來源。不含 `xmlUrl` 的 outline 視為資料夾（巢狀以「 / 」合併成單層名稱），不分大小寫對應既有資料夾或新建；outline 名稱和目錄標題不同時成為自己的 `custom_title`。已有資料夾或自訂名稱的訂閱保留原設定。新收錄來源的目錄標題改取 feed 本身的標題，檔案裡的名稱只當成匯入者的自訂名稱 |
+| POST | `/me/import/opml` | 匯入 OPML（檔案上限 5 MiB、單檔最多處理 200 個 outline；每個 client IP 每 10 分鐘 5 個檔案，超過回 `429` 並帶 `Retry-After`）；留言 feed 列入 failed，鏡像來源改訂閱既有來源。不含 `xmlUrl` 的 outline 視為資料夾（巢狀以「 / 」合併成單層名稱），不分大小寫對應既有資料夾或新建；outline 名稱和目錄標題不同時成為自己的 `custom_title`。已有資料夾或自訂名稱的訂閱保留原設定。新收錄來源的目錄標題改取 feed 本身的標題，檔案裡的名稱只當成匯入者的自訂名稱 |
 | GET | `/me/export/opml` | 匯出 OPML：資料夾依使用者排序成為父 outline，未分類留在最上層，有自訂名稱時以它命名 |
 | GET | `/me/personal-heat` | 個人熱度 snapshot；篩選、完整度與歷史契約見 [NON_AI_INTELLIGENCE.md](NON_AI_INTELLIGENCE.md) |
 | GET | `/me/personal-heat/history` | 本人最近的熱度快照索引，最多 100 筆 |
@@ -659,6 +659,7 @@ DELETE FROM discovery_targets
 | OPML 檔案 | 5 MiB | `routers/opml.py::MAX_OPML_BYTES` |
 | 每位使用者資料夾 | 100 個 | `routers/folders.py::MAX_FOLDERS` |
 | OPML outline 數 | 200 | `routers/opml.py::MAX_OPML_OUTLINES` |
+| OPML 匯入頻率 | 5 個檔案 / 600s / IP | `routers/opml.py::OPML_IMPORTS_PER_WINDOW` |
 | Rate limit | 20 req / 60s / IP / 端點 | `rate_limit.py` |
 | Rate limiter 追蹤上限 | 10,000 clients | `rate_limit.py::MAX_TRACKED_CLIENTS` |
 | 自動封存門檻 | 連續失敗 10 次 | `services/feed_refresh.py::AUTO_ARCHIVE_FAILURE_THRESHOLD`（`routers/admin.py` re-export）|

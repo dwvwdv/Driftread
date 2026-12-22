@@ -13,6 +13,7 @@ from database import get_client
 from models import OpmlImportResult
 from routers.folders import (MAX_FOLDERS, create_user_folder, folder_key,
                              list_user_folders, normalize_folder_name)
+from rate_limit import rate_limit
 from rss_parser import fetch_and_parse
 from services.feed_discovery import DiscoveryError, validate_fetch_url
 from services.language import resolve_feed_language
@@ -23,6 +24,12 @@ router = APIRouter(prefix="/me", tags=["me"])
 
 MAX_OPML_BYTES = 5 * 1024 * 1024
 MAX_OPML_OUTLINES = 200
+# One file can make the server fetch up to MAX_OPML_OUTLINES client-chosen
+# URLs, so repeated uploads are the same amplifier rate_limit.py guards
+# against on /discover. Importing is a once-in-a-while action; a few files
+# per window covers retrying after fixing one.
+OPML_IMPORTS_PER_WINDOW = 5
+OPML_IMPORT_WINDOW_SECONDS = 600
 
 
 def _outline_label(outline: ET.Element) -> str:
@@ -46,7 +53,11 @@ def _collect_outlines(node: ET.Element, folder: str | None = None) -> list[tuple
     return out
 
 
-@router.post("/import/opml", response_model=OpmlImportResult)
+@router.post(
+    "/import/opml",
+    response_model=OpmlImportResult,
+    dependencies=[Depends(rate_limit("opml_import", OPML_IMPORTS_PER_WINDOW, OPML_IMPORT_WINDOW_SECONDS))],
+)
 async def import_opml(
     file: UploadFile = File(...),
     user: AuthUser = Depends(get_current_user),

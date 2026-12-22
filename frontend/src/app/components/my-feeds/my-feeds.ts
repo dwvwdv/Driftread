@@ -6,7 +6,7 @@ import { AuthService } from '../../services/auth';
 import { SubscriptionService } from '../../services/subscription';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { DuplicateSubscription, OpmlImportResult, SubscribedFeed, UserFolder } from '../../models';
-import { apiMessage } from '../../shared/http-errors';
+import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObEmpty } from '../../ui/state/state';
@@ -633,7 +633,11 @@ export class MyFeeds {
       },
       error: (e: unknown) => {
         this.importing.set(false);
-        this.toast.danger(apiMessage(e, 'OPML 匯入失敗'));
+        this.toast.danger(
+          isRateLimited(e)
+            ? `OPML 匯入太頻繁，請 ${retryAfterSeconds(e)} 秒後再試`
+            : apiMessage(e, 'OPML 匯入失敗'),
+        );
       },
     });
 
