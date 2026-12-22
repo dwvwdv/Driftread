@@ -363,7 +363,7 @@ Atom 的 `<content type="text">` 是純文字，解析器卻直接存成 HTML：
 - 前端 `ng test`（959 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器中真實文章的圖片顯示
 
-## 階段二四九：正文圖片 srcset 裡的相對網址也補全（PR_TBD，2026-12-22）
+## 階段二四九：正文圖片 srcset 裡的相對網址也補全（PR #311，2026-12-22）
 
 ### 為什麼
 
