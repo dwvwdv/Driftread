@@ -21,6 +21,8 @@ import { Article, BookmarkType } from '../../models';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObLoading, ObError } from '../../ui/state/state';
 import { looksLikeHtml } from '../../shared/html';
+import { ObContentLinks } from '../../shared/content-links';
+import { readingMinutes } from '../../shared/reading-time';
 import { ToastService } from '../../ui/toast/toast';
 
 /**
@@ -34,7 +36,7 @@ import { ToastService } from '../../ui/toast/toast';
 @Component({
   selector: 'app-article-reader',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError],
+  imports: [RouterLink, DatePipe, ObIcon, ObLoading, ObError, ObContentLinks],
   templateUrl: './article-reader.html',
   styleUrl: './article-reader.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -100,6 +102,12 @@ export class ArticleReader implements OnInit {
     const i = this.streamIndex();
     const items = this.stream.items();
     return i >= 0 && i < items.length - 1 ? items[i + 1] : null;
+  });
+
+  /** Rough minutes to read the body shown (content, else the summary). */
+  readingTime = computed(() => {
+    const a = this.article();
+    return a ? readingMinutes(a.content || a.summary) : null;
   });
 
   summaryIsHtml = computed(() => looksLikeHtml(this.article()?.summary));
