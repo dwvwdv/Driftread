@@ -91,8 +91,14 @@ h1 {
   border-top: var(--border-width-thin) solid var(--border);
 }
 
-.keys {
+.keys,
+.share {
   flex-shrink: 0;
+}
+
+// Keeps the two buttons together at the end, after the original's address.
+.share {
+  margin-left: auto;
 }
 
 .shortcuts {

@@ -134,6 +134,9 @@
         {{ a.url }}
         <ob-icon name="external" [size]="12" />
       </a>
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm share" (click)="share()">
+        {{ canShare ? '分享' : '複製連結' }}
+      </button>
       <button
         type="button"
         class="ob-btn ob-btn--ghost ob-btn--sm keys"
