@@ -40,6 +40,9 @@ class SourceActivity(BaseModel):
     revised_articles: int = Field(ge=0)
     content_changes: int = Field(ge=0)
     metadata_only_changes: int = Field(ge=0)
+    # Stored size (after TOAST compression) of this source's articles first
+    # fetched in the window, as they are now (#117). 0 from an older function.
+    new_article_bytes: int = Field(0, ge=0)
     revisions_per_article: float | None = None
     # Decided in SQL (source_ingest_activity), the only copy of the predicate.
     alerts: list[Literal["new_articles", "revision_updates", "revisions_per_article"]] = []
@@ -59,6 +62,8 @@ class IngestActivity(BaseModel):
     thresholds: ActivityThresholds
     top_ingest: list[SourceActivity]
     top_revisions: list[SourceActivity]
+    # Sources ranked by new_article_bytes: who actually fills the database.
+    top_bytes: list[SourceActivity] = []
     # Every source over a threshold in the window (SQL applies the thresholds
     # before truncating), not only those that made the top lists.
     flagged: list[SourceActivity]
@@ -103,5 +108,6 @@ async def ingest_activity(db, limit: int = 10, hours: int = WINDOW_HOURS) -> Ing
         window_hours=hours, thresholds=thresholds,
         top_ingest=[classify(item) for item in data.get("top_ingest") or []],
         top_revisions=[classify(item) for item in data.get("top_revisions") or []],
+        top_bytes=[classify(item) for item in data.get("top_bytes") or []],
         flagged=[classify(item) for item in data.get("flagged") or []],
         flagged_sources=data.get("flagged_total") or 0)

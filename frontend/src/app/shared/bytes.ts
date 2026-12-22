@@ -13,3 +13,12 @@ export function formatMiB(value: number | null): string {
 export function formatSignedMiB(value: number | null): string {
   return value !== null && value > 0 ? `+${formatMiB(value)}` : formatMiB(value);
 }
+
+/**
+ * A single source's share of storage: small enough that MiB with one decimal
+ * would read "0.0 MiB" for most rows, so KiB below one MiB.
+ */
+export function formatSize(value: number): string {
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KiB`;
+  return formatMiB(value);
+}

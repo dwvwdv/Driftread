@@ -336,9 +336,9 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀 `folder_id` 與 `user_folders`，可以直接回滾應用程式；不需要刪表。
 
-## 閱讀與搜尋的加法 migration（PR #131、#132、#135、#136、#140）
+## 閱讀與搜尋的加法 migration（PR #131、#132、#135、#136、#140、PR_TBD）
 
-`20261211080000_stream_folder_filter.sql`、`20261211090000_duplicate_subscriptions.sql`、`20261211100000_stream_mute_keywords.sql`、`20261211110000_search_subscribed.sql`、`20261222100000_bookmark_pages.sql` 由 API 的 migration runner 套用。前兩支、第四支與第五支只新增 service-only 函式；`stream_mute_keywords` 新增 `user_mute_keywords` 表（RLS owner-only），並以相同簽章 `CREATE OR REPLACE` 三支閱讀流函式（`list_reading_publications`、`list_reading_publications_by_folder`、`reading_stream_unread_counts`），只多一個靜音條件。沒有新的環境變數或 Dashboard 設定。
+`20261211080000_stream_folder_filter.sql`、`20261211090000_duplicate_subscriptions.sql`、`20261211100000_stream_mute_keywords.sql`、`20261211110000_search_subscribed.sql`、`20261222100000_bookmark_pages.sql`、`20261222110000_ingest_bytes.sql` 由 API 的 migration runner 套用。前兩支、第四支與第五支只新增 service-only 函式，第六支以相同簽章 `CREATE OR REPLACE` 後台用的 `source_ingest_activity`，回傳多一個欄位與一份清單；`stream_mute_keywords` 新增 `user_mute_keywords` 表（RLS owner-only），並以相同簽章 `CREATE OR REPLACE` 三支閱讀流函式（`list_reading_publications`、`list_reading_publications_by_folder`、`reading_stream_unread_counts`），只多一個靜音條件。沒有新的環境變數或 Dashboard 設定。
 
 照一般順序先更新 API、確認 ledger，再更新 worker 與 frontend。舊版前端不呼叫新端點，新版 API 對舊前端相容。
 
@@ -346,7 +346,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 ## 從 2026-10 版一次升級到 2026-12 版
 
-正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十一支 migration：`20261030010000_article_ttl` 到 `20261222100000_bookmark_pages`。各支的細節在上方對應段落；這裡只列一次升級的順序。
+正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十二支 migration：`20261030010000_article_ttl` 到 `20261222110000_ingest_bytes`。各支的細節在上方對應段落；這裡只列一次升級的順序。
 
 **部署前**
 
@@ -359,7 +359,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 1. `docker compose stop worker api`（不要讓舊 worker 與新 schema 混跑）
 2. `docker compose pull`
-3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十一支 `Applied:` 且健康檢查轉綠
+3. `docker compose up -d api`，用 `docker compose logs -f api` 看到十二支 `Applied:` 且健康檢查轉綠
 4. `docker compose up -d worker frontend`
 
 **部署後**

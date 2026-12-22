@@ -609,6 +609,8 @@ export interface SourceActivity {
   revised_articles: number;
   content_changes: number;
   metadata_only_changes: number;
+  /** Stored size of the articles this source added in the window, as they are now. */
+  new_article_bytes?: number;
   revisions_per_article: number | null;
   alerts: SourceActivityAlert[];
 }
@@ -625,6 +627,8 @@ export interface IngestActivity {
   };
   top_ingest: SourceActivity[];
   top_revisions: SourceActivity[];
+  /** Sources ranked by `new_article_bytes`. Absent from an API older than #117's bytes view. */
+  top_bytes?: SourceActivity[];
   /** Over-threshold sources across the whole window (up to `limit`), not only the top lists. */
   flagged: SourceActivity[];
   flagged_sources: number;

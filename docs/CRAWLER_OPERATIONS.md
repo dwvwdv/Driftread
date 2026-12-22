@@ -253,6 +253,7 @@ worker 的 TTL 與每來源上限排程，在**各自已啟用**且本批 `eligi
 `GET /api/admin/operations/ingest?limit=10&hours=24`（`limit` 1–50；`hours` 只接受 24 或 168，#117）呼叫 `source_ingest_activity(hours, limit, …門檻)`，回傳最近 24 小時或 7 天：
 
 - `top_ingest`：新增文章最多的來源，含其中 `backfill`（舊文回填）篇數，區分刊登時間與入庫時間。
+- `top_bytes`：依新文章實際儲存大小排序的來源（migration `20261222110000_ingest_bytes`）。每筆的 `new_article_bytes` 是視窗內首次入庫的文章現在的 `pg_column_size(title + summary + content)`，也就是 TOAST 壓縮後的大小；已縮減正文的文章只計剩下的部分，不含索引、版本紀錄與 MVCC 空間，所以加總不等於資料庫成長量。用途是回答「誰在吃空間」：一個每天幾百篇短訊的來源與每天幾篇長文的來源，篇數排名看不出差別。每篇新文章多一次主鍵查詢（函式原本就以主鍵關聯文章取 `fetched_at`）。所有清單的每筆都帶這個欄位。
 - `top_revisions`：版本更新（`revision_number > 1`）最多的來源，含被更新的文章數、與前一版比較的正文變更數與僅中繼資料變更數（前一版已清除者兩者都不計）。
 - `flagged`／`flagged_sources`：在截斷前對**全部**來源套用門檻的結果。只靠「每篇平均版本」超標的來源，總更新數未必排得進 `top_revisions`；所以超標總數與清單（最多 `limit` 筆）由 SQL 另外計算，不從兩份前 N 名推算。門檻值只在 Python 定義、以參數傳入；判斷式只在 SQL 寫一次，每筆回傳 `alerts`（超標原因），API 原樣顯示。
 

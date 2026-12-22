@@ -67,6 +67,10 @@ const activity: IngestActivity = {
     }),
   ],
   flagged_sources: 3,
+  top_bytes: [
+    source({ feed_id: 'essays', title: 'Long Essays', new_articles: 4, new_article_bytes: 3 * MiB }),
+    source({ feed_id: 'dev', title: 'DEV Community', new_articles: 645, new_article_bytes: 512 * 1024 }),
+  ],
 };
 
 const articles: TableStat = {
@@ -164,6 +168,21 @@ describe('StorageInsights', () => {
     expect(element.querySelector('.sources b')).toBeNull();
     // The only buttons are the read-only window tabs.
     expect(element.querySelector('button:not([role="tab"])')).toBeNull();
+  });
+
+  it('ranks sources by the stored size of their new articles', () => {
+    const element: HTMLElement = render().nativeElement;
+    const list = element.querySelector('ul[aria-label="新文章佔用空間最多的來源"]')!;
+    const rows = Array.from(list.querySelectorAll('li')).map((li) => li.textContent!);
+    expect(rows[0]).toContain('Long Essays');
+    expect(rows[0]).toContain('3.0 MiB／4 篇');
+    expect(rows[1]).toContain('512.0 KiB／645 篇');
+  });
+
+  it('hides the size ranking when the API predates it', () => {
+    const { top_bytes: _ignored, ...older } = activity;
+    const element: HTMLElement = render({ ingestActivity: () => of(older) }).nativeElement;
+    expect(element.textContent).not.toContain('新文章佔用空間最多');
   });
 
   it('shows per-table sizes and marks reset counters unknown instead of negative', () => {
