@@ -14,6 +14,7 @@ import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
+import { DigestMemory, digestKey } from '../../services/digest-memory';
 import { Article, BookmarkState, BookmarkType, FeedWithArticles } from '../../models';
 import { ToastService } from '../../ui/toast/toast';
 
@@ -768,6 +769,7 @@ describe('ArticleReader walking a source page', () => {
     lists?: BookmarkListMemory,
     search?: { key: string; results: SearchResultsMemory },
     nextCursor: string | null = null,
+    digest?: { key: string; digests: DigestMemory },
   ) {
     const navigations: unknown[][] = [];
     TestBed.resetTestingModule();
@@ -813,10 +815,11 @@ describe('ArticleReader walking a source page', () => {
         },
         {
           provide: Location,
-          useValue: { getState: () => ({ navigationId: 2, walk, key: search?.key }), back: () => {} },
+          useValue: { getState: () => ({ navigationId: 2, walk, key: search?.key ?? digest?.key }), back: () => {} },
         },
         ...(lists ? [{ provide: BookmarkListMemory, useValue: lists }] : []),
         ...(search ? [{ provide: SearchResultsMemory, useValue: search.results }] : []),
+        ...(digest ? [{ provide: DigestMemory, useValue: digest.digests }] : []),
       ],
     });
     const service = TestBed.inject(ArticleService);
@@ -931,6 +934,17 @@ describe('ArticleReader walking a source page', () => {
     expect(asked).toEqual(['c1']);
     expect(root.querySelector('.next .title')?.textContent).toBe('標題 q');
     expect(results.restore(key, null)?.cursor).toBeNull();
+  });
+
+  it('walks the day of 每日閱讀 the article was opened from', () => {
+    const digests = new DigestMemory();
+    const key = digestKey('2026-10-09', 'UTC');
+    const day = (id: string) => ({ id, title: `標題 ${id}`, summary: null, feed_title: 'Feed' });
+    digests.remember(key, null, { date: '2026-10-09', timezone: 'UTC', items: [day('a'), day('b'), day('c')], truncated: false });
+    const { root } = setup('b', null, 'digest', undefined, undefined, null, { key, digests });
+    expect(root.querySelector('nav.stream-nav')?.getAttribute('aria-label')).toBe('每日閱讀中的上一篇與下一篇');
+    expect(root.querySelector('.prev .title')?.textContent).toBe('標題 a');
+    expect(root.querySelector('.next .title')?.textContent).toBe('標題 c');
   });
 
   it('offers no list neighbours to an article opened from elsewhere', () => {

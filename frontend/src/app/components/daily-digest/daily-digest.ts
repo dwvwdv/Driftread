@@ -6,12 +6,15 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
+import { DigestMemory, digestKey } from '../../services/digest-memory';
+import { isHistoryNavigation } from '../../shared/page-memory';
 import { stripHtml } from '../../shared/html';
 import { ObListRow } from '../../ui/list-row/list-row';
 import { ObPageHeader } from '../../ui/page-header/page-header';
@@ -55,6 +58,11 @@ export class DailyDigest implements OnDestroy {
   private api = inject(DigestService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private memory = inject(DigestMemory);
+  /** Built for a back/forward step: the remembered day may be shown. */
+  private readonly fromHistory = isHistoryNavigation(this.router);
+  /** The day and zone the result on screen was asked for. */
+  private loadedKey: string | null = null;
   readonly result = signal<DailyDigestResult | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
@@ -99,9 +107,38 @@ export class DailyDigest implements OnDestroy {
       this.rssRequest?.unsubscribe();
       this.result.set(null);
       this.error.set('');
+      if (userId && this.fromHistory && untracked(() => this.restore(userId))) return;
       if (userId) this.load();
       else this.loading.set(false);
     });
+
+    // Keep the day on screen for the way back from an article.
+    effect(() => {
+      const result = this.result();
+      const owner = this.loadedFor;
+      if (result && owner && this.loadedKey) {
+        const key = this.loadedKey;
+        untracked(() => this.memory.remember(key, owner, result));
+      }
+    });
+  }
+
+  /** Tells the article reader which day an article was opened from, so
+   * 上一篇／下一篇 walk it. */
+  get articleWalk(): { walk: 'digest'; key: string } | null {
+    return this.loadedKey ? { walk: 'digest', key: this.loadedKey } : null;
+  }
+
+  /** Coming back from an article: the day that was on screen, shown before
+   * the router restores the scroll position. */
+  private restore(userId: string): boolean {
+    const key = digestKey(this.day(), this.timezone);
+    const result = this.memory.restore(key, userId);
+    if (!result) return false;
+    this.loadedKey = key;
+    this.result.set(result);
+    this.loading.set(false);
+    return true;
   }
 
   private linkedDay(): string {
@@ -147,9 +184,11 @@ export class DailyDigest implements OnDestroy {
     this.loading.set(true);
     this.error.set('');
     this.result.set(null);
+    const key = digestKey(this.day(), this.timezone);
     this.request = this.api.get(this.day(), this.timezone).subscribe({
       next: (result) => {
         if (generation !== this.generation) return;
+        this.loadedKey = key;
         this.result.set(result);
         this.loading.set(false);
       },

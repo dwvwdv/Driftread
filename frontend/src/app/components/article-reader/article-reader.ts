@@ -20,6 +20,7 @@ import { MeService } from '../../services/me';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { BookmarkListMemory } from '../../services/bookmark-list-memory';
 import { SearchResultsMemory } from '../../services/search-results-memory';
+import { DigestMemory } from '../../services/digest-memory';
 import { ReaderTextSizeService } from '../../services/reader-text-size';
 import { TextSize } from '../text-size/text-size';
 import { AuthService } from '../../services/auth';
@@ -78,6 +79,7 @@ export class ArticleReader implements OnInit {
   private stream = inject(ReadingStreamService);
   private bookmarkLists = inject(BookmarkListMemory);
   private searchResults = inject(SearchResultsMemory);
+  private digests = inject(DigestMemory);
   private destroyRef = inject(DestroyRef);
   private document = inject(DOCUMENT);
   protected textSize = inject(ReaderTextSizeService);
@@ -106,7 +108,7 @@ export class ArticleReader implements OnInit {
    */
   private readonly walkState = this.location.getState() as { walk?: unknown; key?: unknown } | null;
   private readonly walkFrom = this.walkState?.walk ?? null;
-  /** Which search, for results opened from the search page. */
+  /** Which search or day, for an article opened from search or 每日閱讀. */
   private readonly walkKey = typeof this.walkState?.key === 'string' ? this.walkState.key : null;
 
   article = signal<Article | null>(null);
@@ -166,6 +168,9 @@ export class ArticleReader implements OnInit {
       items = memo?.items;
       cursor = memo?.nextCursor ?? null;
       label = this.walkFrom === 'favorite' ? '收藏中的上一篇與下一篇' : '稍後閱讀中的上一篇與下一篇';
+    } else if (this.walkFrom === 'digest' && this.walkKey) {
+      items = this.digests.restore(this.walkKey, owner)?.items;
+      label = '每日閱讀中的上一篇與下一篇';
     } else if (this.walkFrom === 'search' && this.walkKey) {
       const page = this.searchResults.restore(this.walkKey, owner);
       if (page?.kind === 'articles') {
