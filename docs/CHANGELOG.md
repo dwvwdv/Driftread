@@ -589,3 +589,19 @@ PR #140 之後前端改用 `GET /me/bookmarks/page` 分頁，但舊的 `GET /me/
 
 - 前端 `ng test` 全部通過（`dayLabel` 三項、我的閱讀一項：日期改變處才有標題）；`ng build` 通過（initial total 412.30 kB）；`scripts/check_docs.py` 通過。
 - 只改前端；未驗證：瀏覽器實際操作（沙箱沒有瀏覽器）。
+
+## 階段九十八：資料回填在真 PostgreSQL 上的測試（PR #160，2026-12-22）
+
+### 為什麼
+
+`backfill.py` 在 api 開機時執行一次性的摘要純文字化回填，原本只有 `_repair()` 的單元測試，伺服器端 cursor 的逐列走訪、分批 `execute_batch` 寫回、ledger 判斷「只跑一次」與沒有 `DATABASE_URL` 時跳過都沒有測到（覆蓋率 51%）。這段在新部署或 ledger 被清空時會對整張 `articles` 寫入，出錯就是大範圍的資料問題。
+
+### 做了什麼
+
+- 新增 `tests/test_backfill_postgres.py`（真 PostgreSQL）：把批次大小調到 2、放 5 筆，讓迴圈中途與結尾的寫回都跑到；驗證含標記的摘要變純文字並把原文搬進 `content`、已有正文的保留正文、純文字的不動、ledger 留一筆；之後再寫回標記內容並重跑，確認不會再改。另一項驗證沒有 `DATABASE_URL` 時只記錄警告。
+- `backfill.py` 的覆蓋率從 51% 到 95%。沒有改程式碼。
+- `backend/.gitignore` 加上 `.coverage`，本機量測覆蓋率的產物不會被誤提交。
+
+### 驗證
+
+- backend 全部通過（含本機 PostgreSQL 16）；`scripts/check_docs.py` 通過。
