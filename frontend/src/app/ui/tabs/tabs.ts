@@ -64,11 +64,16 @@ let nextId = 0;
         display: block;
       }
 
+      /* The baseline is an inset shadow rather than a border: tabs used to sit on
+         the border with a negative margin, which overflowed the strip vertically,
+         and since overflow-x: auto makes overflow-y auto too, browsers showed a
+         vertical scrollbar beside the tabs. */
       .strip {
         display: flex;
         gap: 0;
-        border-bottom: var(--border-width) solid var(--border);
+        box-shadow: inset 0 calc(-1 * var(--border-width)) 0 var(--border);
         overflow-x: auto;
+        overflow-y: hidden;
         -webkit-overflow-scrolling: touch;
       }
 
@@ -78,7 +83,6 @@ let nextId = 0;
         border: none;
         /* Reserves the active underline so selecting a tab shifts nothing. */
         border-bottom: var(--accent-bar) solid transparent;
-        margin-bottom: calc(-1 * var(--border-width));
         padding: var(--sp-3) var(--sp-4);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
