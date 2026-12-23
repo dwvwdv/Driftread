@@ -1,7 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { ActivatedRoute, Navigation, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -158,6 +158,24 @@ describe('FeedDetail subscribe action', () => {
     lastFixture = TestBed.createComponent(FeedDetail);
     lastFixture.detectChanges();
     expect(link()?.getAttribute('href')).toBe('/me/stream?feed=feed-1');
+  });
+
+  it('copies the feed address for another RSS reader', async () => {
+    setup();
+    const toast = TestBed.inject(ToastService);
+    const info = vi.spyOn(toast, 'info');
+    const writeText = vi.fn(() => Promise.resolve());
+    const navigator = TestBed.inject(DOCUMENT).defaultView!.navigator;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      (lastFixture.nativeElement.querySelector('button.copy-feed') as HTMLButtonElement).click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(writeText).toHaveBeenCalledWith('https://example.com/feed.xml');
+      expect(info).toHaveBeenCalledWith('已複製 feed 網址，可以貼到其他 RSS 閱讀器');
+    } finally {
+      delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
   });
 
   it('links to a search inside this source, signed in or not', () => {

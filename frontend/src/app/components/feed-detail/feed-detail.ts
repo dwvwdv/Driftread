@@ -1,6 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../shared/page-title';
-import { DatePipe, Location } from '@angular/common';
+import { DOCUMENT, DatePipe, Location } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ArticleService } from '../../services/article';
@@ -23,6 +23,7 @@ import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { isWebUrl } from '../../shared/html';
 
 const ARTICLES_PAGE_SIZE = 20;
 
@@ -50,6 +51,7 @@ export class FeedDetail implements OnInit {
   private confirm = inject(ConfirmService);
   private location = inject(Location);
   private stream = inject(ReadingStreamService);
+  private document = inject(DOCUMENT);
 
   /**
    * Whether this page was reached by navigating inside the app (same test as
@@ -60,6 +62,25 @@ export class FeedDetail implements OnInit {
   readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
 
   /** A plain click goes back; modified or middle clicks still open the catalogue. */
+  /** The feed's own address is what another RSS reader needs. */
+  protected readonly feedUrl = computed(() => {
+    const url = this.feed()?.url ?? '';
+    return isWebUrl(url) ? url : null;
+  });
+
+  async copyFeedUrl(): Promise<void> {
+    const url = this.feedUrl();
+    const clipboard = this.document.defaultView?.navigator?.clipboard;
+    if (!url) return;
+    try {
+      if (!clipboard) throw new Error('no clipboard');
+      await clipboard.writeText(url);
+      this.toast.info('已複製 feed 網址，可以貼到其他 RSS 閱讀器');
+    } catch {
+      this.toast.danger('無法複製 feed 網址');
+    }
+  }
+
   back(event: MouseEvent): void {
     if (!this.canGoBack || event.button !== 0) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

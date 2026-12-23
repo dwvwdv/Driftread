@@ -59,6 +59,20 @@ h1 {
   color: var(--text-dim);
 }
 
+.copy-feed {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
 .site {
   display: inline-flex;
   align-items: center;
