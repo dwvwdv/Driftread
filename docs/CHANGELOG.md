@@ -255,7 +255,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2170 passed、5 skipped；前端 `ng test` 989 passed、`ng build` 通過（414.54 kB）；`scripts/check_docs.py` 通過
 - 未驗證：正式環境 worker 實際跳過探測（需部署後觀察 `worker_runs` 的 `backlog_paused`）
 
-## 階段二九二：探測不再把同一個網站的同一份 feed 收成好幾個候選（PR_TBD，2026-12-23）
+## 階段二九二：探測不再把同一個網站的同一份 feed 收成好幾個候選（PR #354，2026-12-23）
 
 ### 為什麼
 
