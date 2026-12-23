@@ -394,7 +394,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 **回滾**：舊版不讀 `runtime.overrides`，回滾後回到只看 `.env`；在後台改過的值不會生效，需要的話寫回 `.env`。
 
 
-## 兩步驟驗證改成依帳號（PR 待定）
+## 兩步驟驗證改成依帳號（PR #366）
 
 沒有 migration 與環境變數，但 API 開始在每個沒有完成兩步驟驗證的請求查 `auth.mfa_factors`，`DATABASE_URL` 一定要能連（缺少或連不上時，已登入的請求回 503）。
 
