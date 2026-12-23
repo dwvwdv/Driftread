@@ -239,6 +239,7 @@ async def test_discovery_caught_exception_survives_in_ledger_summary():
         patch("services.discovery.auto_promote_due", return_value=[]),
         patch("services.discovery.promote_approved", return_value=[]),
         patch("services.discovery.load_source_review_settings", return_value=SourceReviewValue()),
+        patch("services.discovery.backlog_state", return_value={"paused": False}),
     ):
         result = await run_cycle(MagicMock())
     assert result.errors == ["host_index"]

@@ -48,7 +48,7 @@ worker 執行前重查 pending；已送出的網路請求可能完成。trigger 
 | `apply_cleanup_batch` | 預設 dry-run，明確傳選取 ID；刪除有相同暫存及確認條件 |
 | `list_pending_discovery_targets` | 唯讀待探索網址及精確總數 |
 | `remove_pending_discovery_targets` | 移除 1–50 個待探索網址 |
-| `get_discovery_control` | 讀取探索開關、部署限制與版本 |
+| `get_discovery_control` | 讀取探索開關、部署限制與版本，以及待審核上限狀態 |
 | `set_discovery_enabled` | 依 observed version 暫停／啟用探索，保留佇列 |
 
 六個工具要求獨立 `catalog:manage`，異動工具標示 `destructiveHint=true`。機器 key 由可選 `CATALOG_MANAGEMENT_MCP_KEY` 設定，必須與管理／評審 key 不同，空白停用；此 key 只能使用六個新工具。只有 API 使用 MCP 機器認證，worker 不注入此 key。

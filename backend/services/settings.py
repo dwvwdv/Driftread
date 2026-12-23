@@ -19,6 +19,7 @@ from services.link_harvest import is_denied_host, normalize_host, origin_of
 
 DISCOVERY_PROFILES_KEY = "discovery.profiles"
 DISCOVERY_CONTROL_KEY = "discovery.control"
+DISCOVERY_BACKLOG_KEY = "discovery.backlog"
 SOURCE_REVIEW_KEY = "source.review"
 ARTICLE_CAP_KEY = "article.cap"
 ARTICLE_TTL_KEY = "article.ttl"
@@ -142,6 +143,19 @@ class SourceReviewValue(BaseModel):
         return value
 
 
+class DiscoveryBacklogValue(BaseModel):
+    """Skip the probe while this many candidates wait for review.
+
+    Enabled by default, so a missing row already applies the limit. See
+    docs/GLOBAL_SETTINGS.md「待審核上限」.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    enabled: bool = True
+    max_pending: int = Field(default=100, ge=1, le=10000)
+
+
 class ArticleCapValue(BaseModel):
     """Per-source article cap; deletes whole rows, so bounds match the RPC.
 
@@ -230,6 +244,7 @@ SETTING_DEFINITIONS: dict[str, SettingDefinition] = {
     DISCOVERY_PROFILES_KEY: SettingDefinition(
         DiscoveryProfilesValue, default_discovery_profiles, _prepare_discovery_seeds,
     ),
+    DISCOVERY_BACKLOG_KEY: SettingDefinition(DiscoveryBacklogValue, DiscoveryBacklogValue),
     SOURCE_REVIEW_KEY: SettingDefinition(SourceReviewValue, SourceReviewValue),
     ARTICLE_CAP_KEY: SettingDefinition(ArticleCapValue, ArticleCapValue),
     ARTICLE_TTL_KEY: SettingDefinition(ArticleTtlValue, ArticleTtlValue),

@@ -689,6 +689,7 @@ class DiscoveryCycleSummary(BaseModel):
     probe: ProbeSummary
     auto_promoted: int = 0
     imported: int = 0
+    backlog_paused: bool = False
 
 
 class DiscoveryStats(BaseModel):

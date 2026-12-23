@@ -10,7 +10,15 @@
 
 來源評審、採樣、外部 MCP 提交與 AI metadata 准入只受獨立 `source.review` 政策控制；探索開關及 `FEED_DISCOVERY_ENABLED` 不改寫評審決策，也不強制人工覆核。引用證據自動收錄（`referrer_auto`）仍屬探索管線，SQL 與暫停共用設定列鎖；AI 准入不取得該鎖。既有 RSS 更新及管理員操作照常。評審停用不啟動採樣或付費，skip 只控制有效決策是否需人工覆核，詳見 [來源評審](SOURCE_REVIEW.md#啟用與人工覆核)。
 
-`GET /api/admin/discovery/control` 回傳 `enabled`、`deployment_enabled`、`effective_enabled`、`version`、`updated_at`；`PATCH` 接受 `{enabled,expected_version}`，版本衝突回 409。既有 settings PUT 也可儲存此已註冊 key。`POST /api/admin/discovery/run` 在暫停時回 503，在途手動探索遇暫停回 `paused=true`；後台同步停用手動執行按鈕。MCP `get_discovery_control`／`set_discovery_enabled` 提供相同版本與部署限制，要求 `catalog:manage`，只開放此控制項、不接受任意全域設定 key。
+`GET /api/admin/discovery/control` 回傳 `enabled`、`deployment_enabled`、`effective_enabled`、`version`、`updated_at` 與 `backlog`（見下方「待審核上限」）；`PATCH` 接受 `{enabled,expected_version}`，版本衝突回 409。既有 settings PUT 也可儲存此已註冊 key。`POST /api/admin/discovery/run` 在暫停時回 503，在途手動探索遇暫停回 `paused=true`；後台同步停用手動執行按鈕。MCP `get_discovery_control`／`set_discovery_enabled` 提供相同版本與部署限制，要求 `catalog:manage`，只開放此控制項、不接受任意全域設定 key。
+
+## 待審核上限
+
+`discovery.backlog` 存 `{ "enabled": true, "max_pending": 100 }`，**預設啟用、上限 100**：資料庫沒有這一列時就是這個預設，所以部署後立即生效，不需要 migration。`max_pending` 接受 1–10000 的整數。後台「自動探索」卡片顯示目前待審核候選數（`discovery_candidates.status = 'pending'`）與上限，可以關閉或修改上限，存檔沿用設定版本檢查，衝突時保留草稿並重新讀取。
+
+每一輪探索在探測前讀一次設定與待審核數：啟用且待審核數 ≥ 上限時跳過**探測**這一步（`services/discovery.py`，週期摘要 `backlog_paused=true`，worker log 記一行），其他步驟照常：目錄與文章外連採集仍把網址加進待探索佇列，自動入庫與已核准候選的入庫照常執行，所以核准會讓數字下降。審核到低於上限後，下一輪自動恢復探測，不需要手動操作。讀不到設定或數量時視同已達上限、跳過探測並記 `backlog` 錯誤，不在不確定時繼續產生候選。
+
+只看 `pending`：模型評審後等待人工覆核的候選（`awaiting_human`）不計入。這個上限和上方的自動探索開關、部署主開關互不改寫；任何一個關閉都不會探測。`GET /api/admin/discovery/control` 的 `backlog` 回傳 `{enabled,max_pending,pending,paused,version}`，讀取失敗時為 `null`（開關本身照常回傳）；MCP `get_discovery_control` 回傳同一份內容。
 
 升級先停止舊 worker，由 API 套用 `20261018034910_discovery_control.sql`，再啟動新版 worker／frontend；舊 worker 沒有輪詢取消機制。migration 不會把已有暫停改回啟用。沒有新增部署環境變數。
 
@@ -30,7 +38,7 @@
 
 `article.ttl` 為獨立的文章到期刪除設定：`{ "enabled": false, "days": 14 }`，缺少設定列時仍為停用；`days` 接受 1–3650 的整數。後台「總覽」的到期刪除卡片共用版本化設定 API，儲存失敗或 409 時重新載入資料庫目前值、保留草稿。worker 每批前重新讀取，與 `article.cap`、正文縮減環境變數、Refresh、Discovery、來源評審及 skip 政策互不改寫。每小時 500 篇的批次與間隔目前為程式碼常數，不放入設定 JSON；新增未知欄位會被拒絕。日期、保護與防回填契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
 
-設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「總覽」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。設定頁的兩張設定卡分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
+設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`discovery.backlog`（待審核上限，見上方）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「總覽」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。設定頁的兩張設定卡分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
 
 | API | 用途 |
 |---|---|

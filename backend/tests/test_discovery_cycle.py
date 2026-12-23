@@ -232,3 +232,63 @@ async def test_source_gate_still_rejects_unusable_urls_but_not_denylisted_hosts(
         # URL-shape checks still apply.
         assert await captured["gate"]("https://192.168.0.1/x") is False
         assert await captured["gate"]("mailto:x@y.com") is False
+
+
+def _pending(n: int) -> list[dict]:
+    return [{"id": str(uuid4()), "status": "pending", "feed_url": f"https://c{i}.example/feed"}
+            for i in range(n)]
+
+
+def _backlog_setting(enabled: bool, max_pending: int) -> list[dict]:
+    return [{"key": "discovery.backlog", "value": {"enabled": enabled, "max_pending": max_pending},
+             "version": 1, "updated_at": None}]
+
+
+@pytest.mark.asyncio
+async def test_full_review_backlog_skips_the_probe_but_not_promotion():
+    with (
+        patch("services.discovery.build_host_index", return_value=HostIndex(frozenset(), {})),
+        patch("services.discovery.harvest_due", return_value=[]) as harvest,
+        patch("services.discovery.probe_due", return_value=[]) as probe,
+        patch("services.discovery.auto_promote_due", return_value=[]),
+        patch("services.discovery.promote_approved", return_value=[]) as promote,
+    ):
+        # Default limit (100) with no settings row: 100 pending stops the probe.
+        summary = await run_cycle(_db(discovery_candidates=_pending(100)))
+    assert summary.backlog_paused is True and summary.errors == []
+    probe.assert_not_called()
+    harvest.assert_called_once()
+    promote.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_probe_resumes_under_the_limit_or_when_the_limit_is_off():
+    for tables in (
+        {"discovery_candidates": _pending(2), "app_settings": _backlog_setting(True, 3)},
+        {"discovery_candidates": _pending(5), "app_settings": _backlog_setting(False, 3)},
+    ):
+        with (
+            patch("services.discovery.build_host_index", return_value=HostIndex(frozenset(), {})),
+            patch("services.discovery.harvest_due", return_value=[]),
+            patch("services.discovery.probe_due", return_value=[]) as probe,
+            patch("services.discovery.auto_promote_due", return_value=[]),
+            patch("services.discovery.promote_approved", return_value=[]),
+        ):
+            summary = await run_cycle(_db(**tables))
+        assert summary.backlog_paused is False
+        probe.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_unreadable_backlog_skips_the_probe():
+    with (
+        patch("services.discovery.build_host_index", return_value=HostIndex(frozenset(), {})),
+        patch("services.discovery.harvest_due", return_value=[]),
+        patch("services.discovery.backlog_state", side_effect=RuntimeError("db down")),
+        patch("services.discovery.probe_due", return_value=[]) as probe,
+        patch("services.discovery.auto_promote_due", return_value=[]),
+        patch("services.discovery.promote_approved", return_value=[]),
+    ):
+        summary = await run_cycle(_db())
+    assert summary.backlog_paused is True and "backlog" in summary.errors
+    probe.assert_not_called()
