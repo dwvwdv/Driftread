@@ -1,6 +1,6 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -10,6 +10,7 @@ import { ReadingProgressService } from '../../services/reading-progress';
 import { RecentSearches } from '../../services/recent-searches';
 import { AuthService } from '../../services/auth';
 import { ReadingStreamService } from '../../services/reading-stream';
+import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
 import { ObThemeToggle } from '../../ui/theme-toggle/theme-toggle';
 
@@ -30,7 +31,7 @@ import { ObThemeToggle } from '../../ui/theme-toggle/theme-toggle';
 @Component({
   selector: 'app-public-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [A11yModule, RouterOutlet, RouterLink, RouterLinkActive, ObIcon, ObThemeToggle],
+  imports: [A11yModule, RouterOutlet, RouterLink, RouterLinkActive, ObCallout, ObIcon, ObThemeToggle],
   templateUrl: './public-layout.html',
   styleUrl: './public-layout.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
@@ -56,6 +57,10 @@ export class PublicLayout {
 
   protected drawerOpen = signal(false);
   protected accountOpen = signal(false);
+  /** The current URL, kept so the two-step banner can send the reader back here. */
+  protected currentUrl = signal('/');
+  /** The login page asks for the code itself, so the banner stays off there. */
+  protected onLogin = computed(() => this.currentUrl().split(/[?#]/)[0] === '/login');
 
   constructor() {
     // Navigating with the drawer or account menu open should close it — otherwise
@@ -68,6 +73,7 @@ export class PublicLayout {
       .subscribe((event) => {
         this.drawerOpen.set(false);
         this.accountOpen.set(false);
+        this.currentUrl.set((event as NavigationEnd).urlAfterRedirects);
         this.focusMainOnNewPage((event as NavigationEnd).urlAfterRedirects);
       });
   }

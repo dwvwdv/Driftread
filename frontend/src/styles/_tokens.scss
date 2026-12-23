@@ -118,6 +118,10 @@
   --accent-fill: var(--nord-frost1);
   --accent-ink: var(--nord-polar0);
 
+  // Behind a scannable code (two-step setup QR). Pure white in both themes:
+  // authenticator cameras read dark-on-white, and Supabase draws the code black.
+  --qr-backdrop: #ffffff;
+
   --shadow-offset: var(--nord-frost3);
   --shadow-offset-soft: var(--nord-frost2);
 

@@ -49,9 +49,9 @@
             <span class="text">{{ item.label }}</span>
             @if (item.badge === 'review' && queue(); as counts) {
               @if (counts.pending > 0) {
-                <span class="badge" [title]="badgeLabel(counts)"
+                <span class="ob-chip badge" [title]="badgeLabel(counts)"
                   ><span aria-hidden="true">{{ counts.pending > 999 ? '999+' : counts.pending }}</span
-                  ><span class="sr-only">，{{ badgeLabel(counts) }}</span></span
+                  ><span class="ob-sr-only">，{{ badgeLabel(counts) }}</span></span
                 >
               }
             }

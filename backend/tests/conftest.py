@@ -124,3 +124,17 @@ def _no_runtime_overrides(monkeypatch):
     monkeypatch.setattr(runtime_config, "load", lambda db: None)
     yield
     runtime_config.set_overrides({})
+
+
+@pytest.fixture(autouse=True)
+def _no_second_factors(monkeypatch):
+    """Token tests use made-up accounts with no MFA factors. Without this every
+    aal1 token would look up auth.mfa_factors over DATABASE_URL; tests of that
+    rule replace this function again or call services.mfa directly."""
+    import auth
+    from services import mfa
+
+    mfa.clear_cache()
+    monkeypatch.setattr(auth, "_has_verified_factor", lambda user_id: False)
+    yield
+    mfa.clear_cache()

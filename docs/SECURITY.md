@@ -419,6 +419,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **限制**：已存進資料庫的舊值不回頭改；後台以 JSON 批次匯入（`POST /admin/feeds`）的欄位是管理者自己填的，不在此範圍
 - **測試**：`backend/tests/test_source_visibility_metadata.py` 覆蓋清理規則與 RPC 收到的值；`backend/tests/test_admin.py` 覆蓋後台從網址匯入寫入的標題與網站網址
 
+### #42 — 依帳號的兩步驟驗證：開了 TOTP 的帳號不能只靠密碼使用 API（12-23）
+
+- **問題**：除了後台的 Telegram OTP，一般帳號只有密碼。使用者希望每個帳號都能開兩步驟驗證，開了就在登入時驗證。只在前端加一個輸入驗證碼的步驟不夠：Supabase 對密碼登入一律發 `aal1` 的 token，拿著它直接呼叫 API 就能跳過前端
+- **修法**：用 Supabase Auth MFA 的 TOTP（驗證器 App）。`auth.py::_verify_token` 在 token 的 `aal` 不是 `aal2` 時查 `services/mfa.py::has_verified_factor()`：帳號在 `auth.mfa_factors` 有 `status='verified'` 的 factor 就回 401 `這個帳號已開啟兩步驟驗證，請先完成驗證`（附 `X-Driftread-Auth: mfa-required`）。查詢走 `DATABASE_URL` 直連的固定語句、使用者 id 以 `%s` 傳入、每個帳號快取 30 秒；查不到（沒有 `DATABASE_URL`、連線或查詢失敗）一律 503，不當成沒有 factor。`get_optional_user` 遇到這兩種情況照舊視為未登入。前端在密碼正確後若 `nextLevel=aal2` 就要求輸入驗證碼（登入頁與後台登入頁），已登入但還欠驗證的 session 顯示提示並帶回登入頁；`/me/security` 可開啟或關閉（關閉時 Supabase 要求目前是 `aal2`）
+- **限制**：Supabase 專案共用，factor 屬於整個帳號，其他也用這個 Supabase 專案的 app 會看到同一個 factor，但只有會檢查 `aal` 的 app 才會要求驗證；剛開啟或關閉的 30 秒內，快取可能還是舊答案。後台仍另需 Telegram OTP（之後改成依帳號的 TOTP）。設定時的金鑰只顯示在畫面上，前端不存、不記 log
+- **測試**：`backend/tests/test_mfa_enforcement.py` 覆蓋有 factor 時拒絕 `aal1`／沒有 `aal` 的 token、`aal2` 不查詢、沒有 factor 照常通過、查詢失敗回 503 且 log 不含連線內容、快取、真 PostgreSQL 只認 `verified`；前端 `login.spec.ts`、`admin-unlock.spec.ts`、`auth.interceptor.spec.ts`、`account-security.spec.ts` 覆蓋驗證步驟、錯碼、欠驗證的提示與設定流程
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
@@ -443,7 +450,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 | XML 解析 | 全數 `defusedxml`（feed、OPML 上傳、遠端 OPML 目錄三條路徑）；JSON Feed 用標準 `json.loads`（只產生純資料，主體已受 `fetch_with_cap` 大小上限，`RecursionError` 與解析錯誤都正規化成 `ValueError`，欄位逐一檢查型別） | `rss_parser.py`、`routers/opml.py`、`services/directory_sources.py` |
 | DB 查詢 | `escape_postgrest_literal()`（公開目錄與後台信息源的搜尋）、`.in_()` 取代手拼 filter、`.maybe_single()`；第三方字串一律不進 filter；id 類參數一律宣告 `UUID` 型別，格式錯誤在進 DB 呼叫前就回 422（見 #28） | `utils.py`、`routers/*`、`services/link_harvest.py::HostIndex` |
 | 第三方文字落庫 | `sanitize_text()`（控制字元 / 零寬 / bidi override）、`sanitize_http_url()`（強制 http(s)）；候選審核、各匯入路徑（`clean_fetched_metadata()`）與排程補標題／網站網址都經過 | `services/discovery_candidates.py`、`services/source_visibility.py`、`services/feed_refresh.py` |
-| 認證 | Supabase JWT，依 token `alg` 分流：`HS256` 用 `SUPABASE_JWT_SECRET`、`ES256`／`RS256` 用 JWKS（`jwt.PyJWKClient`，見 #31）；永久帳號必須帶 `is_anonymous=false`；瀏覽器後台需管理員帳密登入 + Telegram OTP session；機器呼叫保留 `X-API-Key`；來源評審 MCP 另接受窄權限 OAuth | `auth.py`、`routers/admin.py`、`services/manage_auth.py`、`services/review_oauth.py` |
+| 認證 | Supabase JWT，依 token `alg` 分流：`HS256` 用 `SUPABASE_JWT_SECRET`、`ES256`／`RS256` 用 JWKS（`jwt.PyJWKClient`，見 #31）；永久帳號必須帶 `is_anonymous=false`；帳號開了 TOTP 時 token 必須是 `aal2`（見 #42）；瀏覽器後台需管理員帳密登入 + Telegram OTP session；機器呼叫保留 `X-API-Key`；來源評審 MCP 另接受窄權限 OAuth | `auth.py`、`services/mfa.py`、`routers/admin.py`、`services/manage_auth.py`、`services/review_oauth.py` |
 | 資料存取 | 專屬 `driftread` schema + scoped client；五張使用者資料表 RLS permanent-user owner-only；公開 feeds 僅 normal、raw articles 禁止 anon/authenticated SELECT，backend 共用 publication；系統狀態表 RLS 零公開 policy | `database.py`、`migrations/002`、`010`、`019`、`20261009*`，見 #32 |
 | 錯誤訊息 | 不回傳原始外連例外文字 | `routers/discover.py`、`routers/admin.py` |
 | 前端金鑰 | `frontend` 容器拒絕把 `sb_secret_` 或 `role=service_role` 的 key 寫進公開的 `env.js`（見 #39） | `frontend/docker-entrypoint.d/15-render-driftread-env.sh` |
@@ -462,7 +469,8 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 10. **任何寫入公開表的第三方文字** → 先過 `sanitize_text()` / `sanitize_http_url()`，前端只能用插值呈現，並且把我們自己算出的識別資訊（host）顯示在旁邊。
 11. **任何用 `asyncio.to_thread()` 把阻塞呼叫丟到執行緒池的地方，若原本的呼叫受某個逾時約束** → 記得把那個逾時一併帶進 `asyncio.wait_for(...)`，不要假設「換成 to_thread 就自動安全」（#25 第八輪的教訓：卡住事件迴圈的問題解決了，但無界等待的問題還在，只是換了個形狀）。
 12. **任何 `asyncio.wait_for(...)` 包住的阻塞工作，若逾時後底層呼叫仍可能繼續佔用執行緒** → 評估是否該走專屬、大小固定的 `ThreadPoolExecutor`（`loop.run_in_executor(executor, ...)`）而非 `asyncio.to_thread()`（一律用 process 共用的預設池），把可能累積的占用範圍限制在一個小池子裡，而不是波及 app 其他所有共用預設執行緒池的阻塞工作（#25 第九輪的教訓）。
-13. **任何以 `DATABASE_URL` 直連、且不 `SET ROLE service_role` 的語句**（目前有 `services/manage_auth.py` 的登入狀態與 `services/db_maintenance.py` 的 VACUUM／pgstattuple）→ 只能是固定語句；識別字用 allowlist + `psycopg2.sql.Identifier`，值用 `%s` 參數，請求內容一律不拼進 SQL。需要鎖整張表的操作要預設關閉、人工確認、有 timeout，且不排程（#37）。
+13. **任何以 `DATABASE_URL` 直連、且不 `SET ROLE service_role` 的語句**（目前有 `services/manage_auth.py` 的登入狀態、`services/mfa.py` 的 factor 查詢與 `services/db_maintenance.py` 的 VACUUM／pgstattuple）→ 只能是固定語句；識別字用 allowlist + `psycopg2.sql.Identifier`，值用 `%s` 參數，請求內容一律不拼進 SQL。需要鎖整張表的操作要預設關閉、人工確認、有 timeout，且不排程（#37）。
+14. **新增任何需要登入的路徑** → 一律經過 `get_current_user()`／`get_optional_user()`，不要自己解 JWT：兩步驟驗證的 `aal` 檢查在那裡，繞過它就等於讓開了 TOTP 的帳號只靠密碼（#42）。
 
 
 ## 人工採納／不同意 AI 決策

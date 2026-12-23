@@ -27,11 +27,24 @@ _jwks_client_url: Optional[str] = None
 
 
 class AuthUser:
-    def __init__(self, user_id: str, email: Optional[str] = None, *, session_id: str | None = None, amr: list | None = None):
+    def __init__(self, user_id: str, email: Optional[str] = None, *, session_id: str | None = None,
+                 amr: list | None = None, aal: str | None = None):
         self.id = user_id
         self.email = email
         self.session_id = session_id
         self.amr = amr or []
+        self.aal = aal
+
+
+MFA_REQUIRED_DETAIL = "這個帳號已開啟兩步驟驗證，請先完成驗證"
+
+
+def _has_verified_factor(user_id: str) -> bool:
+    # Imported here so tests can replace this one function, and so importing
+    # auth stays free of the database driver for code that never verifies.
+    from services.mfa import has_verified_factor
+
+    return has_verified_factor(user_id)
 
 
 def _jwks_url() -> Optional[str]:
@@ -164,8 +177,18 @@ def _verify_token(token: str) -> AuthUser:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="A permanent account is required",
         )
+    # An account with two-step verification on must have used it in this
+    # session. Supabase marks that with aal2; a password-only session is aal1
+    # whether or not factors exist, so the factor list decides.
+    aal = payload.get("aal")
+    if aal != "aal2" and _has_verified_factor(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=MFA_REQUIRED_DETAIL,
+            headers={"X-Driftread-Auth": "mfa-required"},
+        )
     return AuthUser(user_id=user_id, email=payload.get("email"),
-                    session_id=payload.get("session_id"), amr=payload.get("amr"))
+                    session_id=payload.get("session_id"), amr=payload.get("amr"), aal=aal)
 
 
 def _extract_bearer(authorization):

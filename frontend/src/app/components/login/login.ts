@@ -59,19 +59,45 @@ export class Login {
 
   email = '';
   password = '';
+  code = '';
   error = signal('');
   info = signal('');
   busy = signal(false);
+  /**
+   * Second step: the password was right and the account has two-step
+   * verification on. Also shown straight away when an already signed-in
+   * session still owes the code (e.g. the reader turned it on elsewhere).
+   */
+  step = signal<'password' | 'code'>('password');
+
+  constructor() {
+    void this.auth.ready.then(() => {
+      if (this.auth.session() && this.auth.mfaRequired()) this.step.set('code');
+    });
+  }
 
   get pendingSubscribeFeed(): string | null {
     return this.route.snapshot.queryParamMap.get('subscribeFeed');
   }
 
   async submit(): Promise<void> {
-    if (!this.auth.isConfigured()) return;
+    if (!this.auth.isConfigured() || this.busy()) return;
 
     this.error.set('');
     this.info.set('');
+
+    if (this.step() === 'code') {
+      this.busy.set(true);
+      const verified = await this.auth.verifyTotp(this.code.trim());
+      this.busy.set(false);
+      if (verified.error) {
+        this.error.set(verified.error);
+        return;
+      }
+      this.code = '';
+      this.finish();
+      return;
+    }
 
     if (!this.email || !this.password) {
       this.error.set('請輸入 Email 與密碼');
@@ -86,7 +112,27 @@ export class Login {
       this.error.set(result.error);
       return;
     }
+    this.password = '';
+    if (result.mfaRequired) {
+      this.step.set('code');
+      return;
+    }
+    this.finish();
+  }
 
+  /** Leaves the code step for another account; the half-finished session is signed out. */
+  async useAnotherAccount(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    await this.auth.signOut();
+    this.busy.set(false);
+    this.code = '';
+    this.error.set('');
+    this.step.set('password');
+  }
+
+  /** What a completed sign-in does: resume the pending action, then go back. */
+  private finish(): void {
     const feedId = this.pendingSubscribeFeed;
     if (feedId) {
       // SubscriptionService's own identity effect is scheduled, not

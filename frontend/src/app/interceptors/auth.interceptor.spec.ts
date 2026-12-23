@@ -1,21 +1,25 @@
 import { HttpClient, HttpHeaders, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { environment } from '../../environments/environment';
-import { AuthService } from '../services/auth';
+import { AuthService, MFA_REQUIRED_DETAIL } from '../services/auth';
 import { authInterceptor } from './auth.interceptor';
 
 describe('authInterceptor', () => {
   let http: HttpClient;
   let controller: HttpTestingController;
 
+  let auth: { accessToken: string; mfaRequired: ReturnType<typeof signal<boolean>> };
+
   beforeEach(() => {
+    auth = { accessToken: 'current-token', mfaRequired: signal(false) };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: AuthService, useValue: { accessToken: 'current-token' } },
+        { provide: AuthService, useValue: auth },
       ],
     });
     http = TestBed.inject(HttpClient);
@@ -56,5 +60,21 @@ describe('authInterceptor', () => {
         .expectOne(`${environment.apiUrl}/admin/feeds`)
         .request.headers.has('Authorization'),
     ).toBe(false);
+  });
+
+  it('notices when the API says this session still owes two-step verification', () => {
+    http.get(`${environment.apiUrl}/me/feeds`).subscribe({ error: () => {} });
+    controller
+      .expectOne(`${environment.apiUrl}/me/feeds`)
+      .flush({ detail: MFA_REQUIRED_DETAIL }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.mfaRequired()).toBe(true);
+  });
+
+  it('leaves other 401 answers alone', () => {
+    http.get(`${environment.apiUrl}/me/feeds`).subscribe({ error: () => {} });
+    controller
+      .expectOne(`${environment.apiUrl}/me/feeds`)
+      .flush({ detail: 'Invalid token' }, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.mfaRequired()).toBe(false);
   });
 });

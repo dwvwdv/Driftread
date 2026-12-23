@@ -13,31 +13,48 @@
         </ob-callout>
       }
 
-      <p class="lede">目前不開放註冊，請使用既有帳號登入。</p>
+      @if (step() === 'code') {
+        <p class="lede">這個帳號已開啟兩步驟驗證，請輸入驗證器 App 上的 6 位數代碼。</p>
 
-      <label class="field">
-        <span class="ob-label">Email</span>
-        <input
-          class="ob-input"
-          name="email"
-          type="email"
-          autocomplete="email"
-          [disabled]="!auth.isConfigured()"
-          [(ngModel)]="email"
-        />
-      </label>
+        <label class="field">
+          <span class="ob-label">驗證碼</span>
+          <input
+            class="ob-input"
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            pattern="[0-9]*"
+            [(ngModel)]="code"
+          />
+        </label>
+      } @else {
+        <p class="lede">目前不開放註冊，請使用既有帳號登入。</p>
 
-      <label class="field">
-        <span class="ob-label">密碼</span>
-        <input
-          class="ob-input"
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          [disabled]="!auth.isConfigured()"
-          [(ngModel)]="password"
-        />
-      </label>
+        <label class="field">
+          <span class="ob-label">Email</span>
+          <input
+            class="ob-input"
+            name="email"
+            type="email"
+            autocomplete="email"
+            [disabled]="!auth.isConfigured()"
+            [(ngModel)]="email"
+          />
+        </label>
+
+        <label class="field">
+          <span class="ob-label">密碼</span>
+          <input
+            class="ob-input"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            [disabled]="!auth.isConfigured()"
+            [(ngModel)]="password"
+          />
+        </label>
+      }
 
       @if (error()) {
         <p class="err" role="alert">{{ error() }}</p>
@@ -55,10 +72,22 @@
       >
         @if (busy()) {
           處理中…
+        } @else if (step() === 'code') {
+          驗證
         } @else {
           登入
         }
       </button>
+      @if (step() === 'code') {
+        <button
+          type="button"
+          class="ob-btn ob-btn--ghost ob-btn--block"
+          [disabled]="busy()"
+          (click)="useAnotherAccount()"
+        >
+          改用其他帳號
+        </button>
+      }
     </div>
   </form>
 </div>

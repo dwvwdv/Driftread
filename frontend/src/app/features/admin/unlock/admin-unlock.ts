@@ -25,6 +25,9 @@ export class AdminUnlock implements OnDestroy {
   protected error = signal('');
   protected busy = signal(false);
   protected challenge = signal<OtpChallenge | null>(null);
+  /** The admin account has two-step verification on: its code comes before Telegram's. */
+  protected totpStep = signal(false);
+  protected totp = '';
   protected cooldown = signal(0);
   private timer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
@@ -35,7 +38,14 @@ export class AdminUnlock implements OnDestroy {
     this.busy.set(true);
     try {
       const challenge = this.challenge();
-      if (challenge) {
+      if (this.totpStep()) {
+        const verified = await this.auth.verifyTotp(this.totp.trim());
+        if (verified.error) throw new Error(verified.error);
+        if (this.destroyed) return;
+        this.totp = '';
+        this.totpStep.set(false);
+        await this.send();
+      } else if (challenge) {
         if (!/^[0-9]{6}$/.test(this.code)) throw new Error('請輸入 6 位數驗證碼');
         await this.sessions.verify(challenge.challenge_id, this.code);
         if (this.destroyed) return;
@@ -53,6 +63,10 @@ export class AdminUnlock implements OnDestroy {
         this.password = '';
         if (result.error) throw new Error(result.error);
         if (this.destroyed) return;
+        if (result.mfaRequired) {
+          this.totpStep.set(true);
+          return;
+        }
         await this.send();
       }
     } catch (error) {
@@ -78,6 +92,8 @@ export class AdminUnlock implements OnDestroy {
   protected restart(): void {
     if (this.busy()) return;
     this.challenge.set(null);
+    this.totpStep.set(false);
+    this.totp = '';
     this.password = '';
     this.code = '';
     this.error.set('');
@@ -120,6 +136,7 @@ export class AdminUnlock implements OnDestroy {
     this.destroyed = true;
     this.password = '';
     this.code = '';
+    this.totp = '';
     if (this.timer) clearInterval(this.timer);
   }
 }

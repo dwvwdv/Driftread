@@ -393,6 +393,17 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版不讀 `runtime.overrides`，回滾後回到只看 `.env`；在後台改過的值不會生效，需要的話寫回 `.env`。
 
+
+## 兩步驟驗證改成依帳號（PR 待定）
+
+沒有 migration 與環境變數，但 API 開始在每個沒有完成兩步驟驗證的請求查 `auth.mfa_factors`，`DATABASE_URL` 一定要能連（缺少或連不上時，已登入的請求回 503）。
+
+1. Supabase Dashboard → Authentication → Multi-Factor：確認 **TOTP (App Authenticator)** 的 Enroll 與 Verify 都開著（新專案預設開）。這個 Supabase 專案也給其他 app 用，開關是整個專案共用。
+2. 照一般順序部署 API 與 frontend。舊版 frontend 沒有驗證碼步驟，所以要一起更新；帳號都還沒開 TOTP 時，新舊版本行為一樣。
+3. 用一般帳號到「帳號安全」開啟兩步驟驗證，登出再登入，確認密碼後會要求 6 位數代碼、錯碼不能登入；在另一個瀏覽器保留的舊 session 會看到「還沒有輸入驗證碼」的提示，個人頁面讀不到資料。
+4. 管理員帳號若也開了，`/manage/login` 會先要驗證器代碼，再寄 Telegram 驗證碼。
+5. 回滾：回到上一版 API 與 frontend 即可，已綁定的 factor 留在 Supabase，舊版不檢查。要讓某個帳號回到只用密碼，在 Supabase Dashboard → Authentication → Users 刪掉它的 factor。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
 正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十六支 migration：`20261030010000_article_ttl` 到 `20261222150000_search_feed`。各支的細節在上方對應段落；這裡只列一次升級的順序。

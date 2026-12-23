@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authClientOptions, signInMessage } from './auth';
+import { authClientOptions, mfaMessage, signInMessage, totpQrSource } from './auth';
 
 describe('authClientOptions', () => {
   it('matches the endpoint, headers and storage key supabase-js used', () => {
@@ -35,3 +35,18 @@ describe('signInMessage', () => {
   });
 });
 
+describe('two-step verification helpers', () => {
+  it('turns raw SVG into an image source and keeps a data URL as it is', () => {
+    expect(totpQrSource('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toBe(
+      'data:image/svg+xml;utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3C%2Fsvg%3E',
+    );
+    expect(totpQrSource('data:image/svg+xml;utf-8,<svg/>')).toBe('data:image/svg+xml;utf-8,<svg/>');
+  });
+
+  it('says MFA failures in the reader language', () => {
+    expect(mfaMessage({ code: 'mfa_verification_failed' })).toContain('驗證碼不正確');
+    expect(mfaMessage({ code: 'insufficient_aal' })).toContain('兩步驟驗證');
+    expect(mfaMessage({ status: 429 })).toBe('嘗試次數太多，請稍後再試');
+    expect(mfaMessage({ message: 'internal' })).toBe('兩步驟驗證失敗，請稍後再試');
+  });
+});
