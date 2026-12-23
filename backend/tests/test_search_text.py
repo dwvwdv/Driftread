@@ -58,3 +58,14 @@ def test_fold_maps_traditional_to_simplified_one_character_each():
 def test_traditional_query_highlights_simplified_text():
     snippet = cjk_snippet("科技爱好者周刊：半导体与密码学", "半導體")
     assert snippet == "科技爱好者周刊：<b>半导体</b>与密码学"
+
+
+def test_title_terms_are_the_matching_words_as_written():
+    from services.search_text import cjk_title_terms
+
+    title = "台湾半导体与密码学：半导体出口"
+    assert cjk_title_terms(title, "半導體 密碼學") == ["半导体", "密码学"]
+    # Written the same as the query: the frontend marks those already.
+    assert cjk_title_terms("半導體產業", "半導體") == []
+    assert cjk_title_terms(None, "半導體") == []
+    assert cjk_title_terms(title, "english") == []

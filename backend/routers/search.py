@@ -17,7 +17,7 @@ from models import (
 )
 from rate_limit import rate_limit
 from rss_parser import _plain_text
-from services.search_text import cjk_snippet, websearch_query
+from services.search_text import cjk_snippet, cjk_title_terms, websearch_query
 from utils import (decode_rank_cursor, encode_rank_cursor, cursor_scope,
                    decode_scoped_cursor, encode_scoped_cursor)
 
@@ -32,6 +32,7 @@ def _with_cjk_snippet(item, text: str | None, q: str):
     """Replace an unmarked ts_headline snippet with one around the CJK match
     (services/search_text.py::cjk_snippet). A snippet that already marks a
     match, such as an English word in the same query, is kept."""
+    item.title_terms = cjk_title_terms(item.title, q)
     if item.snippet and "<b>" in item.snippet:
         return item
     snippet = cjk_snippet(text, q)

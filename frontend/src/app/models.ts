@@ -129,6 +129,8 @@ export interface PaginatedFeedArticles {
 export interface ArticleSearchResult extends ArticleSummary {
   feed_title: string;
   snippet: string | null;
+  /** Title words that matched, as written there (Simplified for a Traditional query). */
+  title_terms?: string[];
   fetched_at: string;
   is_read: boolean;
   is_bookmarked: boolean;
@@ -145,6 +147,8 @@ export interface PaginatedArticleSearchResults {
 export interface FeedSearchResult {
   id: string;
   title: string;
+  /** As on ArticleSearchResult. */
+  title_terms?: string[];
   url: string;
   description: string | null;
   snippet: string | null;

@@ -402,3 +402,20 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2186 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用 migration（部署由使用者決定）
+
+## 階段二九九：繁體查詢也在簡體標題上標出命中的詞（PR_TBD，2026-12-23）
+
+### 為什麼
+
+階段二九八讓繁體查詢找得到簡體文章，摘要片段也會標示，但搜尋結果的標題由前端依查詢詞標示，「半導體」對不上「半导体」，標題看不出為什麼命中
+
+### 做了什麼
+
+- `services/search_text.py` 新增 `cjk_title_terms()`：在 fold 後的標題裡找查詢的中文詞，回傳標題裡的實際寫法（只回寫法與查詢不同的，相同的前端本來就會標）
+- 文章與來源的搜尋結果多一個 `title_terms`（`routers/search.py` 在補 CJK 片段時一併算）
+- 前端搜尋頁把 `title_terms` 和查詢詞一起交給 `markTerms()`；舊 API 沒有欄位時照舊；前端不需要字表
+- FEATURES 更新已知限制
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2188 passed、5 skipped；前端 `ng test` 995 passed、`ng build` 通過；`scripts/check_docs.py` 通過

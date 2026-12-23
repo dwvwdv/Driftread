@@ -280,6 +280,9 @@ class ArticleSearchResult(ArticleSummary):
     is_read: bool = False
     is_bookmarked: bool = False
     rank: float
+    # The words in `title` that matched, as written there (a Traditional query
+    # finds Simplified titles); the frontend marks them.
+    title_terms: list[str] = []
 
 
 class PaginatedArticleSearchResults(BaseModel):
@@ -309,6 +312,8 @@ class FeedSearchResult(BaseModel):
     latest_article_at: datetime | None = None
     last_ok_at: datetime | None = None
     last_fetch_result: dict[str, Any] | None = None
+    # As on ArticleSearchResult.
+    title_terms: list[str] = []
 
 
 class PaginatedFeedSearchResults(BaseModel):

@@ -344,3 +344,12 @@ def test_search_feeds_still_answers_when_the_activity_lookup_fails(client):
     resp = c.get("/api/search/feeds", params={"q": "things"})
     assert resp.status_code == 200
     assert resp.json()["items"][0]["latest_article_at"] is None
+
+
+def test_results_carry_the_title_words_a_traditional_query_matched(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[
+        _article_row(title="台湾半导体产业", summary="简体摘要", snippet="简体摘要"),
+    ])
+    resp = c.get("/api/search/articles", params={"q": "半導體"})
+    assert resp.json()["items"][0]["title_terms"] == ["半导体"]
