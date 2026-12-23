@@ -971,7 +971,7 @@ async def test_refresh_fills_missing_description_and_site_only():
     db = _FakeDB(articles_counts=[0, 1])
     feed = _feed_row(title="T", description=None, website_url=None)
     parsed = _parsed(1)
-    parsed.description = "<p>A  blog &amp; more</p>"
+    parsed.description = "A blog & more"
     parsed.website_url = "https://example.com/"
 
     with (

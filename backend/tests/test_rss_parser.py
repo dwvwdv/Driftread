@@ -870,3 +870,25 @@ def test_untitled_sources_are_named_after_their_site():
 def test_has_title_marks_a_stand_in_source_title():
     assert parse_feed('<rss version="2.0"><channel><title>Named</title></channel></rss>').has_title is True
     assert parse_feed('<rss version="2.0"><channel><link>https://a.example/</link></channel></rss>').has_title is False
+
+
+def test_feed_description_is_plain_text():
+    rss = (
+        '<rss version="2.0"><channel><title>T</title><link>https://example.com/</link>'
+        "<description>&lt;p&gt;Notes  on &amp;amp; about &lt;b&gt;Go&lt;/b&gt;&lt;/p&gt;</description>"
+        "</channel></rss>"
+    )
+    assert parse_feed(rss).description == "Notes on & about Go"
+    atom = (
+        '<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title>'
+        '<subtitle type="html">&lt;em&gt;Weekly&lt;/em&gt; links</subtitle></feed>'
+    )
+    assert parse_feed(atom).description == "Weekly links"
+
+
+def test_feed_description_keeps_angle_brackets_that_are_text():
+    rss = (
+        '<rss version="2.0"><channel><title>T</title>'
+        "<description>Use &lt;p&gt; for paragraphs</description></channel></rss>"
+    )
+    assert parse_feed(rss).description == "Use <p> for paragraphs"
