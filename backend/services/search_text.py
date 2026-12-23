@@ -12,6 +12,8 @@ from __future__ import annotations
 import html
 import re
 
+from services.cjk_fold_data import SIMPLIFIED, TRADITIONAL
+
 _CJK_RANGES = (
     (0x3400, 0x4DBF),
     (0x4E00, 0x9FFF),
@@ -21,6 +23,16 @@ _CJK_RANGES = (
     (0x30A1, 0x30FA),
 )
 _CJK_SINGLES = {0x30FC, 0x3005, 0x3007}  # ー 々 〇
+
+
+_FOLD = str.maketrans(TRADITIONAL, SIMPLIFIED)
+
+
+def cjk_fold(text: str) -> str:
+    """Same output as driftread.cjk_fold(): Traditional characters replaced by
+    Simplified ones, one character for one, so positions in the result match
+    positions in `text`. Search folds both the index and the query."""
+    return text.translate(_FOLD)
 
 
 def is_cjk(ch: str) -> bool:
@@ -68,7 +80,7 @@ def websearch_query(query: str) -> str:
     end, the same as websearch_to_tsquery()."""
     if not any(is_cjk(ch) for ch in query):
         return query
-    parts = query.split('"')
+    parts = cjk_fold(query).split('"')
     for i, part in enumerate(parts):
         if i % 2:
             parts[i] = cjk_bigram_text(part)
@@ -108,7 +120,12 @@ def cjk_snippet(text: str | None, query: str, *, before: int = 30, width: int = 
     terms = cjk_terms(query)
     if not text or not terms:
         return None
-    hits = [text.find(t) for t in terms if t in text]
+    # Match on folded text, mark the original: folding maps one character to
+    # one, so offsets carry over and a Traditional query highlights the
+    # Simplified words it found.
+    folded = cjk_fold(text)
+    terms = sorted({cjk_fold(t) for t in terms}, key=len, reverse=True)
+    hits = [folded.find(t) for t in terms if t in folded]
     if not hits:
         return None
     start = max(0, min(hits) - before)
@@ -117,9 +134,9 @@ def cjk_snippet(text: str | None, query: str, *, before: int = 30, width: int = 
     pattern = re.compile("|".join(map(re.escape, terms)))
     out: list[str] = ["…" if start else ""]
     last = 0
-    for match in pattern.finditer(window):
+    for match in pattern.finditer(folded[start:end]):
         out.append(html.escape(window[last:match.start()], quote=False))
-        out.append(f"<b>{html.escape(match.group(), quote=False)}</b>")
+        out.append(f"<b>{html.escape(window[match.start():match.end()], quote=False)}</b>")
         last = match.end()
     out.append(html.escape(window[last:], quote=False))
     out.append("…" if end < len(text) else "")

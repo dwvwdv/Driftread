@@ -125,3 +125,30 @@ def test_title_matches_rank_above_summary_only_matches(pg_database):
             titles = [r[0] for r in cur.fetchall()]
         assert titles.index("晶片週報") < titles.index("雜誌")
         conn.rollback()
+
+
+def test_python_fold_matches_sql_fold(pg_database):
+    from services.cjk_fold_data import TRADITIONAL
+    from services.search_text import cjk_fold
+
+    with connection(pg_database, "service_role") as conn:
+        # The whole table in one go, plus the ordinary samples.
+        for text in [TRADITIONAL, *SAMPLES]:
+            assert scalar(conn, "SELECT driftread.cjk_fold(%s)", (text,)) == cjk_fold(text), text[:20]
+        assert scalar(conn, "SELECT driftread.cjk_fold(NULL)") is None
+
+
+@pytest.mark.parametrize("query,expected", [
+    ("半導體", 1),      # Traditional query, Simplified article
+    ("半导体", 1),
+    ("臺灣", 1),        # variant form folds too
+    ("密碼學", 1),
+    ("軟件", 0),        # vocabulary differences are out of scope
+])
+def test_traditional_and_simplified_find_each_other(pg_database, query, expected):
+    with connection(pg_database) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM driftread.feeds")
+        _article(conn, "台湾半导体与密码学", "简体中文的摘要")
+        assert _matches(conn, "article", query) == expected
+        conn.rollback()
