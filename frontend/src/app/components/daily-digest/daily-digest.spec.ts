@@ -404,4 +404,26 @@ describe('DailyDigest one row read', () => {
     expect(root.textContent).toContain('這一天的文章都讀過了');
     expect(fixture.componentInstance.result()!.items.length).toBe(3);
   });
+  it('the header button scrolls to the RSS subscription address', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DailyDigest],
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { session: signal({ user: { id: 'a' } }) } },
+        {
+          provide: DigestService,
+          useValue: { get: () => of({ date: '2026-10-09', timezone: 'UTC', items: [], truncated: false }), rss: vi.fn(), rssLink: noLink },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DailyDigest);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const section = el.querySelector<HTMLElement>('#rss-link-section')!;
+    section.scrollIntoView = vi.fn();
+    const button = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('RSS 訂閱網址'))!;
+    button.click();
+    expect(section.scrollIntoView).toHaveBeenCalled();
+  });
 });
