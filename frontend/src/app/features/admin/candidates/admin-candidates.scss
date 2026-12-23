@@ -185,3 +185,11 @@ ob-paginator {
     gap: var(--sp-3);
   }
 }
+
+.agent-wait {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-left: var(--accent-bar) solid var(--warning);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+}
