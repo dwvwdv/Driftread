@@ -421,7 +421,8 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 1. 照一般順序部署 API（開機套用 migration）與 frontend；兩者要一起更新，舊版 frontend 會呼叫已移除的 `/manage/auth/request`。
 2. 用管理員帳號登入前台，帳號選單應出現「後台」；點進去輸入驗證器代碼，進入總覽。一般帳號的選單沒有「後台」，直接開 `/manage` 會看到沒有權限。
 3. ChatGPT 的來源評審 OAuth 同意頁走同一套登入，順手確認一次。
-4. 已登入的舊管理 session 若是 `aal1`（Telegram 時代取得），下一個後台請求會被拒絕，重新從「後台」進入即可。
+4. 要讓其他帳號也能進後台：到後台「設定 → 管理員」以 Email 加入，對方開了兩步驟驗證後就能從前台「後台」進入。
+5. 已登入的舊管理 session 若是 `aal1`（Telegram 時代取得），下一個後台請求會被拒絕，重新從「後台」進入即可。
 
 **回滾**：回到上一版 API 與 frontend 會恢復 Telegram 驗證碼（Vault 設定沒有動）。`admin_users` 表留著不影響舊版。`manage_login_state` 從這一版起不再使用，表先保留。
 

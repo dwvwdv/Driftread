@@ -474,6 +474,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/manage/source-review` | `admin-settings`（`section: review`）| AI 來源評審：引擎、門檻、預算、樣本數與收錄規準 |
 | `/manage/settings` | → `/manage/discovery-profiles` | 舊網址 |
 | `/manage/runtime` | `admin-runtime` | 執行設定：可在後台覆寫的執行期設定，留空沿用 `.env`，見 [執行設定](GLOBAL_SETTINGS.md#執行設定) |
+| `/manage/admins` | `admin-admins` | 管理員名單（標出固定管理員、自己、誰還沒開兩步驟驗證），以 Email 加入既有帳號、確認後移除 |
 | `/manage/mcp-authorize` | `admin-mcp-authorize` | 管理員確認 ChatGPT 來源評審 OAuth 授權；登入回跳保留 request |
 | `/manage/mcp-connections` | `admin-mcp-connections` | 授權期限、使用狀態與撤銷 |
 
@@ -489,6 +490,9 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | Method | Path（`/api` 前綴） | 說明 |
 |--------|---------------------|------|
 | GET | `/manage/auth/access` | 回 `{is_admin}`：登入帳號是否為管理員（`MANAGE_OWNER_USER_ID` 或 `admin_users`），只決定前台要不要顯示「後台」；每 IP 每 60 秒 30 次，`Cache-Control: no-store` |
+| GET | `/manage/auth/admins` | 管理員名單：`user_id`、`email`、`owner`（`MANAGE_OWNER_USER_ID`）、`has_mfa`、`created_at`、`is_me`；只接受後台管理 session，不接受 `ADMIN_API_KEY` |
+| POST | `/manage/auth/admins` | body `{email}`，把已存在的永久帳號加入 `admin_users`（不分大小寫）；找不到 404、已是管理員 409；每 IP 每 60 秒 20 次；只接受後台管理 session |
+| DELETE | `/manage/auth/admins/{user_id}` | 移除管理員，同時刪掉對方的管理 session、撤銷對方的來源評審 OAuth grant；固定管理員與自己不能移除（400）；只接受後台管理 session |
 | POST | `/manage/auth/elevate` | 管理員帳號、`aal2` 的 Supabase session，且 JWT `amr` 有 5 分鐘內的 `totp`，才回傳 8 小時有效的管理 token；帳號沒開兩步驟驗證回 403、代碼太舊回 401；每 IP 每 60 秒 10 次 |
 | POST | `/manage/auth/logout` | 帶已驗證管理員的登入 token，撤銷同 Supabase session 的全部管理 sessions 與來源評審 OAuth grants；`X-Manage-Session` 可省略或已過期 |
 
@@ -547,7 +551,7 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `app_settings` | 20261008034852 | service-only 的型別化版本設定；`discovery.control`、`discovery.profiles`、`source.review`、`article.cap`、`article.ttl`，見 [全域設定](GLOBAL_SETTINGS.md) |
 | `db_maintenance_runs` | 20261210070000 | 管理員執行的 VACUUM／VACUUM FULL 紀錄：表名、動作、狀態、原因碼、前後大小、SQLSTATE；部分唯一索引限一筆 `running`；RLS 零 policy、service-only，保留 180 天；見 [資料庫維護](CRAWLER_OPERATIONS.md#後台量測與人工-vacuum) |
 | `manage_login_state` / `manage_sessions` | 20261012020000 | `manage_login_state` 是舊 Telegram OTP 的狀態，已不再讀寫；`manage_sessions` 存管理 token SHA-256 hash；RLS 無 policy，所有 Data API roles（含 service_role）均撤銷存取，只由 backend 直連 PostgreSQL 使用 |
-| `admin_users` | 20261223140000 | `MANAGE_OWNER_USER_ID` 以外的管理員帳號（`user_id`、`created_at`、`created_by`）；RLS 無 policy，所有 Data API roles 均撤銷存取，只由 backend 直連 PostgreSQL 讀取 |
+| `admin_users` | 20261223140000 | `MANAGE_OWNER_USER_ID` 以外的管理員帳號（`user_id`、`created_at`、`created_by`），在後台「管理員」頁新增與移除；RLS 無 policy，所有 Data API roles 均撤銷存取，只由 backend 直連 PostgreSQL 讀取 |
 | `review_oauth_registration_key` / `review_oauth_clients` / `review_oauth_requests` / `review_oauth_grants` / `review_oauth_codes` / `review_oauth_tokens` | 20261014010000 | 持久 DCR 簽名金鑰、管理員同意後保留的 ChatGPT client、待同意請求、窄權限 grant 與 token hash／重放 fencing；grant／refresh 的 null 到期表示管理員明確設定永久，access 仍短效；匿名 DCR 不新增 client 記錄；RLS 零 policy，撤銷所有 Data API roles，僅 privileged DATABASE_URL 使用 |
 | `feeds` | 001 + 003 + 005 + 006 | RSS 源本體（title / url / category / tags / language / archived_at…）＋健康度欄位 `consecutive_failures`、`last_failure_at`、`last_failure_reason`、`health_score`＋排程欄位 `next_fetch_at`、`fetch_interval_minutes`、`etag`、`last_modified`＋收割游標 `last_harvested_at`、`next_harvest_at`＋`search_vector`（020，generated tsvector，供全文搜尋）＋文章上限覆寫 `article_cap` 與淘汰水位線 `article_cap_evicted_through`（20261022120000） |
 | `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋；`20261210000300` 起只含標題＋摘要前 500 字元＋作者，不含正文） |

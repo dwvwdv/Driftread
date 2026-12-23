@@ -150,3 +150,28 @@ def test_verified_management_auth_reaches_admin_router(api, monkeypatch):
     response = api.get('/api/admin/feeds?page_size=0', headers={'Authorization': 'Bearer user', 'x-manage-session': 'console'})
     assert response.status_code == 422
     assert reached == [('Bearer user', 'console')]
+
+
+def test_admin_list_needs_a_console_session_not_the_machine_key(api, monkeypatch):
+    monkeypatch.setattr(manage, 'list_admins', lambda u: pytest.fail('reached'))
+    assert api.get('/api/manage/auth/admins').status_code == 401
+    assert api.get('/api/manage/auth/admins', headers={'x-api-key': os.environ['ADMIN_API_KEY']}).status_code == 401
+
+
+def test_admin_routes_reach_the_service(api, monkeypatch):
+    me = user()
+    monkeypatch.setattr(manage, 'require_session', lambda auth, token: me)
+    calls = []
+    monkeypatch.setattr(manage, 'list_admins', lambda u: [])
+    monkeypatch.setattr(manage, 'add_admin', lambda u, email: calls.append(email) or {
+        'user_id': str(uuid4()), 'email': email, 'owner': False, 'has_mfa': False,
+        'created_at': None, 'is_me': False})
+    monkeypatch.setattr(manage, 'remove_admin', lambda u, target: calls.append(str(target)))
+    headers = {'Authorization': 'Bearer x', 'x-manage-session': 'console'}
+    assert api.get('/api/manage/auth/admins', headers=headers).json() == []
+    assert api.post('/api/manage/auth/admins', headers=headers, json={'email': 'a@example.com'}).status_code == 201
+    assert api.post('/api/manage/auth/admins', headers=headers, json={'email': 'not an email'}).status_code == 422
+    target = str(uuid4())
+    assert api.delete(f'/api/manage/auth/admins/{target}', headers=headers).status_code == 204
+    assert api.delete('/api/manage/auth/admins/not-a-uuid', headers=headers).status_code == 422
+    assert calls == ['a@example.com', target]

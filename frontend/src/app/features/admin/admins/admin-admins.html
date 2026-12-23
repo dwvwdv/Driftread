@@ -1,0 +1,80 @@
+<ob-page-header kicker="ADMINS" heading="管理員" subtitle="可以進入後台的帳號">
+  <button
+    type="button"
+    class="ob-btn ob-btn--ghost ob-btn--sm"
+    [disabled]="loading() || busy()"
+    (click)="load()"
+  >
+    重新整理
+  </button>
+</ob-page-header>
+<p class="hint">
+  加入的帳號要自己在「帳號安全」開啟兩步驟驗證，才能進入後台。固定管理員由部署設定
+  MANAGE_OWNER_USER_ID 指定，不能在這裡移除。
+</p>
+
+<ob-card heading="加入管理員" meta="ADD">
+  <form class="add" (ngSubmit)="add()">
+    <label class="field">
+      <span class="ob-label">帳號 Email</span>
+      <input
+        class="ob-input"
+        name="email"
+        type="email"
+        autocomplete="off"
+        maxlength="320"
+        [disabled]="busy()"
+        [(ngModel)]="email"
+      />
+    </label>
+    <button type="submit" class="ob-btn ob-btn--primary ob-btn--sm" [disabled]="busy()">
+      加入
+    </button>
+  </form>
+  <p class="hint">只能加入已經存在的帳號；這裡不會建立新帳號。</p>
+</ob-card>
+
+@if (loading()) {
+  <ob-loading label="讀取管理員中" />
+} @else if (failed()) {
+  <ob-empty message="無法讀取管理員名單，請重新整理再試。" />
+} @else {
+  <ul class="accounts" aria-label="管理員名單">
+    @for (account of accounts(); track account.user_id) {
+      <li>
+        <div class="who">
+          <span class="email">{{ account.email || account.user_id }}</span>
+          <span class="tags">
+            @if (account.owner) {
+              <span class="ob-chip">固定管理員</span>
+            }
+            @if (account.is_me) {
+              <span class="ob-chip ob-chip--neutral">你</span>
+            }
+            @if (account.has_mfa) {
+              <span class="ob-chip ob-chip--success">已開兩步驟驗證</span>
+            } @else {
+              <span class="ob-chip ob-chip--warning" data-no-mfa>未開兩步驟驗證，還不能進後台</span>
+            }
+          </span>
+          @if (account.created_at) {
+            <span class="hint">加入於 {{ account.created_at | date: 'yyyy/MM/dd' }}</span>
+          }
+        </div>
+        @if (!account.owner && !account.is_me) {
+          <button
+            type="button"
+            class="ob-btn ob-btn--ghost ob-btn--sm"
+            [disabled]="busy()"
+            [attr.aria-label]="'移除：' + (account.email || account.user_id)"
+            (click)="remove(account)"
+          >
+            移除
+          </button>
+        }
+      </li>
+    } @empty {
+      <li><ob-empty message="目前沒有管理員。" /></li>
+    }
+  </ul>
+}

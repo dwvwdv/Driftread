@@ -386,3 +386,28 @@
 - 前端 `ng test` 1023 passed、`ng build` 通過且沒有樣式預算警告
 - `scripts/check_docs.py` 通過
 - 未驗證：真的 Supabase 專案上的 `aal2`／`amr` 內容與進後台流程（沙箱沒有可登入的瀏覽器 session，也不碰正式環境）
+
+## 階段三〇六：後台新增「管理員」頁，可以加入或移除有後台權限的帳號（PR #368，2026-12-23）
+
+### 為什麼
+
+#367 讓 `driftread.admin_users` 決定誰能進後台，但只能直接改資料庫。使用者說的是「擁有後臺權限的帳號」，這一頁讓管理員自己在後台管理名單。
+
+### 改了什麼
+
+- API：`GET／POST /manage/auth/admins` 與 `DELETE /manage/auth/admins/{user_id}`，只接受後台管理 session，機器 key 不能改名單。
+- 加入：以 Email 找已存在、非匿名的帳號（不分大小寫），不建立帳號；名單會標出還沒開兩步驟驗證、因此還不能進後台的人。
+- 移除：固定管理員與自己不能移除；移除時同一個交易刪掉對方的管理 session，並撤銷對方的 ChatGPT 來源評審連線。
+- 前端 `/manage/admins` 放在側邊欄「設定」組；探測與目錄、MCP 連線換了圖示，讓每項都分得出來。
+
+### 沒做什麼
+
+- 沒有稽核紀錄頁，只保存 `created_by`。
+- 沒有邀請或建立帳號的流程，註冊仍維持關閉。
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2220 passed、5 skipped
+- 前端 `ng test` 1027 passed、`ng build` 通過
+- `scripts/check_docs.py` 通過
+- 未驗證：正式 Supabase 的 `auth.users` 查詢與實際瀏覽器操作（不碰正式環境）

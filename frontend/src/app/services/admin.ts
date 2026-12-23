@@ -139,6 +139,17 @@ export interface ManagementBatch {
 }
 
 /** Management calls carry both the Supabase login and the verified console session. */
+export interface AdminAccount {
+  user_id: string;
+  email: string | null;
+  /** Set by MANAGE_OWNER_USER_ID; cannot be removed here. */
+  owner: boolean;
+  /** Without two-step verification the account cannot enter the console yet. */
+  has_mfa: boolean;
+  created_at: string | null;
+  is_me: boolean;
+}
+
 export interface ReviewQueueCounts {
   pending: number;
   awaiting: number;
@@ -308,6 +319,19 @@ export class AdminService {
         })
         .pipe(map((page) => page.total)),
     }).pipe(catchError(() => of(null)));
+  }
+
+  /** Accounts that may enter the console; the owner comes from MANAGE_OWNER_USER_ID. */
+  admins(): Observable<AdminAccount[]> {
+    return this.get('/manage/auth/admins', '讀取管理員失敗');
+  }
+
+  addAdmin(email: string): Observable<AdminAccount> {
+    return this.post('/manage/auth/admins', { email }, '新增管理員失敗');
+  }
+
+  removeAdmin(userId: string): Observable<void> {
+    return this.del(`/manage/auth/admins/${encodeURIComponent(userId)}`, '移除管理員失敗');
   }
 
   runCycle(): Observable<DiscoveryCycleSummary> {
@@ -616,6 +640,12 @@ export class AdminService {
   ): Observable<T> {
     return this.http
       .post<T>(`${this.base}${path}`, body, { headers: this.headers(), params })
+      .pipe(catchError((e) => this.report(e, context)));
+  }
+
+  private del<T>(path: string, context: string): Observable<T> {
+    return this.http
+      .delete<T>(`${this.base}${path}`, { headers: this.headers() })
       .pipe(catchError((e) => this.report(e, context)));
   }
 
