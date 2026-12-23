@@ -216,7 +216,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend 相關測試通過（envsubst 的案例在本機略過、CI 執行）；以等效的字串替換確認渲染結果金鑰只出現一次且為 ASCII；`scripts/check_docs.py` 通過
 - 正式站在 2026-12-23 以瀏覽器確認 `/api/health`、`/api/feeds`、`/api/search/articles` 與首頁正常；沙箱的網路不允許直接連線正式網址，`smoke_check.py` 未能從這裡執行
 
-## 階段二八一：CHANGELOG 歸檔階段二五一～二七〇（PR_TBD，2026-12-23）
+## 階段二八一：CHANGELOG 歸檔階段二五一～二七〇（PR #343，2026-12-23）
 
 ### 為什麼
 
