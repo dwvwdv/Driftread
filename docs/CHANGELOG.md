@@ -262,7 +262,7 @@
 - backend `pytest`（含真 PostgreSQL）2211 passed、5 skipped；前端 `ng test` 1000 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境 worker 實際讀到後台覆寫（部署由使用者決定）
 
-## 階段三〇一：後台側邊欄分組，儲存與清理工具搬到獨立頁面（PR_TBD，2026-12-23）
+## 階段三〇一：後台側邊欄分組，儲存與清理工具搬到獨立頁面（PR #363，2026-12-23）
 
 ### 為什麼
 
