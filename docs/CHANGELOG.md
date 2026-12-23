@@ -416,3 +416,23 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 ### 驗證
 
 - `scripts/check_docs.py` 通過
+
+## 階段三二九：擴充的設定頁與 popup 顯示目前連線的帳號（PR #391，2026-12-23）
+
+### 為什麼
+
+擴充可以換帳號，但設定頁打開時只預填 API 網址，popup 也看不出同步的是哪個帳號；有兩個帳號的人很難確認現在連的是哪一個。
+
+### 改了什麼
+
+- 連線時記下帳號標示：用 Email 登入就是那個 Email；貼 token 時從 token 的 `email` claim 讀（只解碼不驗證，僅供顯示，`DriftreadOffline.tokenEmail`）。和其他連線資料一樣存在 session storage、中斷連線時清除。
+- 設定頁上方顯示「目前連線：…」或「目前沒有連線帳號」；popup 的「帳號連線」旁顯示同一個標示。
+
+### 沒做什麼
+
+- manifest 版本維持 0.3.0（#380 的版本還沒發布）。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 74 passed（新增設定頁顯示與 `tokenEmail` 測試）
+- `scripts/check_docs.py` 通過

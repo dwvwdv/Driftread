@@ -4,6 +4,12 @@ const tokenEl = document.getElementById('accessToken');
 const emailEl = document.getElementById('email');
 const passwordEl = document.getElementById('password');
 const codeEl = document.getElementById('code');
+const currentEl = document.getElementById('current');
+function showCurrent(cfg) {
+  if (!currentEl) return;
+  const label = cfg?.account ? (cfg.accountLabel || '已連線的帳號') : '';
+  currentEl.textContent = label ? `目前連線：${label}` : '目前沒有連線帳號';
+}
 function clearSecrets() {
   tokenEl.value = '';
   if (passwordEl) passwordEl.value = '';
@@ -21,7 +27,10 @@ function showFeedback(message) {
   savedEl.textContent = message;
   savedEl.hidden = false;
 }
-chrome.storage.session.get(['apiUrl'], cfg => apiUrlEl.value = cfg.apiUrl || '');
+chrome.storage.session.get(['apiUrl', 'account', 'accountLabel'], cfg => {
+  apiUrlEl.value = cfg.apiUrl || '';
+  showCurrent(cfg);
+});
 // Erase legacy admin credentials, which personal reading never needs.
 chrome.storage.sync.remove(['apiKey', 'apiUrl']);
 document.getElementById('disconnect').addEventListener('click', async () => {
@@ -34,7 +43,7 @@ document.getElementById('disconnect').addEventListener('click', async () => {
     if (cleared) await signOut(previous);
   } catch (error) { if (generation === connectionGeneration) showFeedback(error.message); return; }
   if (generation !== connectionGeneration) return;
-  clearSecrets(); showFeedback('已中斷連線並清除離線資料');
+  clearSecrets(); showCurrent(null); showFeedback('已中斷連線並清除離線資料');
 });
 document.getElementById('save').addEventListener('click', async () => {
   const generation = ++connectionGeneration;
@@ -72,7 +81,8 @@ document.getElementById('save').addEventListener('click', async () => {
     auth = email ? await signIn({ apiUrl, email, password, code: codeEl?.value })
       : { accessToken, refreshToken: '', expiresAt: 0, authUrl: '', anonKey: '' };
     if (generation !== connectionGeneration) return;
-    const cfg = { apiUrl, connectionId, ...auth };
+    // Shown in the options page and popup so it is clear which account syncs.
+    const cfg = { apiUrl, connectionId, ...auth, accountLabel: email || DriftreadOffline.tokenEmail(auth.accessToken) };
     const response = await personalRequest('/me/sync', {}, cfg, { candidate: true });
     if (generation !== connectionGeneration || (await connection()).connectionId !== previous.connectionId) return;
     if (!response || typeof response.account_id !== 'string' || !response.account_id ||
@@ -87,7 +97,7 @@ document.getElementById('save').addEventListener('click', async () => {
     // The replaced sign-in's session is no longer used by anything.
     if (previous.refreshToken && previous.refreshToken !== auth.refreshToken) await signOut(previous);
     if (generation !== connectionGeneration) return;
-    clearSecrets(); showFeedback('帳號已連線');
+    clearSecrets(); showCurrent({ account: response.account_id, accountLabel: cfg.accountLabel }); showFeedback('帳號已連線');
   } catch (error) { if (generation === connectionGeneration) showFeedback(error.message); }
   finally { if (auth && !kept) await signOut(auth); }
 });

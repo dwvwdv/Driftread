@@ -35,5 +35,20 @@ const DriftreadOffline = {
       return null;
     }
   },
+  // The account's email from a Supabase access token, only to show which
+  // account is connected. Decoded, never verified: the API checks the token.
+  tokenEmail(token) {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return '';
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(parts[1].length / 4) * 4, '=');
+      const binary = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+      const text = decodeURIComponent(Array.from(binary, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+      const email = JSON.parse(text)?.email;
+      return typeof email === 'string' && email.length <= 254 ? email : '';
+    } catch {
+      return '';
+    }
+  },
 };
 if (typeof module !== 'undefined') module.exports = DriftreadOffline;
