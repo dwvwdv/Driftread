@@ -437,7 +437,7 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - `node --test extension/tests/*.test.js` 74 passed（新增設定頁顯示與 `tokenEmail` 測試）
 - `scripts/check_docs.py` 通過
 
-## 階段三三〇：「生效中的限制與門檻」補上私人 RSS 網址的限流（PR_TBD，2026-12-23）
+## 階段三三〇：「生效中的限制與門檻」補上私人 RSS 網址的限流（PR #392，2026-12-23）
 
 ### 為什麼
 
