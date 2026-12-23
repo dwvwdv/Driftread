@@ -380,7 +380,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2159 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 podcast feed
 
-## 階段二九〇：來源標籤寫入時合併只差大小寫或全半形的重複（PR_TBD，2026-12-23）
+## 階段二九〇：來源標籤寫入時合併只差大小寫或全半形的重複（PR #352，2026-12-23）
 
 ### 為什麼
 
