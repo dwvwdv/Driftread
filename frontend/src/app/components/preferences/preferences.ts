@@ -4,6 +4,7 @@ import { MeService } from '../../services/me';
 import { FeedService } from '../../services/feed';
 import { AuthService } from '../../services/auth';
 import { apiMessage } from '../../shared/http-errors';
+import { LanguageNamePipe } from '../../shared/language-name';
 import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
@@ -24,7 +25,7 @@ import { BrowserSettings } from '../browser-settings/browser-settings';
 @Component({
   selector: 'app-preferences',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ObLoading, ObEmpty, ObError, ObPageHeader, MuteKeywords, BrowserSettings],
+  imports: [RouterLink, LanguageNamePipe, ObLoading, ObEmpty, ObError, ObPageHeader, MuteKeywords, BrowserSettings],
   templateUrl: './preferences.html',
   styleUrl: './preferences.scss',
 })

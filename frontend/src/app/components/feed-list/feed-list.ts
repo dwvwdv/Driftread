@@ -14,6 +14,7 @@ import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObPaginator } from '../../ui/paginator/paginator';
 import { ToastService } from '../../ui/toast/toast';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { LanguageNamePipe } from '../../shared/language-name';
 import { subscriptionHealth } from '../../shared/subscription-health';
 
 /** The feed catalogue. */
@@ -23,6 +24,7 @@ import { subscriptionHealth } from '../../shared/subscription-health';
   imports: [
     DatePipe,
     PlainTextPipe,
+    LanguageNamePipe,
     RouterLink,
     FormsModule,
     ObIcon,

@@ -51,7 +51,7 @@
               [attr.aria-pressed]="selectedLanguages().has(language)"
               (click)="toggleLanguage(language)"
             >
-              {{ language }}
+              {{ language | languageName }}
             </button>
           }
         </div>
