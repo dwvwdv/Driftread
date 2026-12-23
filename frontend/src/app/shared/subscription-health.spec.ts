@@ -114,4 +114,18 @@ describe('subscriptionHealth', () => {
     expect(replacementSearchSite(noSite, subscriptionHealth(noSite, NOW))).toBeNull();
     expect(replacementSearchSite(feed(), null)).toBeNull();
   });
+
+  it('calls a source quiet when its newest article is older than three months', () => {
+    expect(subscriptionHealth(feed({ latest_article_at: daysAgo(89) }), NOW)).toBeNull();
+    const dormant = subscriptionHealth(feed({ latest_article_at: daysAgo(120) }), NOW);
+    expect(dormant?.kind).toBe('quiet');
+    expect(dormant?.detail).toBe('最新一篇是 120 天前，這個來源可能已不再更新。');
+    // A failing fetch still says it is failing, not merely quiet.
+    expect(
+      subscriptionHealth(
+        feed({ latest_article_at: daysAgo(120), last_ok_at: daysAgo(5), last_fetch_result: { outcome: 'http_error', at: daysAgo(0.1), http_status: 404 } }),
+        NOW,
+      )?.kind,
+    ).toBe('failing');
+  });
 });

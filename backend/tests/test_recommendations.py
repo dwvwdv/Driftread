@@ -745,3 +745,16 @@ def test_sources_failing_for_days_only_fill_what_healthy_ones_leave(client):
     ids = _feed_ids(resp.json())
     assert ids[:2] == [hiccup["id"], healthy["id"]]
     assert set(ids[2:]) == {failing["id"], never_ok["id"]}
+
+
+def test_sources_with_nothing_new_for_months_only_fill_what_others_leave(client):
+    from datetime import datetime, timedelta, timezone
+
+    c, mock_db = client
+    now = datetime.now(timezone.utc)
+    dormant = {**_feed_row(), "latest_article_at": (now - timedelta(days=200)).isoformat()}
+    active = {**_feed_row(), "latest_article_at": (now - timedelta(days=3)).isoformat()}
+    mock_db.rpc.side_effect = _sampling_rpc({"unfiltered": [dormant, active]})
+    resp = c.get("/api/recommendations", params={"limit": 2})
+    assert _feed_ids(resp.json()) == [active["id"], dormant["id"]]
+
