@@ -224,6 +224,18 @@ describe('FeedDetail subscribe action', () => {
     expect(lastFixture.nativeElement.querySelector('ob-callout.health').textContent).toContain('取消訂閱');
   });
 
+  it('shows when the newest article landed, and nothing for a source without articles', () => {
+    setup();
+    const latest = () =>
+      Array.from(lastFixture.nativeElement.querySelectorAll('.meta .count') as NodeListOf<HTMLElement>)
+        .map((el) => el.textContent?.trim())
+        .find((text) => text?.startsWith('最新一篇'));
+    expect(latest()).toBeUndefined();
+    lastFixture.componentInstance.articles.set([makeArticle({ published_at: '2026-12-20T10:00:00Z' }), makeArticle({ id: 'b' })]);
+    lastFixture.detectChanges();
+    expect(latest()).toBe('最新一篇 2026-12-20');
+  });
+
   it('names the tab after the feed', () => {
     setup();
     expect(TestBed.inject(Title).getTitle()).toBe(`${feed.title} — 漂流閱讀 Driftread`);

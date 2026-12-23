@@ -37,6 +37,9 @@
           </a>
         }
         <span class="count">{{ f.article_count }} 篇文章</span>
+        @if (latestAt(); as at) {
+          <span class="count">最新一篇 {{ at | date: 'yyyy-MM-dd' }}</span>
+        }
         @if (feedUrl()) {
           <button type="button" class="copy-feed" (click)="copyFeedUrl()">複製 feed 網址</button>
         }
