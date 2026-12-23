@@ -378,6 +378,8 @@ export interface FeedCandidate {
   discovered_at: string;
   last_seen_at: string | null;
   reviewed_at: string | null;
+  /** Newest item titles the probe saw (third-party text); absent from an older API. */
+  sample_titles?: string[];
 }
 
 export interface PaginatedFeedCandidates {

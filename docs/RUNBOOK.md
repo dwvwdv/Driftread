@@ -375,6 +375,12 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版不讀這個設定；若之後在後台存過，`app_settings` 會多一列，舊版的設定 API 只列出已註冊 key，不受影響。
 
+## 候選的最近標題（PR 待定）
+
+`20261223120000_candidate_sample_titles.sql` 由 API 的 migration runner 套用：`discovery_candidates` 新增 `sample_titles text[] NOT NULL DEFAULT '{}'`（最多三筆的 CHECK）。加有預設值的欄位不重寫表，2026-12-23 正式庫約 50 列。新版 worker 寫入候選時會帶這個欄位，所以照一般順序先讓 API 套用 migration 再啟動 worker；舊候選保持空陣列，不回填。沒有新的環境變數或 Dashboard 設定。
+
+**回滾**：舊版程式碼不讀也不寫這個欄位，有預設值，可以直接回滾應用程式。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
 正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十六支 migration：`20261030010000_article_ttl` 到 `20261222150000_search_feed`。各支的細節在上方對應段落；這裡只列一次升級的順序。

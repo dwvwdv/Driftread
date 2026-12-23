@@ -640,3 +640,16 @@ def test_imported_feed_tags_are_normalized():
 
     feed = FeedCreate(title="t", url="https://e.example/feed", tags=["Rust", "rust", "\u202eevil"])
     assert feed.tags == ["Rust", "evil"]
+
+
+def test_record_candidates_keeps_cleaned_sample_titles():
+    from services.feed_discovery import DiscoveryCandidate
+
+    db = FakeDB(discovery_candidates=[], feeds=[])
+    record_candidates(db, _target(), [DiscoveryCandidate(
+        "https://blog.example.org/feed", "A Blog", "https://blog.example.org/",
+        sample_titles=("First post", "\u202eflipped", "", "Third", "Fourth"),
+    )])
+    assert db.rows("discovery_candidates")[0]["sample_titles"] == ["First post", "flipped"]
+    record_candidates(db, _target(), [Found("https://other.example.org/feed", "B", None)])
+    assert db.rows("discovery_candidates")[1]["sample_titles"] == []

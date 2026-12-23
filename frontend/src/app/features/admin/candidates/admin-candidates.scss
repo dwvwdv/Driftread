@@ -73,6 +73,12 @@ p {
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
+.samples {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
 .host,
 .secondary {
   color: var(--text-dim);

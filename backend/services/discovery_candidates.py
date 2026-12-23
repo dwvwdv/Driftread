@@ -201,6 +201,10 @@ def record_candidates(
             "feed_url": feed_url,
             "title": sanitize_text(getattr(candidate, "title", None)),
             "website_url": sanitize_http_url(getattr(candidate, "website_url", None)),
+            "sample_titles": [
+                text for item in list(getattr(candidate, "sample_titles", None) or ())[:3]
+                if (text := sanitize_text(item if isinstance(item, str) else None, 200))
+            ],
             "source_host": source_host,
             "referring_feed_count": target.get("referring_feed_count") or 0,
         }

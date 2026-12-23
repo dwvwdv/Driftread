@@ -89,6 +89,21 @@ describe('AdminCandidates queue paging', () => {
     return { fixture, reader };
   }
 
+  it('lists the newest item titles the probe saw, as text', () => {
+    const withSamples = { ...candidate(1), sample_titles: ['第一篇', '<b>不是標記</b>'] };
+    const { fixture } = setup({
+      items: [withSamples, candidate(2)],
+      total: 2,
+      page: 1,
+      page_size: 20,
+    });
+    const lists = fixture.nativeElement.querySelectorAll('.samples');
+    expect(lists).toHaveLength(1);
+    const items = [...lists[0].querySelectorAll('li')].map((li) => (li as HTMLElement).textContent);
+    expect(items).toEqual(['第一篇', '<b>不是標記</b>']);
+    expect(lists[0].querySelector('b')).toBeNull();
+  });
+
   it('scrolls to recent admissions locally without following the app base URL or reloading the queue', () => {
     const { fixture } = setup({ items: [candidate(1)], total: 1, page: 1, page_size: 20 });
     const region = fixture.nativeElement.querySelector('app-recent-admissions')
