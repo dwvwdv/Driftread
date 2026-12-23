@@ -59,11 +59,40 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      # Without setup-buildx the default docker driver keeps the image in the
+      # local daemon, so it can be started here before anything is pushed and
+      # the push below reuses every cached layer.
+      - name: Build image
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
-          push: ${{ github.event_name == 'push' }}
+          push: false
+          tags: driftread-frontend:ci
+
+      # The container is what fails in production when nginx.conf or the env.js
+      # render script is wrong, and neither runs in `npm test`. The image's own
+      # entrypoint runs the render script before `nginx -t`; nginx resolves
+      # `proxy_pass http://api:8000` at startup, hence the stand-in host.
+      - name: Check the container starts
+        run: |
+          docker run --rm --add-host api:127.0.0.1 \
+            -e SUPABASE_URL=https://example.supabase.co \
+            -e SUPABASE_ANON_KEY=sb_publishable_ci \
+            driftread-frontend:ci nginx -t
+          if docker run --rm --add-host api:127.0.0.1 \
+            -e SUPABASE_URL=https://example.supabase.co \
+            -e SUPABASE_ANON_KEY=sb_secret_ci \
+            driftread-frontend:ci nginx -t; then
+            echo "the render script published a secret key" >&2
+            exit 1
+          fi
+
+      - name: Push
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
           tags: |
             ghcr.io/dwvwdv/driftread-frontend:latest
             ghcr.io/dwvwdv/driftread-frontend:sha-${{ github.sha }}
