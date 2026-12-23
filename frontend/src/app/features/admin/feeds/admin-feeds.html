@@ -15,6 +15,30 @@
     <h2 id="source-form-heading" tabindex="-1">來源設定：{{ feed.title }}</h2>
     <div class="fields">
       <label class="field">
+        <span class="ob-label">名稱</span>
+        <input class="ob-input" name="title" [(ngModel)]="title" maxlength="200" required [disabled]="savingSource()" />
+      </label>
+      <label class="field">
+        <span class="ob-label">分類</span>
+        <input class="ob-input" name="category" [(ngModel)]="category" maxlength="100" list="source-category-options"
+          placeholder="留空表示沒有分類" [disabled]="savingSource()" />
+        <datalist id="source-category-options">
+          @for (option of categoryOptions(); track option) {
+            <option [value]="option"></option>
+          }
+        </datalist>
+      </label>
+      <label class="field">
+        <span class="ob-label">標籤</span>
+        <input class="ob-input" name="tags" [(ngModel)]="tagsText" placeholder="以逗號分隔，例如 AI, 開發" [disabled]="savingSource()" />
+      </label>
+      <label class="field">
+        <span class="ob-label">語言</span>
+        <input class="ob-input" name="language" [(ngModel)]="language" maxlength="20" placeholder="例如 zh、en，留空表示未知"
+          [disabled]="savingSource()" />
+        <span class="hint">語言標錯時在這裡改正，之後的抓取不會覆蓋。</span>
+      </label>
+      <label class="field">
         <span class="ob-label">來源角色</span>
         <select class="ob-select" name="role" [(ngModel)]="sourceRole" [disabled]="savingSource()">
           <option value="normal">一般閱讀</option>

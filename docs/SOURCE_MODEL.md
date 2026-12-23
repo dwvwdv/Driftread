@@ -18,7 +18,7 @@
 管理 API 全部需要 `X-API-Key`：
 
 - `GET /api/admin/feeds`：原有分頁管理目錄，包含所有角色與封存來源；公開 `/feeds` 不能代替此入口。
-- `PATCH /api/admin/feeds/{id}/source`：局部更新 `first_party`、`participation_mode`、`signal_group`、`fulltext_policy`。未帶欄位保留原值，`signal_group: null` 明確清除群組；其他欄位拒絕 null。
+- `PATCH /api/admin/feeds/{id}/source`：局部更新 `title`、`category`、`tags`、`language`、`first_party`、`participation_mode`、`signal_group`、`fulltext_policy`。未帶欄位保留原值，`signal_group`、`category`、`language` 可用 null 明確清除；其他欄位拒絕 null。文字欄位與收錄時一樣經 `sanitize_text()`／`normalize_tags()` 清理；之後的抓取只補空白的名稱、描述與語言，手動改過的值不會被覆蓋。
 - `GET /api/admin/feeds/source-health`：逐頁載入非封存來源，回傳 deterministic source completeness 與 lag。
 
 既有管理 JSON 匯入亦可帶角色 metadata；公開 discover／OPML 匯入不能指定角色。公開匯入透過私有 RPC 插入新來源；URL 已存在時保留人工 metadata，隱藏來源回傳「不可用」，不訂閱、不曝光其 id。

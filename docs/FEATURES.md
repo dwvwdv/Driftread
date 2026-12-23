@@ -386,7 +386,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/admin/feeds/tags/rename` | `{from, to}` 把某個標籤在所有來源改名；改成既有標籤即合併（每個來源只留一份），`to` 留空移除標籤。回 `{updated}` |
 | GET | `/admin/feeds/unhealthy` | 健康度低於門檻的 feed，差的排前面。`threshold` 預設 50、`limit` 預設 200（上限 1000） |
 | GET | `/admin/feeds/archived` | 已封存的 feed，`limit` 預設 200（上限 1000） |
-| PATCH | `/admin/feeds/{feed_id}/source` | 更新來源角色、signal_group、first_party、正文政策與文章上限覆寫 `article_cap`（100–100000，明確 null 改回全域設定）；回傳管理用來源資料；見 [SOURCE_MODEL.md](SOURCE_MODEL.md) |
+| PATCH | `/admin/feeds/{feed_id}/source` | 更新名稱、分類、標籤、語言、來源角色、signal_group、first_party、正文政策與文章上限覆寫 `article_cap`（100–100000，明確 null 改回全域設定）；名稱與標籤拒絕 null，語言須是 `zh`、`en` 這類代碼（`zh-TW` 收斂成 `zh`），null 清除；回傳管理用來源資料；見 [SOURCE_MODEL.md](SOURCE_MODEL.md) |
 | GET | `/admin/feeds/source-health` | 包含沒有近期文章的來源健康快照 |
 
 人工 `/admin/events*`、Story merge 與公開 `/events/{id}` 的契約見 [NON_AI_INTELLIGENCE.md](NON_AI_INTELLIGENCE.md)。`GET /admin/operations` 的佇列、近期工作與失聯／恢復事件見 [BACKGROUND_JOBS.md](BACKGROUND_JOBS.md)。

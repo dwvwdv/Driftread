@@ -340,3 +340,26 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - backend `pytest` 通過（`tests/test_admin_categories.py` 新增 2 個）
 - `ng test` 1042 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三三六：後台可改來源的名稱、分類、標籤與語言（PR_TBD，2026-12-23）
+
+### 為什麼
+
+收錄後就沒有地方改來源的描述欄位：語言標錯（正式環境唯一的來源被標成英文）、分類寫法和目錄其他來源不一致，都只能等下一次匯入或直接改資料庫。#396／#397 的整理工具只能整批改名，修不了單一來源。
+
+### 改了什麼
+
+- `PATCH /api/admin/feeds/{id}/source` 多收 `title`、`category`、`tags`、`language`。文字經 `sanitize_text()`、標籤經 `normalize_tags()`、語言經 `normalize_language_code()`（`zh-TW` → `zh`，不是代碼回 422）；名稱清理後為空回 422。
+- 「信息源管理」的「來源設定」表單多四個欄位，分類提供既有分類的下拉提示，標籤以逗號（含全形逗號、頓號）分隔。
+- 抓取本來就只補空白的名稱與描述，語言只在「存的值等於來源自己宣告、又和內文明顯矛盾」時更正，所以手動改的值會保留。
+
+### 沒做什麼
+
+- 描述（description）與網站網址沒有開放編輯，目前沒有修正的需求。
+- 沒有新增 migration。
+
+### 驗證
+
+- backend `pytest` 通過（`tests/test_admin_feed_lists.py` 新增 3 組）
+- `ng test` 1044 passed、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
