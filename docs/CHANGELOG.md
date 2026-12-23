@@ -447,3 +447,21 @@
 
 - `node --test extension/tests/*.test.js` 72 passed（新增 `sign-in.test.js` 6 個、`options-feedback.test.js` 3 個）
 - `scripts/check_docs.py` 通過
+
+## 階段三一九：升級步驟補上起始來源按鈕與擴充登入的驗收（PR #381，2026-12-23）
+
+### 為什麼
+
+RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部署後的驗收沒有提到後台的「匯入起始來源」與擴充的新登入方式，後者還沒在真 Chrome 驗證過，最需要部署後實際試一次。
+
+### 改了什麼
+
+- RUNBOOK 該段「部署後」加上兩步：目錄很空時按「匯入起始來源」、重新載入擴充並用 Email 登入一次。
+
+### 沒做什麼
+
+- 部署本身仍由使用者決定，這裡只更新文件。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過
