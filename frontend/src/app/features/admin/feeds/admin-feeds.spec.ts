@@ -327,6 +327,18 @@ describe('AdminFeeds active paging', () => {
     expect(form.textContent).toContain('避免重複計算熱度');
   });
 
+  it('offers 來源設定 on archived sources too', () => {
+    const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    const admin = TestBed.inject(AdminService) as unknown as { listArchived: () => unknown };
+    admin.listArchived = () => of([{ ...feed(7), archived: true }]);
+    (fixture.componentInstance as unknown as { onTab: (i: number) => void }).onTab(1);
+    fixture.detectChanges();
+    const labels = [...fixture.nativeElement.querySelectorAll('button[aria-label]')].map((b: Element) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(expect.arrayContaining(['來源設定：信息源 7', '恢復：信息源 7']));
+  });
+
   it('names the source in each row button', () => {
     const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
     const labels = [...fixture.nativeElement.querySelectorAll('button[aria-label]')].map((b: Element) =>
