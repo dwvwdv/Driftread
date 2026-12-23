@@ -390,6 +390,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | Method | 路徑 | 說明 |
 |--------|------|------|
 | POST | `/admin/discovery/targets` | 種子網址進待探測佇列。`urls` 1–500 筆、每筆上限 2048 字。單筆失敗進 `rejected` 陣列而不讓整批失敗；已 `rejected` 的 host **不會**被重新排入 |
+| GET／POST | `/admin/discovery/starter-seeds` | 內建中文起始來源（`backend/seeds/`）的數量與目前使用中來源數；POST 依 URL upsert 這些來源並把網站種子排進待探測佇列，內容只來自 image 內的檔案 |
 | GET | `/admin/discovery/targets` | 分頁列出待探測佇列，可用 `status` 過濾，依證據數排序。`page_size` 上限 200 |
 | PATCH | `/admin/discovery/targets/{id}/block` | 永久封鎖該 host（設為 `rejected`）|
 | GET | `/admin/discovery/candidates` | 候選審核佇列。`status` 預設 `pending`，另支援 `awaiting_human` 最新待複審視圖；`min_referrers` 可過濾證據數 |

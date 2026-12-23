@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { AdminService } from '../../../services/admin';
+import { AdminService, StarterSeedsStatus } from '../../../services/admin';
+import { ConfirmService } from '../../../ui/confirm/confirm';
 import { OperationsStatus, DiscoveryStats, FeedHealthSummary } from '../../../models';
 import { ObCard } from '../../../ui/card/card';
 import { ObIcon } from '../../../ui/icon/icon';
@@ -43,6 +44,7 @@ import { DiscoveryControlPanel } from '../discovery-control/discovery-control';
 export class AdminDashboard implements OnInit {
   private admin = inject(AdminService);
   private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
 
   protected stats = signal<DiscoveryStats | null>(null);
   protected unhealthy = signal<FeedHealthSummary[]>([]);
@@ -54,6 +56,11 @@ export class AdminDashboard implements OnInit {
   protected refreshing = signal(false);
   protected operations = signal<OperationsStatus | null>(null);
   protected operationsLoading = signal(true);
+  /** Shown while the catalog is nearly empty; null when unknown or not worth showing. */
+  protected seeds = signal<StarterSeedsStatus | null>(null);
+  protected seeding = signal(false);
+  /** Below this many active sources the overview offers the bundled starters. */
+  protected readonly smallCatalog = 10;
   private snapshotRequest = 0;
   /** Kinds whose latest run stays visible even when refresh fills the recent list. */
   protected readonly latestKinds = ['retention', 'article_cap', 'article_ttl', 'storage'];
@@ -101,6 +108,11 @@ export class AdminDashboard implements OnInit {
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
+    });
+
+    this.admin.starterSeeds().subscribe({
+      next: (status) => this.seeds.set(status),
+      error: () => this.seeds.set(null),
     });
 
     this.unhealthyFailed.set(false);
@@ -152,6 +164,28 @@ export class AdminDashboard implements OnInit {
         this.load();
       },
       error: () => this.refreshing.set(false),
+    });
+  }
+
+  protected async importSeeds(): Promise<void> {
+    const status = this.seeds();
+    if (!status || this.seeding()) return;
+    const accepted = await this.confirm.ask({
+      heading: '匯入內建的中文起始來源？',
+      body: `會加入 ${status.feeds} 個中文來源（worker 下一輪抓第一批文章），並把 ${status.targets} 個網站排進待探測佇列。已經存在的不會重複建立。`,
+      confirmLabel: '匯入',
+    });
+    if (!accepted) return;
+    this.seeding.set(true);
+    this.admin.importStarterSeeds().subscribe({
+      next: (result) => {
+        this.seeding.set(false);
+        this.toast.success(
+          `已加入或更新 ${result.feeds} 個來源，${result.targets.accepted + result.targets.requeued} 個網站排進探測佇列`,
+        );
+        this.load();
+      },
+      error: () => this.seeding.set(false),
     });
   }
 }

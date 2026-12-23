@@ -24,6 +24,8 @@ ENDPOINTS = [
     ("post", f"{BASE}/sources/reload-defaults", None),
     ("post", f"{BASE}/run", None),
     ("get", f"{BASE}/stats", None),
+    ("get", f"{BASE}/starter-seeds", None),
+    ("post", f"{BASE}/starter-seeds", None),
 ]
 
 
@@ -510,3 +512,44 @@ def test_reload_defaults_reports_how_many_were_loaded(client):
     _fake_db_client(c, FakeDB(discovery_sources=[]))
     body = c.post(f"{BASE}/sources/reload-defaults", headers=KEY).json()
     assert body["loaded"] > 0
+
+
+# ── bundled starter sources ──────────────────────────────────────────────────
+
+def test_starter_seeds_status_counts_bundled_sources_and_catalog(client):
+    import json
+    from pathlib import Path
+    c, db = client
+    db.table.return_value.select.return_value.is_.return_value.execute.return_value = MagicMock(count=1)
+    resp = c.get(f"{BASE}/starter-seeds", headers=KEY)
+    seeds = Path(__file__).resolve().parents[1] / "seeds"
+    feeds = json.loads((seeds / "chinese_feeds.json").read_text(encoding="utf-8"))["feeds"]
+    urls = json.loads((seeds / "chinese_targets.json").read_text(encoding="utf-8"))["urls"]
+    assert resp.status_code == 200
+    assert resp.json() == {"feeds": len(feeds), "targets": len(urls), "catalog_feeds": 1}
+    db.table.assert_called_with("feeds")
+
+
+def test_import_starter_seeds_uses_the_bundled_files_only(client):
+    from models import SeedTargetsResult
+    c, _db = client
+    seen = {}
+
+    def fake_import(body, db):
+        seen["feeds"] = [f.url for f in body.feeds]
+        return [object()] * len(body.feeds)
+
+    async def fake_targets(body, db):
+        seen["urls"] = list(body.urls)
+        return SeedTargetsResult(accepted=len(body.urls), requeued=0, skipped=0)
+
+    with patch("routers.admin_discovery.import_feeds", fake_import), \
+            patch("routers.admin_discovery.seed_targets", fake_targets):
+        # A body is ignored: nothing from the request picks what is imported.
+        resp = c.post(f"{BASE}/starter-seeds", json={"urls": ["https://evil.example/"]}, headers=KEY)
+    assert resp.status_code == 200
+    assert "https://technews.tw/feed/" in seen["feeds"]
+    assert "https://evil.example/" not in seen["urls"]
+    assert resp.json()["feeds"] == len(seen["feeds"])
+    assert resp.json()["targets"]["accepted"] == len(seen["urls"])
+

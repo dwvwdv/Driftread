@@ -4,6 +4,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { AdminDashboard } from './admin-dashboard';
 import { AdminService } from '../../../services/admin';
 import { ToastService } from '../../../ui/toast/toast';
+import { ConfirmService } from '../../../ui/confirm/confirm';
 import { OperationsStatus } from '../../../models';
 
 const operations: OperationsStatus = {
@@ -28,10 +29,12 @@ function dashboard(overrides: Record<string, unknown> = {}) {
             of({ enabled: true, deployment_enabled: true, effective_enabled: true, version: 1 }),
           listUnhealthy: () => of([]),
           operations: () => of(operations),
+          starterSeeds: () => of({ feeds: 5, targets: 4, catalog_feeds: 40 }),
           ...overrides,
         },
       },
-      { provide: ToastService, useValue: {} },
+      { provide: ToastService, useValue: { success: () => {} } },
+      { provide: ConfirmService, useValue: { ask: async () => true } },
     ],
   });
   const fixture = TestBed.createComponent(AdminDashboard);
@@ -274,5 +277,29 @@ describe('AdminDashboard operational snapshots', () => {
     const unknown = dashboard();
     expect(unknown.nativeElement.querySelector('[data-retention="unknown"]')).not.toBeNull();
     expect(unknown.nativeElement.querySelector('[data-retention="disabled"]')).toBeNull();
+  });
+
+  it('offers the bundled starter sources only while the catalog is nearly empty', async () => {
+    expect(dashboard().nativeElement.querySelector('[data-starter-seeds]')).toBeNull();
+    TestBed.resetTestingModule();
+    let imported = 0;
+    const fixture = dashboard({
+      starterSeeds: () => of({ feeds: 5, targets: 4, catalog_feeds: imported ? 6 : 1 }),
+      importStarterSeeds: () => {
+        imported++;
+        return of({ feeds: 5, targets: { accepted: 4, requeued: 0, skipped: 0, rejected: [] } });
+      },
+    });
+    const card = fixture.nativeElement.querySelector('[data-starter-seeds]');
+    expect(card.textContent).toContain('目前只有 1 個使用中的來源');
+    await (fixture.componentInstance as unknown as { importSeeds: () => Promise<void> }).importSeeds();
+    fixture.detectChanges();
+    expect(imported).toBe(1);
+    expect(fixture.nativeElement.textContent).toContain('目前只有 6 個使用中的來源');
+  });
+
+  it('shows no starter card when the status cannot be read', () => {
+    const fixture = dashboard({ starterSeeds: () => throwError(() => new Error('down')) });
+    expect(fixture.nativeElement.querySelector('[data-starter-seeds]')).toBeNull();
   });
 });

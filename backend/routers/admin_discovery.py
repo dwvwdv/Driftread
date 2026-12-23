@@ -1,5 +1,7 @@
 from __future__ import annotations
 import asyncio
+import json
+from pathlib import Path
 
 from uuid import UUID
 
@@ -9,6 +11,7 @@ from supabase import Client
 from database import get_client
 from models import (
     AddSourcesRequest,
+    ImportFeedsRequest,
     ApproveCandidateRequest,
     DiscoveryCycleSummary,
     DiscoverySource,
@@ -25,7 +28,7 @@ from models import (
     SeedTargetsResult,
     UpdateSourceRequest,
 )
-from routers.admin import require_api_key
+from routers.admin import import_feeds, require_api_key
 from services.directory_sources import load_default_sources
 from services.discovery import run_cycle
 from services.discovery_candidates import (
@@ -468,3 +471,41 @@ async def run_discovery_cycle(
 )
 def discovery_stats(db: Client = Depends(get_client)) -> DiscoveryStats:
     return DiscoveryStats(**stats(db))
+
+
+# ── bundled starter sources ──────────────────────────────────────────────────
+# The same two files RUNBOOK tells operators to POST with curl, offered as one
+# button for an empty catalog. Read from the image, never from the request.
+
+_SEEDS = Path(__file__).resolve().parent.parent / "seeds"
+
+
+def _starter_seeds() -> tuple[ImportFeedsRequest, SeedTargetsRequest]:
+    feeds = json.loads((_SEEDS / "chinese_feeds.json").read_text(encoding="utf-8"))
+    targets = json.loads((_SEEDS / "chinese_targets.json").read_text(encoding="utf-8"))
+    return ImportFeedsRequest(**feeds), SeedTargetsRequest(**targets)
+
+
+@router.get("/starter-seeds", dependencies=[Depends(require_api_key)])
+def starter_seeds_status(db: Client = Depends(get_client)) -> dict:
+    """How many bundled starter sources exist, and how big the catalog is now."""
+    feeds, targets = _starter_seeds()
+    result = db.table("feeds").select("id", count="exact", head=True).is_("archived_at", "null").execute()
+    return {
+        "feeds": len(feeds.feeds),
+        "targets": len(targets.urls),
+        "catalog_feeds": getattr(result, "count", None) or 0,
+    }
+
+
+@router.post("/starter-seeds", dependencies=[Depends(require_api_key)])
+async def import_starter_seeds(db: Client = Depends(get_client)) -> dict:
+    """Upsert the bundled Chinese starter feeds and queue their sites for probing.
+
+    Both steps upsert by URL, so pressing it twice changes nothing; feeds are
+    written as due and the worker fetches them on its next tick.
+    """
+    feeds, targets = _starter_seeds()
+    created = await asyncio.to_thread(import_feeds, feeds, db)
+    queued = await seed_targets(targets, db)
+    return {"feeds": len(created), "targets": queued.model_dump()}

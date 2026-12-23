@@ -9,6 +9,30 @@
     重新整理
   </button>
 </ob-page-header>
+@if (seeds(); as s) {
+  @if (s.catalog_feeds < smallCatalog) {
+    <section class="block" data-starter-seeds>
+      <ob-card heading="目錄還很空" meta="START">
+        <p class="hint">
+          目前只有 {{ s.catalog_feeds }} 個使用中的來源，信息源與猜你喜歡會很空。可以先匯入內建的中文起始來源：{{
+            s.feeds
+          }}
+          個來源與 {{ s.targets }} 個待探測網站。
+        </p>
+        <div cardActions>
+          <button
+            type="button"
+            class="ob-btn ob-btn--primary ob-btn--sm"
+            [disabled]="seeding()"
+            (click)="importSeeds()"
+          >
+            {{ seeding() ? '匯入中…' : '匯入起始來源' }}
+          </button>
+        </div>
+      </ob-card>
+    </section>
+  }
+}
 <app-discovery-control (activeChange)="discoveryAllowed.set($event)" />
 
 @if (loading()) {

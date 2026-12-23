@@ -150,6 +150,17 @@ export interface AdminAccount {
   is_me: boolean;
 }
 
+export interface StarterSeedsStatus {
+  feeds: number;
+  targets: number;
+  catalog_feeds: number;
+}
+
+export interface StarterSeedsResult {
+  feeds: number;
+  targets: { accepted: number; requeued: number; skipped: number; rejected: string[] };
+}
+
 export interface ReviewQueueCounts {
   pending: number;
   awaiting: number;
@@ -338,6 +349,15 @@ export class AdminService {
 
   removeAdmin(userId: string): Observable<void> {
     return this.del(`/manage/auth/admins/${encodeURIComponent(userId)}`, '移除管理員失敗');
+  }
+
+  /** Bundled starter sources and the current catalog size, for an empty catalog. */
+  starterSeeds(): Observable<StarterSeedsStatus> {
+    return this.get('/admin/discovery/starter-seeds', '讀取起始來源失敗');
+  }
+
+  importStarterSeeds(): Observable<StarterSeedsResult> {
+    return this.post('/admin/discovery/starter-seeds', {}, '匯入起始來源失敗');
   }
 
   runCycle(): Observable<DiscoveryCycleSummary> {
