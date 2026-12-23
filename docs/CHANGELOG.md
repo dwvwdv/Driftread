@@ -294,7 +294,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 - `node --test extension/tests/*.test.js`（62 passed）；`scripts/check_docs.py` 通過
 - 未驗證：Chrome 實際載入與 popup 畫面
 
-## 階段二六五：匯入時清理 feed 自己的標題與網站網址（PR_TBD，2026-12-23）
+## 階段二六五：匯入時清理 feed 自己的標題與網站網址（PR #327，2026-12-23）
 
 ### 為什麼
 
