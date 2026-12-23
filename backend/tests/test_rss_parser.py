@@ -946,3 +946,21 @@ def test_json_feed_audio_attachment_becomes_a_link():
     first, second = parse_feed(doc).articles
     assert first.content == '<p>Notes</p><p class="enclosure"><a href="https://cdn.pod.example/1.mp3">收聽這一集的音檔</a></p>'
     assert second.content == "<p>No audio</p>"
+
+
+@pytest.mark.parametrize("duration,label", [
+    ("2712", "收聽這一集的音檔（約 45 分鐘）"),
+    ("45:12", "收聽這一集的音檔（約 45 分鐘）"),
+    ("1:02:00", "收聽這一集的音檔（約 62 分鐘）"),
+    ("20", "收聽這一集的音檔（約 1 分鐘）"),
+    ("soon", "收聽這一集的音檔"),
+    ("0", "收聽這一集的音檔"),
+])
+def test_podcast_link_names_the_episode_length(duration, label):
+    rss = (
+        '<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>P</title>'
+        '<item><title>E</title><link>https://p.example/1</link><description>n</description>'
+        f'<itunes:duration>{duration}</itunes:duration>'
+        '<enclosure url="https://p.example/1.mp3" type="audio/mpeg"/></item></channel></rss>'
+    )
+    assert f">{label}</a>" in parse_feed(rss).articles[0].content

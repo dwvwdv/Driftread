@@ -363,3 +363,19 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2153 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 JSON Feed podcast
+
+## 階段二八九：podcast 連結附上這一集大約多長（PR_TBD，2026-12-23）
+
+### 為什麼
+
+階段二八七的「收聽這一集的音檔」看不出長度，讀者點下去前不知道要花多少時間；podcast feed 幾乎都有 `itunes:duration`
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_duration_minutes()`：接受秒數或 `[HH:]MM:SS`，換成四捨五入的分鐘（至少 1 分鐘），格式不對、0 或超過 24 小時就不顯示；RSS 分支把它傳給 `_enclosure_link()`，連結變成「收聽這一集的音檔（約 45 分鐘）」
+- Atom 與 JSON Feed 沒有對應欄位，不動；測試涵蓋三種格式與不合法的值
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2159 passed、5 skipped；`scripts/check_docs.py` 通過
+- 未驗證：實際 podcast feed

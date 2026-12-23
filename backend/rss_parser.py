@@ -272,7 +272,7 @@ _AUDIO_EXTENSIONS = (".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".
 _VIDEO_EXTENSIONS = (".mp4", ".m4v", ".webm", ".mov")
 
 
-def _enclosure_link(url: str | None, mime: str | None) -> str | None:
+def _enclosure_link(url: str | None, mime: str | None, duration: str | None = None) -> str | None:
     """A paragraph linking a podcast episode's audio (or a video file).
 
     Podcast feeds carry the episode itself only as an `<enclosure>` (Atom:
@@ -292,7 +292,24 @@ def _enclosure_link(url: str | None, mime: str | None) -> str | None:
         label = "觀看這一集的影片"
     else:
         return None
+    minutes = _duration_minutes(duration)
+    if minutes:
+        label += f"（約 {minutes} 分鐘）"
     return f'<p class="enclosure"><a href="{html_lib.escape(url, quote=True)}">{label}</a></p>'
+
+
+def _duration_minutes(value: str | None) -> int | None:
+    """Whole minutes (at least 1) from an `itunes:duration`, which is seconds
+    or `[HH:]MM:SS`; None for anything else, or for absurd values."""
+    text = (value or "").strip()
+    if not re.fullmatch(r"\d{1,6}(:\d{1,2}){0,2}", text):
+        return None
+    seconds = 0
+    for part in text.split(":"):
+        seconds = seconds * 60 + int(part)
+    if not 0 < seconds <= 24 * 3600:
+        return None
+    return max(1, round(seconds / 60))
 
 
 def _with_enclosure(content: str | None, summary: str | None, link: str | None, url: str | None) -> str | None:
@@ -476,7 +493,10 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         enclosure = item.find("enclosure")
         if enclosure is not None:
             enclosure_url = enclosure.get("url")
-            content = _with_enclosure(content, summary, _enclosure_link(enclosure_url, enclosure.get("type")), enclosure_url)
+            duration = _text(item.find(_tag(ITUNES_NS, "duration")))
+            content = _with_enclosure(
+                content, summary, _enclosure_link(enclosure_url, enclosure.get("type"), duration), enclosure_url
+            )
         title = title or _fallback_title(summary)
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
