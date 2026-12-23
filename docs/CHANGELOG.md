@@ -320,3 +320,25 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2174 passed、5 skipped；`scripts/check_docs.py` 通過
+
+## 階段二九五：全域設定頁提示哪些探測方向的起始網站還沒加入佇列（PR #357，2026-12-23）
+
+### 為什麼
+
+探測方向的起始網站只在儲存設定時加入待探測佇列，讀取頁面刻意不寫入。正式環境 2026-12-23 查：設定列存在（七組繁中方向、九個網站），但待探測佇列裡沒有任何一個，七組方向都沒在探測，候選全部來自唯一來源的文章外連（多半是英文部落格）。設定頁沒有任何地方看得出這件事
+
+### 做了什麼
+
+- `services/settings.py` 新增 `profile_seed_status()`：讀已儲存的啟用方向，取起始網站的 host（`normalize_host`，略過 denylist），以 `.in_()` 查 `discovery_targets`，回傳 `{enabled_hosts, queued, missing}`；不查 DNS、不寫入
+- `GET /admin/settings/discovery-profile-seeds`（管理權限）
+- 全域設定頁在儲存按鈕上方，有缺的起始網站且沒有未儲存變更時，列出網站並提示按「套用目前設定」；儲存成功後重新讀取，讀取失敗就不顯示
+- GLOBAL_SETTINGS、FEATURES 補上
+
+### 沒做什麼
+
+- 不自動加入佇列：「讀取頁面不會自行寫入」是既有設計，加入佇列仍由管理員按一次
+- 不檢查已加入但被封鎖或已探測完的狀態；那些在待探索來源頁看得到
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2176 passed、5 skipped；前端 `ng test` 992 passed、`ng build` 通過；`scripts/check_docs.py` 通過

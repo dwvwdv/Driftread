@@ -60,6 +60,7 @@ function setup(overrides: Record<string, unknown> = {}) {
             writes.push({ key, value, version });
             return of({ key, value, version: 4, updated_at: null });
           },
+          profileSeedStatus: () => of({ enabled_hosts: 1, queued: 1, missing: [] }),
           ...overrides,
         },
       },
@@ -99,8 +100,8 @@ describe('AdminSettings', () => {
   it('names the profile in each profile button', () => {
     const { fixture } = setup();
     fixture.detectChanges();
-    const labels = [...fixture.nativeElement.querySelectorAll('.profile button[aria-label]')].map((b: Element) =>
-      b.getAttribute('aria-label'),
+    const labels = [...fixture.nativeElement.querySelectorAll('.profile button[aria-label]')].map(
+      (b: Element) => b.getAttribute('aria-label'),
     );
     expect(labels).toEqual(['編輯：中文科學', '停用：中文科學', '刪除：中文科學']);
   });
@@ -371,5 +372,28 @@ describe('AdminSettings source review', () => {
     expect(model.options.length).toBe(1);
     expect(model.options[0].value).toBe('jev-1.13.0');
     expect(fixture.nativeElement.textContent).toContain('目前支援 jev-1.13.0');
+  });
+  it('says which enabled seeds are not queued and reads again after applying', () => {
+    const seedStatus = vi
+      .fn()
+      .mockReturnValueOnce(
+        of({ enabled_hosts: 2, queued: 0, missing: ['technews.tw', 'pansci.asia'] }),
+      )
+      .mockReturnValue(of({ enabled_hosts: 2, queued: 2, missing: [] }));
+    const { fixture, component } = setup({ profileSeedStatus: seedStatus });
+    fixture.detectChanges();
+    const note = fixture.nativeElement.querySelector('[data-seed-status]');
+    expect(note.textContent).toContain('2 個起始網站還沒加入待探測佇列');
+    expect(note.textContent).toContain('technews.tw、pansci.asia');
+    component.saveSettings();
+    fixture.detectChanges();
+    expect(seedStatus).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('[data-seed-status]')).toBeNull();
+  });
+
+  it('shows no seed note when the status cannot be read', () => {
+    const { fixture } = setup({ profileSeedStatus: () => throwError(() => new Error('down')) });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-seed-status]')).toBeNull();
   });
 });

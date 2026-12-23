@@ -8,6 +8,13 @@
     設定已被其他管理者修改。你的變更已保留，請先複製需要保留的內容，再重新載入最新設定。
   </p>
 }
+@if (seedStatus()?.missing?.length && !dirty()) {
+  <p class="seed-status" role="status" data-seed-status>
+    啟用的探測方向有 {{ seedStatus()!.missing.length }} 個起始網站還沒加入待探測佇列（{{
+      seedStatus()!.missing.join('、')
+    }}），這些方向目前不會被探測。按「套用目前設定」加入佇列。
+  </p>
+}
 <div class="save-bar">
   <button
     type="button"
