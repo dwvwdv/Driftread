@@ -557,7 +557,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - 前端 `ng test`（981 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
 
-## 階段二八〇：env.js 不再把金鑰印兩次，RUNBOOK 記下正式網址（PR_TBD，2026-12-23）
+## 階段二八〇：env.js 不再把金鑰印兩次，RUNBOOK 記下正式網址（PR #342，2026-12-23）
 
 ### 為什麼
 
