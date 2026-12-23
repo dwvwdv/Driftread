@@ -10,6 +10,7 @@ from supabase import Client
 
 from database import get_client
 from models import (
+    CategoryRename,
     DiscoverImportRequest,
     Feed,
     AdminFeed,
@@ -353,3 +354,46 @@ def list_archived_feeds(
         .execute()
     )
     return [AdminFeed(**row) for row in result.data]
+
+
+# ── category cleanup ─────────────────────────────────────────────────────────
+# Categories are free text (an import, an approval or a source edit each type
+# one), so one topic drifts into several spellings and splits the catalogue's
+# category filter. These two endpoints let an admin see the spellings and fold
+# one into another. Archived sources are included, so restoring one later does
+# not bring an old spelling back.
+
+_CATEGORY_PAGE = 1000
+
+
+@router.get("/feeds/categories", dependencies=[Depends(_require_api_key)])
+def category_counts(db: Client = Depends(get_client)) -> dict:
+    counts: dict[str, int] = {}
+    offset = 0
+    while True:
+        rows = (db.table("feeds").select("category").not_.is_("category", "null")
+                .order("id").range(offset, offset + _CATEGORY_PAGE - 1).execute()).data or []
+        for row in rows:
+            name = row.get("category")
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        if len(rows) < _CATEGORY_PAGE:
+            break
+        offset += _CATEGORY_PAGE
+    items = sorted(({"category": k, "count": v} for k, v in counts.items()),
+                   key=lambda item: (-item["count"], item["category"]))
+    return {"items": items}
+
+
+@router.post("/feeds/categories/rename", dependencies=[Depends(_require_api_key)])
+def rename_category(body: CategoryRename, db: Client = Depends(get_client)) -> dict:
+    """Rename one category on every source that has it; renaming onto an
+    existing category merges the two. An empty target clears the category."""
+    from services.discovery_candidates import sanitize_text
+
+    target = sanitize_text(body.to, 100) or None
+    if target == body.from_:
+        return {"updated": 0}
+    result = (db.table("feeds").update({"category": target})
+              .eq("category", body.from_).execute())
+    return {"updated": len(result.data or [])}

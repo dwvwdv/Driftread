@@ -1,0 +1,50 @@
+<details class="categories" (toggle)="onToggle($any($event.target).open)">
+  <summary>分類整理</summary>
+  <p class="hint">
+    分類是自由輸入的，同一個主題容易有好幾種寫法，前台的分類篩選就會分散。改成既有的名稱會把兩個分類合併；留空會清除分類。已封存的來源一併處理。
+  </p>
+  @if (loading()) {
+    <ob-loading label="讀取中" />
+  } @else if (failed()) {
+    <ob-error message="無法讀取分類。">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+    </ob-error>
+  } @else if (rows(); as list) {
+    @if (list.length === 0) {
+      <ob-empty message="還沒有任何來源設定分類。" />
+    } @else {
+      <ul class="rows">
+        @for (row of list; track row.category) {
+          <li data-category-row>
+            <span class="name">{{ row.category }}</span>
+            <span class="count">{{ row.count }} 個來源</span>
+            <label class="ob-visually-hidden" [for]="'category-' + $index"
+              >「{{ row.category }}」改成</label
+            >
+            <input
+              class="ob-input"
+              [id]="'category-' + $index"
+              maxlength="100"
+              list="admin-category-options"
+              [placeholder]="row.category"
+              [(ngModel)]="drafts[row.category]"
+            />
+            <button
+              type="button"
+              class="ob-btn ob-btn--ghost ob-btn--sm"
+              [disabled]="busy() !== null || drafts[row.category] === undefined"
+              (click)="rename(row)"
+            >
+              {{ busy() === row.category ? '更新中…' : '套用' }}
+            </button>
+          </li>
+        }
+      </ul>
+      <datalist id="admin-category-options">
+        @for (row of list; track row.category) {
+          <option [value]="row.category"></option>
+        }
+      </datalist>
+    }
+  }
+</details>

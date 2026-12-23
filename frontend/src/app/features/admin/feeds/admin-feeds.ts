@@ -1,3 +1,4 @@
+import { AdminCategories } from '../categories/admin-categories';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -32,7 +33,7 @@ import { clampPage } from '../../../shared/paging';
 @Component({
   selector: 'app-admin-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, FormsModule, ObIcon, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObPaginator, ObTabs],
+  imports: [DatePipe, FormsModule, ObIcon, ObListRow, ObLoading, ObEmpty, ObError, ObPageHeader, ObPaginator, ObTabs, AdminCategories],
   templateUrl: './admin-feeds.html',
   styleUrl: './admin-feeds.scss',
 })
