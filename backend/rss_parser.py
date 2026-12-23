@@ -604,6 +604,17 @@ def _parse_json_feed(text: str) -> ParsedFeed:
                 for part in (_json_str(item.get("content_text")) or "").split("\n\n")
                 if part.strip()
             ) or None
+        # JSON Feed's counterpart of <enclosure>: the first audio or video
+        # attachment, checked like an RSS one.
+        attachments = item.get("attachments") if isinstance(item.get("attachments"), list) else []
+        for attachment in attachments[:10]:
+            if not isinstance(attachment, dict):
+                continue
+            att_url, att_type = _json_str(attachment.get("url")), _json_str(attachment.get("mime_type"))
+            link_html = _enclosure_link(att_url, att_type)
+            if link_html:
+                content = _with_enclosure(content, summary, link_html, att_url)
+                break
         feed.articles.append(ParsedArticle(
             title=_plain_text(_json_str(item.get("title"))) or _fallback_title(summary),
             url=link,

@@ -347,3 +347,19 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2152 passed、5 skipped；前端 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際 podcast feed 與瀏覽器畫面
+
+## 階段二八八：JSON Feed 的音檔附件也變成文章頁連結（PR_TBD，2026-12-23）
+
+### 為什麼
+
+階段二八七處理了 RSS 與 Atom 的附件；JSON Feed 的 podcast 把音檔放在 `attachments`，同樣沒有地方聽
+
+### 做了什麼
+
+- `rss_parser.py` 的 JSON Feed 分支讀 `attachments`（只看前 10 筆、逐筆檢查型別），第一個 http(s) 音檔或影片用 `_enclosure_link()`／`_with_enclosure()` 接在正文最後，規則與 RSS 相同；圖片附件略過，`attachments` 不是陣列時忽略
+- 測試覆蓋跳過圖片、接上音檔與不合法的 `attachments`；CRAWLER_OPERATIONS 補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2153 passed、5 skipped；`scripts/check_docs.py` 通過
+- 未驗證：實際 JSON Feed podcast

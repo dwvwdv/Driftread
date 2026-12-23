@@ -929,3 +929,20 @@ def test_atom_enclosure_link_and_video_by_extension():
     entry = parse_feed(atom).articles[0]
     assert entry.content.endswith('<p class="enclosure"><a href="https://v.example/clip.mp4">觀看這一集的影片</a></p>')
     assert entry.content.startswith("<p>About the clip</p>")
+
+
+def test_json_feed_audio_attachment_becomes_a_link():
+    import json
+    doc = json.dumps({
+        "version": "https://jsonfeed.org/version/1.1", "title": "Pod",
+        "items": [
+            {"id": "1", "url": "https://pod.example/1", "content_text": "Notes",
+             "attachments": [{"url": "https://pod.example/cover.png", "mime_type": "image/png"},
+                             {"url": "https://cdn.pod.example/1.mp3", "mime_type": "audio/mpeg"}]},
+            {"id": "2", "url": "https://pod.example/2", "content_text": "No audio",
+             "attachments": "not a list"},
+        ],
+    })
+    first, second = parse_feed(doc).articles
+    assert first.content == '<p>Notes</p><p class="enclosure"><a href="https://cdn.pod.example/1.mp3">收聽這一集的音檔</a></p>'
+    assert second.content == "<p>No audio</p>"
