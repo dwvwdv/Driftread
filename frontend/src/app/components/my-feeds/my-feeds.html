@@ -109,6 +109,16 @@
         >
           {{ showAttentionOnly() ? '顯示全部來源' : '只看這些來源' }}
         </button>
+        @if (stoppedFeeds().length; as n) {
+          <button
+            type="button"
+            class="ob-btn ob-btn--subtle ob-btn--sm"
+            [disabled]="unsubscribingStopped()"
+            (click)="unsubscribeStopped()"
+          >
+            取消訂閱 {{ n }} 個已停止更新的
+          </button>
+        }
       </div>
     </ob-callout>
   }
