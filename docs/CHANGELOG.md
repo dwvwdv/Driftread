@@ -343,7 +343,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2176 passed、5 skipped；前端 `ng test` 992 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 
-## 階段二九六：宣告成英文的中文部落格改標成中文（PR_TBD，2026-12-23）
+## 階段二九六：宣告成英文的中文部落格改標成中文（PR #358，2026-12-23）
 
 ### 為什麼
 
