@@ -442,6 +442,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **限制**：沒有稽核紀錄頁，只記 `created_by`
 - **測試**：`backend/tests/test_manage_auth_postgres.py` 覆蓋列出、Email 不分大小寫、匿名帳號與不存在的 404、重複 409、固定管理員與自己不能移除、移除後管理 session 消失；`backend/tests/test_manage_auth.py` 覆蓋沒有管理 session（含只帶機器 key）時 401 與參數驗證；前端 `admin-admins.spec.ts`
 
+### #45 — 瀏覽器擴充用帳號登入並自己續期 token（12-23）
+
+- **問題**：擴充只能貼網站的 Access Token，約一小時就過期，使用者得反覆從開發者工具複製 token；複製來的 token 也和網站共用同一個 Supabase session
+- **修法**：設定頁可用 Email、密碼與（開了兩步驟驗證時）驗證碼登入。Supabase 位址與 anon key 只從使用者填的 API 同源 `env.js` 讀，拒絕伺服器金鑰與非 HTTPS（本機除外）；擴充建立**自己的** Supabase session，所以續期不會輪替掉網站的 refresh token。密碼與驗證碼只在當次請求使用，不寫入任何 storage；refresh token 和 access token 一樣只放 `chrome.storage.session`（關閉瀏覽器即清除）。續期由 service worker 的 `refresh` 動作寫入，只接受同一個 connectionId，切換帳號後舊連線的續期會被丟棄；同一輪同步的後續請求改讀最新 token，不重送已用過的 refresh token。續期失敗（session 被登出或撤銷）視同 token 失效，清除該帳號。中斷連線、改連其他帳號或候選登入沒被採用時，對 Supabase 呼叫 `/logout?scope=local` 結束擴充自己的 session（不用預設的 global，避免連網站一起登出）
+- **限制**：開了兩步驟驗證的帳號，候選登入要一次填好驗證碼；擴充 session 在瀏覽器關閉後才失效（伺服器端 refresh token 仍有效到被登出或過期）。Access Token 貼上方式保留作為後備
+- **測試**：`extension/tests/sign-in.test.js`（env.js 解析與伺服器金鑰拒絕、密碼錯誤、兩步驟驗證的 challenge／verify、到期前續期、401 續期重試、撤銷後清除、service worker 拒絕其他連線的續期）、`options-feedback.test.js`（Email 登入不儲存密碼、改用 token 時不留下舊 refresh token 並登出舊 session）
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。

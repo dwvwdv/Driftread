@@ -421,3 +421,29 @@
 
 - `ng test` 1032 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三一八：瀏覽器擴充改用帳號登入並自動續期（PR_TBD，2026-12-23）
+
+### 為什麼
+
+擴充只能貼網站的 Supabase Access Token：要從開發者工具複製，約一小時就過期，開了兩步驟驗證的帳號還得先在網站輸入驗證碼。實際上等於每小時要重新連線一次，離線閱讀與一鍵加入 feed 很難日常使用。
+
+### 改了什麼
+
+- 設定頁新增 Email、密碼與驗證碼欄位；Access Token 收進「改貼 Access Token」作為後備。
+- `offline-client.js`：從 API 同源的 `env.js` 讀 Supabase 位址與 anon key（拒絕伺服器金鑰與非 HTTPS），用密碼登入建立擴充自己的 session；帳號有已驗證的 TOTP 時做 challenge／verify。access token 到期前一分鐘或遇到 401 時用 refresh token 續期一次並重試；續期失敗視同登入失效。同一輪同步的請求改讀最新 token，避免重送已輪替的 refresh token。
+- `storage-coordinator.js` 新增 `refresh` 動作，只更新同一個 connectionId 的 token。
+- 中斷連線、改連其他帳號或候選登入沒被採用時，呼叫 Supabase `/logout?scope=local` 結束擴充自己的 session（預設的 global 會連網站一起登出）；改用 token 連線時會清掉舊的 refresh token。
+- popup 改在 `connectionId` 變更時重繪，續期換 token 不會讓清單閃一下。
+- manifest 版本 0.3.0；README、SECURITY #45、CONSUMPTION_SURFACES、TODO 同步。
+
+### 沒做什麼
+
+- 沒有 OAuth／PKCE：Driftread 目前只有密碼登入。
+- 擴充 session 只在瀏覽器關閉時從本機消失；伺服器端的 refresh token 要等登出或到期。
+- 沒在真 Chrome 與真 Supabase 驗證登入流程（沙箱跑不了瀏覽器擴充）；Supabase Auth 的 REST 呼叫依官方 API 形狀寫，部署後要實際登入一次。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 72 passed（新增 `sign-in.test.js` 6 個、`options-feedback.test.js` 3 個）
+- `scripts/check_docs.py` 通過

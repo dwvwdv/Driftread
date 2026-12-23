@@ -10,7 +10,7 @@ function optionsHarness({ granted = true, request, status = 200, initialSession 
   const html = fs.readFileSync(require.resolve('../options.html'), 'utf8');
   const handlers = {};
   // Read actual initial visibility from the template so text-only updates cannot pass.
-  const elements = Object.fromEntries(['apiUrl', 'accessToken', 'saved', 'disconnect', 'save'].map(id => {
+  const elements = Object.fromEntries(['apiUrl', 'email', 'password', 'code', 'accessToken', 'saved', 'disconnect', 'save'].map(id => {
     const tag = html.match(new RegExp(`<[^>]+\\bid="${id}"[^>]*>`))[0];
     const display = tag.match(/style="[^"]*display\s*:\s*([^;"\s]+)/)?.[1] || '';
     return [id, { value: '', textContent: '', hidden: /\shidden(?:\s|>|=)/.test(tag),
@@ -54,7 +54,8 @@ function optionsHarness({ granted = true, request, status = 200, initialSession 
     fetch: async (url, options) => {
       requests.push({ url, options });
       const body = request ? await request(url, options) : { account_id: 'a', changed: true, cursor: 'one', items: [] };
-      return { status, ok: status < 400, json: async () => body };
+      return { status, ok: status < 400, json: async () => body,
+        text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) };
     },
   });
   installBackground(context.chrome);
@@ -324,5 +325,45 @@ test('a server key pasted as the token is refused before it is stored or sent', 
   assert.deepEqual(h.requests, []);
   assert.equal(h.session.accessToken, undefined);
   assert.equal(h.session.account, undefined);
+});
+
+test('signing in with email and password stores a renewable session, not the password', async () => {
+  const h = optionsHarness({ request: async url => {
+    if (url.endsWith('/env.js')) return "window.__env = { supabaseUrl: 'https://auth.example.test', supabaseAnonKey: 'anon' };";
+    if (url.includes('/auth/v1/token')) {
+      return { access_token: 'signed-in', refresh_token: 'r1', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { factors: [] } };
+    }
+    return { account_id: 'a', changed: true, cursor: 'one', items: [] };
+  } });
+  h.elements.accessToken.value = '';
+  h.elements.email.value = 'me@example.test';
+  h.elements.password.value = 'secret-password';
+  await h.handlers.save();
+  assert.equal(h.visibleMessage(), '帳號已連線');
+  assert.equal(h.session.accessToken, 'signed-in');
+  assert.equal(h.session.refreshToken, 'r1');
+  assert.equal(h.elements.password.value, '');
+  assert.ok(!JSON.stringify(h.session).includes('secret-password'));
+  const sync = h.requests.find(r => r.url.includes('/me/sync'));
+  assert.equal(sync.options.headers.Authorization, 'Bearer signed-in');
+});
+
+test('a token connection replaces a previous sign-in without keeping its refresh token', async () => {
+  const h = optionsHarness({ initialSession: { apiUrl: 'https://example.test/api', accessToken: 'old', refreshToken: 'r-old',
+    authUrl: 'https://auth.example.test', anonKey: 'anon', account: 'a', connectionId: 'old-connection' } });
+  await h.handlers.save();
+  assert.equal(h.visibleMessage(), '帳號已連線');
+  assert.equal(h.session.accessToken, 'token-a');
+  assert.equal(h.session.refreshToken, '');
+  // The replaced sign-in is ended with Supabase.
+  assert.ok(h.requests.some(r => r.url === 'https://auth.example.test/auth/v1/logout?scope=local'));
+});
+
+test('email without a password asks for it before any request', async () => {
+  const h = optionsHarness();
+  h.elements.email.value = 'me@example.test';
+  await h.handlers.save();
+  assert.equal(h.visibleMessage(), '請輸入密碼');
+  assert.equal(h.requests.length, 0);
 });
 

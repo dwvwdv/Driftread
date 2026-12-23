@@ -5,11 +5,12 @@
 ## 安裝與連線
 
 1. 在 Chrome／Edge／Brave 的 `chrome://extensions/` 開啟開發人員模式，載入未封裝的 `extension/`。
-2. 開啟擴充選項，輸入 API URL（例如 `https://driftread.example.com/api`）與目前登入永久使用者的 Supabase access token。帳號開了兩步驟驗證時，要在網站輸入驗證碼之後再複製 token；之前的 token 只完成密碼那一步，API 會拒絕，選項頁會說明原因。
+2. 開啟擴充選項，輸入 API URL（例如 `https://driftread.example.com/api`），再輸入 Driftread 帳號的 Email 與密碼；帳號開了兩步驟驗證時一併填驗證器上的 6 位數代碼。擴充從 API 同源的 `env.js` 讀 Supabase 位址與 anon key，建立自己的登入 session（不影響網站的登入），之後自動續期，關閉瀏覽器前不必重新連線。密碼與驗證碼不會被儲存。
+   - 後備：Email 留空時改用「改貼 Access Token」裡的 token。帳號開了兩步驟驗證時，要在網站輸入驗證碼之後再複製 token；這種連線約一小時後 token 到期，需要重新連線。
 3. 授予該 API 網域權限；API 必須 HTTPS，本機 localhost／127.0.0.1 開發除外。
-4. 按「連線」，取得初始快取；token 到期後重新連線。不要填 Admin API Key 或 service_role key；貼上 service_role／`sb_secret_` key 時設定頁會直接拒絕，不會儲存或送出。
+4. 按「連線」，取得初始快取。不要填 Admin API Key 或 service_role key；貼上 service_role／`sb_secret_` key 時設定頁會直接拒絕，不會儲存或送出。
 
-選項連線會移除舊版同步儲存的 admin credentials。token 僅留在 session storage；關閉 browser session 後需重新連線。斷線會清除本機個人快取。帳號切換及延遲連線回應受到 connectionId／generation 保護。popup 與 options 的個人快取、queue、連線及清除操作都由 background service worker 的單一佇列序列化：在佇列內確認 connectionId，等待 storage 寫入完成才處理下一項，避免 popup 延遲寫入在斷線後恢復私人資料。連線 intent 保存在 session storage，service worker 在等待候選回應時重啟仍可完成連線；較新的候選會取消舊候選的延遲快取 commit。只接受本擴充 popup／options 頁面要求，content script 無法變更私人儲存。儲存失敗會顯示錯誤，不會回報連線或離線操作已成功。
+選項連線會移除舊版同步儲存的 admin credentials。access token 與 refresh token 僅留在 session storage；關閉 browser session 後需重新連線。續期由 service worker 依 connectionId 寫入，切換帳號後舊連線的續期會被丟棄；續期失敗（被登出或撤銷）視同 token 失效。中斷連線或改連其他帳號時，擴充會結束自己的 Supabase session。斷線會清除本機個人快取。帳號切換及延遲連線回應受到 connectionId／generation 保護。popup 與 options 的個人快取、queue、連線及清除操作都由 background service worker 的單一佇列序列化：在佇列內確認 connectionId，等待 storage 寫入完成才處理下一項，避免 popup 延遲寫入在斷線後恢復私人資料。連線 intent 保存在 session storage，service worker 在等待候選回應時重啟仍可完成連線；較新的候選會取消舊候選的延遲快取 commit。只接受本擴充 popup／options 頁面要求，content script 無法變更私人儲存。儲存失敗會顯示錯誤，不會回報連線或離線操作已成功。
 
 browser 重啟後先開 popup 不會刪除待同步操作；未連線或摘要超過 24 小時時不顯示私人文章，保留 queue 等待同帳號重新連線並同步。
 
