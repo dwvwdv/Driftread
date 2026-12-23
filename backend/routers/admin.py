@@ -23,7 +23,7 @@ from models import (
 from rss_parser import fetch_and_parse
 from services.feed_discovery import DiscoveryError, validate_fetch_url
 from services.language import resolve_feed_language
-from services.source_visibility import screen_new_source
+from services.source_visibility import clean_fetched_metadata, screen_new_source
 from utils import escape_postgrest_literal
 from services.feed_refresh import (
     ADMISSION_EXCLUSION_PREFIX,
@@ -224,7 +224,7 @@ async def import_feed_from_url(
             detail=f"Feed duplicates existing source {screened[1]['id']}",
         )
 
-    feed_data = {
+    feed_data = clean_fetched_metadata({
         "title": parsed.title,
         "url": safe_url,
         "description": parsed.description,
@@ -233,7 +233,7 @@ async def import_feed_from_url(
         # Metadata only here — the scheduler picks it up immediately and does
         # the first article fetch.
         "next_fetch_at": datetime.now(timezone.utc).isoformat(),
-    }
+    })
     result = await asyncio.to_thread(
         lambda: db.table("feeds").upsert(feed_data, on_conflict="url").execute()
     )

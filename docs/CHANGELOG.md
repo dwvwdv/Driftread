@@ -293,3 +293,24 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - `node --test extension/tests/*.test.js`（62 passed）；`scripts/check_docs.py` 通過
 - 未驗證：Chrome 實際載入與 popup 畫面
+
+## 階段二六五：匯入時清理 feed 自己的標題與網站網址（PR_TBD，2026-12-23）
+
+### 為什麼
+
+候選審核早就把第三方標題與網址先清理再入庫（SECURITY #5），但 Auto-discover、OPML、後台從網址匯入與排程補標題／網站網址都直接寫入 feed 給的值：標題可帶 bidi override 與零寬字元，網站網址可以是 `javascript:`（OPML 還會退回檔案裡的 `htmlUrl`）。前端擋得住執行，API、MCP 與擴充拿到的仍是原值
+
+### 做了什麼
+
+- 新增 `services/source_visibility.py::clean_fetched_metadata()`：標題套 `sanitize_text()`（清空時退回 feed 網址）、網站網址套 `sanitize_http_url()`
+- `import_readable_source()` 送進 RPC 前一律清理（涵蓋 Auto-discover 與 OPML 匯入），後台從網址匯入也呼叫它
+- `feed_refresh` 的 `_name_untitled_feed`、`_fill_feed_metadata` 改用同兩個函式，移除用不到的 `urlsplit` import
+- SECURITY 新增 #41 並更新「目前的防線總覽」；新增 `test_source_visibility_metadata.py` 與後台匯入的測試
+
+### 沒做的事
+
+- 已存進資料庫的舊值不回頭改；後台 JSON 批次匯入是管理者自己填的欄位，維持原樣
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2136 passed、4 skipped；`scripts/check_docs.py` 通過
