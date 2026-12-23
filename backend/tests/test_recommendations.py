@@ -726,3 +726,22 @@ def test_anonymous_sample_also_puts_empty_sources_last(client):
 
     resp = c.get("/api/recommendations", params={"limit": 2})
     assert _feed_ids(resp.json()) == [readable["id"], empty["id"]]
+
+
+def test_sources_failing_for_days_only_fill_what_healthy_ones_leave(client):
+    from datetime import datetime, timedelta, timezone
+
+    c, mock_db = client
+    now = datetime.now(timezone.utc)
+    failing = {**_feed_row(), "last_fetch_result": {"outcome": "http_error", "http_status": 404},
+               "last_ok_at": (now - timedelta(days=5)).isoformat()}
+    hiccup = {**_feed_row(), "last_fetch_result": {"outcome": "fetch_timeout"},
+              "last_ok_at": (now - timedelta(hours=3)).isoformat()}
+    never_ok = {**_feed_row(), "last_fetch_result": {"outcome": "parse_failed"}, "last_ok_at": None}
+    healthy = {**_feed_row(), "last_fetch_result": {"outcome": "updated"}, "last_ok_at": now.isoformat()}
+    mock_db.rpc.side_effect = _sampling_rpc({"unfiltered": [failing, never_ok, hiccup, healthy]})
+
+    resp = c.get("/api/recommendations", params={"limit": 4})
+    ids = _feed_ids(resp.json())
+    assert ids[:2] == [hiccup["id"], healthy["id"]]
+    assert set(ids[2:]) == {failing["id"], never_ok["id"]}

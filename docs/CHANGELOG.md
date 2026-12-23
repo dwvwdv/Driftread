@@ -468,3 +468,19 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（979 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器操作
+
+## 階段二七五：猜你喜歡也把持續抓取失敗的來源排到最後（PR_TBD，2026-12-23）
+
+### 為什麼
+
+階段二六七把沒有文章的來源排到最後，階段二七〇讓卡片標出抓取失敗；但持續抓取失敗的來源仍照常參與評分，常常被推薦，然後卡片自己標著「抓取失敗」
+
+### 做了什麼
+
+- `routers/recommendations.py` 新增 `_held_back()`：沒有文章，或最近一次抓取失敗（與前端 `subscription-health.ts` 相同的失敗結果）且 2 天以上沒有成功（或從未成功）的列，只用來補足名額
+- 一次失敗但不久前才成功過的來源照常推薦
+- 測試覆蓋失敗多天、從未成功、短暫失敗與健康四種列；FEATURES 的推薦邏輯補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2139 passed、4 skipped；`scripts/check_docs.py` 通過
