@@ -511,6 +511,19 @@ python3.12 -m venv /tmp/deps && /tmp/deps/bin/pip install -r backend/requirement
 
 **映像內容**：`backend/.dockerignore` 排除 `tests/`、`pytest.ini` 與本機快取，映像以 uid 10001 的 `app` 使用者執行。api 與 worker 都不寫檔案系統；若之後要掛 volume 或寫入暫存檔，記得處理權限。
 
+## 更新前端依賴
+
+`frontend/package-lock.json` 決定 CI 與 Docker（`npm ci`）裝到的版本。只升級範圍內的版本時：
+
+```bash
+cd frontend
+npx -y npm@11 install          # 沒有 lockfile 時重新解析；有 lockfile 時用 npx -y npm@11 update
+npx -y npm@11 audit --omit=dev # 正式 bundle 用到的套件應為 0
+npm ci && npm test && npm run build
+```
+
+Node 22 內建的 npm 10.9 在解析 `jsdom` 的選用 peer `@napi-rs/canvas` 時會丟 `Cannot read properties of null (reading 'edgesOut')`，`npm audit fix`、`npm update` 都會失敗，所以解析用 npm 11；產生的 lockfile 仍是 v3，CI 與 Docker 的 npm 10 照常 `npm ci`。執行期套件（`@angular/*`、`@supabase/auth-js`、`rxjs`、`tslib`）的版本要逐一確認，想升級時另開 PR；`npm run build` 的 Initial total 若變大，通常代表其中之一被一起升級了。
+
 ## 回滾
 
 批量清理與待探索管理需先停止舊 worker，再套用 `20261018033131_admin_cleanup.sql` 與 `20261018034910_discovery_control.sql`，然後部署 worker／frontend；MCP 新權限須重新同意。部署順序、可選 key 與資料處置語義見 [後台清理](ADMIN_CLEANUP.md#部署與驗證)。回滾應用不會還原永久刪除資料；保留新 schema 與 migration ledger，勿回放舊 publication view 蓋掉文章暫存條件。
