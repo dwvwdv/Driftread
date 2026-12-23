@@ -320,3 +320,22 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 
 - `ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三二四：加上 robots.txt，個人頁、後台與 API 不給搜尋引擎爬（PR #386，2026-12-23）
+
+### 為什麼
+
+nginx 對不存在的檔案回 `index.html`，所以 `/robots.txt` 一直回 200 的 HTML，爬蟲讀不到任何規則，`/manage`、`/me/*`、`/api/*` 都可能被嘗試索引；#382 的私人 RSS 網址也在 `/api/` 下。
+
+### 改了什麼
+
+- `frontend/public/robots.txt`：允許公開頁面，排除 `/api/`、`/manage`、`/me/`、`/login`。
+
+### 沒做什麼
+
+- 沒有 sitemap。robots.txt 只是請求，不是存取控制；私人網址另有 `X-Robots-Tag: noindex`，個人頁本來就要登入。
+
+### 驗證
+
+- `ng build` 後 `robots.txt` 在輸出目錄
+- `scripts/check_docs.py` 通過
