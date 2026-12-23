@@ -233,3 +233,24 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 ### 驗證
 
 - 與 master 上的原文 diff 只差結尾空行；`scripts/check_docs.py` 通過
+
+## 階段二六二：信息源頁可以複製 feed 網址（PR_TBD，2026-12-23）
+
+### 為什麼
+
+信息源頁只顯示網站首頁網址；想把來源帶到其他 RSS 閱讀器（或手機上的另一個 app）的人拿不到 feed 本身的網址，只能自己去網站找
+
+### 做了什麼
+
+- `feed-detail` 的中繼資料列新增「複製 feed 網址」按鈕，用 `navigator.clipboard` 複製 `feed.url`，成功與失敗都以 toast 告知
+- feed 網址不是 http(s) 時（`isWebUrl()` 不通過）不顯示按鈕
+- spec 覆蓋複製的內容與提示；FEATURES 的 `/feeds/:id` 補上
+
+### 沒做的事
+
+- 沒有加到目錄卡片與猜你喜歡卡片：卡片空間有限，進信息源頁就能複製
+
+### 驗證
+
+- 前端 `ng test`（968 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器的剪貼簿權限

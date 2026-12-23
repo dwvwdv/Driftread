@@ -37,6 +37,9 @@
           </a>
         }
         <span class="count">{{ f.article_count }} 篇文章</span>
+        @if (feedUrl()) {
+          <button type="button" class="copy-feed" (click)="copyFeedUrl()">複製 feed 網址</button>
+        }
         @if (f.language) {
           <a class="count" routerLink="/" [queryParams]="{ language: f.language }" [attr.aria-label]="'信息源目錄裡語言為 ' + f.language + ' 的來源'">{{
             f.language
