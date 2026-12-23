@@ -2,11 +2,22 @@ import { ChangeDetectionStrategy, Component, inject, OnDestroy, signal } from '@
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../services/auth';
-import { ManageSessionService, OtpChallenge } from '../../../services/manage-session';
-import { apiMessage, retryAfterSeconds } from '../../../shared/http-errors';
-import { HttpErrorResponse } from '@angular/common/http';
+import { ManageSessionService } from '../../../services/manage-session';
+import { apiMessage } from '../../../shared/http-errors';
 import { ObIcon } from '../../../ui/icon/icon';
 
+/**
+ * Entering the console: an admin account, then a fresh code from that account's
+ * own authenticator app (Supabase TOTP). Reached from the reader-facing account
+ * menu, so an already signed-in admin skips straight to the code.
+ *
+ * Steps:
+ *  - password: nobody signed in yet
+ *  - code: signed in; a code is needed even for a session that verified earlier,
+ *    because the server only opens the console for a code from the last 5 minutes
+ *  - setup: an admin account without two-step verification; the console stays shut
+ *  - denied: the signed-in account has no console access
+ */
 @Component({
   selector: 'app-admin-unlock',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,119 +35,111 @@ export class AdminUnlock implements OnDestroy {
   protected code = '';
   protected error = signal('');
   protected busy = signal(false);
-  protected challenge = signal<OtpChallenge | null>(null);
-  /** The admin account has two-step verification on: its code comes before Telegram's. */
-  protected totpStep = signal(false);
-  protected totp = '';
-  protected cooldown = signal(0);
-  private timer: ReturnType<typeof setInterval> | null = null;
+  protected step = signal<'loading' | 'password' | 'code' | 'setup' | 'denied'>('loading');
   private destroyed = false;
+
+  constructor() {
+    void this.auth.ready.then(() => this.decide());
+  }
+
+  /** Picks the step for whoever is signed in now. */
+  private async decide(): Promise<void> {
+    if (this.destroyed) return;
+    if (!this.auth.session()) {
+      this.step.set('password');
+      return;
+    }
+    // A session that still owes the code cannot ask the API anything yet.
+    if (this.auth.mfaRequired()) {
+      this.step.set('code');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      if (!(await this.sessions.access())) {
+        if (!this.destroyed) this.step.set('denied');
+        return;
+      }
+      const factors = await this.auth.totpFactors();
+      if (this.destroyed) return;
+      this.step.set(factors.length ? 'code' : 'setup');
+    } catch (error) {
+      if (this.destroyed) return;
+      this.error.set(apiMessage(error, '無法確認後台權限'));
+      this.step.set('password');
+    } finally {
+      this.busy.set(false);
+    }
+  }
 
   protected async submit(): Promise<void> {
     if (this.busy()) return;
     this.error.set('');
-    this.busy.set(true);
-    try {
-      const challenge = this.challenge();
-      if (this.totpStep()) {
-        const verified = await this.auth.verifyTotp(this.totp.trim());
-        if (verified.error) throw new Error(verified.error);
-        if (this.destroyed) return;
-        this.totp = '';
-        this.totpStep.set(false);
-        await this.send();
-      } else if (challenge) {
-        if (!/^[0-9]{6}$/.test(this.code)) throw new Error('請輸入 6 位數驗證碼');
-        await this.sessions.verify(challenge.challenge_id, this.code);
-        if (this.destroyed) return;
-        this.code = '';
-        const redirect = this.route.snapshot.queryParamMap.get('redirect');
-        const safe =
-          redirect && /^\/manage(?:\/|$)/.test(redirect) && !redirect.startsWith('/manage/login')
-            ? redirect
-            : '/manage/dashboard';
-        await this.router.navigateByUrl(safe);
-      } else {
-        if (!this.email || !this.password) throw new Error('請輸入 Email 與密碼');
-        this.sessions.clear();
-        const result = await this.auth.signIn(this.email.trim(), this.password);
-        this.password = '';
-        if (result.error) throw new Error(result.error);
-        if (this.destroyed) return;
-        if (result.mfaRequired) {
-          this.totpStep.set(true);
-          return;
-        }
-        await this.send();
+    if (this.step() === 'password') {
+      if (!this.email || !this.password) {
+        this.error.set('請輸入 Email 與密碼');
+        return;
       }
-    } catch (error) {
-      this.handleError(error);
-    } finally {
+      this.busy.set(true);
+      this.sessions.clear();
+      const result = await this.auth.signIn(this.email.trim(), this.password);
+      this.password = '';
       this.busy.set(false);
+      if (this.destroyed) return;
+      if (result.error) {
+        this.error.set(result.error);
+        return;
+      }
+      await this.decide();
+      return;
     }
-  }
-
-  protected async resend(): Promise<void> {
-    if (this.busy() || this.cooldown() > 0) return;
+    if (this.step() !== 'code') return;
     this.busy.set(true);
-    this.error.set('');
     try {
-      await this.send();
-    } catch (error) {
-      this.handleError(error);
-    } finally {
-      this.busy.set(false);
-    }
-  }
-
-  protected restart(): void {
-    if (this.busy()) return;
-    this.challenge.set(null);
-    this.totpStep.set(false);
-    this.totp = '';
-    this.password = '';
-    this.code = '';
-    this.error.set('');
-  }
-
-  private async send(): Promise<void> {
-    const challenge = await this.sessions.request();
-    if (this.destroyed) return;
-    this.challenge.set(challenge);
-    this.code = '';
-    this.startCooldown(challenge.retry_after);
-  }
-
-  private handleError(error: unknown): void {
-    if (this.destroyed) return;
-    this.error.set(apiMessage(error, '後台登入失敗'));
-    if (error instanceof HttpErrorResponse && error.status === 429) {
-      this.startCooldown(retryAfterSeconds(error, 60));
-    }
-    if (error instanceof HttpErrorResponse && error.status === 401) {
-      this.challenge.set(null);
+      const verified = await this.auth.verifyTotp(this.code.trim());
+      if (this.destroyed) return;
+      if (verified.error) {
+        this.error.set(verified.error);
+        return;
+      }
       this.code = '';
+      if (!(await this.sessions.access())) {
+        if (!this.destroyed) this.step.set('denied');
+        return;
+      }
+      await this.sessions.elevate();
+      if (this.destroyed) return;
+      await this.router.navigateByUrl(this.destination());
+    } catch (error) {
+      if (!this.destroyed) this.error.set(apiMessage(error, '無法進入後台'));
+    } finally {
+      this.busy.set(false);
     }
   }
 
-  private startCooldown(seconds: number): void {
-    if (this.timer) clearInterval(this.timer);
-    const deadline = Date.now() + seconds * 1000;
-    this.cooldown.set(seconds);
-    this.timer = setInterval(() => {
-      this.cooldown.set(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-      if (this.cooldown() === 0 && this.timer) {
-        clearInterval(this.timer);
-        this.timer = null;
-      }
-    }, 1000);
+  /** Signs out so a different account can enter the console. */
+  protected async useAnotherAccount(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.sessions.clear();
+    await this.auth.signOut();
+    this.busy.set(false);
+    if (this.destroyed) return;
+    this.code = '';
+    this.error.set('');
+    this.step.set('password');
+  }
+
+  private destination(): string {
+    const redirect = this.route.snapshot.queryParamMap.get('redirect');
+    return redirect && /^\/manage(?:\/|$)/.test(redirect) && !redirect.startsWith('/manage/login')
+      ? redirect
+      : '/manage/dashboard';
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
     this.password = '';
     this.code = '';
-    this.totp = '';
-    if (this.timer) clearInterval(this.timer);
   }
 }

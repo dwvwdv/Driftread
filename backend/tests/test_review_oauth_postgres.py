@@ -31,7 +31,7 @@ def setup(pg_database,monkeypatch):
             cur.execute("INSERT INTO driftread.manage_sessions(token_hash,user_id,auth_session_id,expires_at) VALUES(%s,%s,%s,now()+interval '1 hour')",(oauth._digest(token),uid,sid))
     conn.close()
     client=oauth.register_client({'client_name':'ChatGPT test','redirect_uris':[CALLBACK]})
-    return AuthUser(uid,session_id=sid),token,client['client_id']
+    return AuthUser(uid,session_id=sid,aal='aal2'),token,client['client_id']
 
 
 def query(sql,params=()):
@@ -70,7 +70,7 @@ def test_owner_telegram_and_explicit_consent(setup):
     assert consent['scope']=='source:review offline_access' and consent['redirect_host']=='chatgpt.com'
     assert consent['client_name']=='ChatGPT test'
     with pytest.raises(HTTPException):
-        oauth.get_consent(rid,AuthUser(str(uuid4()),session_id=setup[0].session_id),setup[1])
+        oauth.get_consent(rid,AuthUser(str(uuid4()),session_id=setup[0].session_id,aal='aal2'),setup[1])
     with pytest.raises(HTTPException):
         oauth.decide_authorization(rid,True,setup[0],'wrong')
     denied=oauth.decide_authorization(rid,False,setup[0],setup[1])
@@ -215,7 +215,7 @@ def test_logout_only_revokes_verified_owner_auth_session(setup,monkeypatch):
     query('INSERT INTO auth.sessions(id,user_id) VALUES(%s,%s)',(other_sid,setup[0].id))
     query("INSERT INTO driftread.manage_sessions(token_hash,user_id,auth_session_id,expires_at) VALUES(%s,%s,%s,now()+interval '1 hour')",
           (oauth._digest(other_token),setup[0].id,other_sid))
-    other=(AuthUser(setup[0].id,session_id=other_sid),other_token,setup[2])
+    other=(AuthUser(setup[0].id,session_id=other_sid,aal='aal2'),other_token,setup[2])
     preserved=exchange(other)
     # An unrelated owner can have historical grants after a configuration
     # change; logout must not touch those records either.
@@ -224,12 +224,13 @@ def test_logout_only_revokes_verified_owner_auth_session(setup,monkeypatch):
     query('INSERT INTO auth.sessions(id,user_id) VALUES(%s,%s)',(unrelated_sid,other_uid))
     query("INSERT INTO driftread.manage_sessions(token_hash,user_id,auth_session_id,expires_at) VALUES(%s,%s,%s,now()+interval '1 hour')",
           (oauth._digest('unrelated'),other_uid,unrelated_sid))
-    unrelated=(AuthUser(other_uid,session_id=unrelated_sid),'unrelated',setup[2])
+    unrelated=(AuthUser(other_uid,session_id=unrelated_sid,aal='aal2'),'unrelated',setup[2])
     with monkeypatch.context() as owner_config:
         owner_config.setenv('MANAGE_OWNER_USER_ID',other_uid)
         exchange(unrelated)
-    with pytest.raises(HTTPException):
-        manage_auth.revoke(unrelated[0],None)
+    # A former admin may still log itself out (manage_auth.revoke does not
+    # require admin); that is covered in test_manage_auth_postgres.py. Here the
+    # point is that the owner's logout leaves the other account alone.
     assert oauth.validate_access_token(current['access_token'])
     # Even another login's elevated token cannot redirect logout's scope.
     manage_auth.revoke(setup[0],other_token)

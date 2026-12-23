@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router, UrlTree } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -5,30 +6,41 @@ import { vi, Mock } from 'vitest';
 import { AdminUnlock } from './admin-unlock';
 import { AuthService } from '../../../services/auth';
 import { ManageSessionService } from '../../../services/manage-session';
+
 interface Page {
   email: string;
   password: string;
   code: string;
   submit(): Promise<void>;
-  resend(): Promise<void>;
-  challenge(): { challenge_id: string } | null;
-  busy(): boolean;
+  useAnotherAccount(): Promise<void>;
+  step(): string;
   error(): string;
 }
-describe('management password and Telegram login', () => {
+
+describe('console entry with the account two-step code', () => {
+  let session: ReturnType<typeof signal<{ user: { id: string } } | null>>;
+  let mfaRequired: ReturnType<typeof signal<boolean>>;
   let signIn: ReturnType<typeof vi.fn>;
   let verifyTotp: ReturnType<typeof vi.fn>;
-  let request: ReturnType<typeof vi.fn>;
-  let verify: ReturnType<typeof vi.fn>;
+  let totpFactors: ReturnType<typeof vi.fn>;
+  let signOut: ReturnType<typeof vi.fn>;
+  let access: ReturnType<typeof vi.fn>;
+  let elevate: ReturnType<typeof vi.fn>;
   let navigate: Mock<(url: string | UrlTree) => Promise<boolean>>;
   let redirect: string;
+
   beforeEach(() => {
-    signIn = vi.fn().mockResolvedValue({ error: null });
+    session = signal(null);
+    mfaRequired = signal(false);
+    signIn = vi.fn(async () => {
+      session.set({ user: { id: 'owner' } });
+      return { error: null, mfaRequired: false };
+    });
     verifyTotp = vi.fn().mockResolvedValue({ error: null });
-    request = vi
-      .fn()
-      .mockResolvedValue({ challenge_id: 'challenge', expires_in: 300, retry_after: 60 });
-    verify = vi.fn().mockResolvedValue(undefined);
+    totpFactors = vi.fn().mockResolvedValue([{ id: 'f1', createdAt: '2026-12-01T00:00:00Z' }]);
+    signOut = vi.fn(async () => session.set(null));
+    access = vi.fn().mockResolvedValue(true);
+    elevate = vi.fn().mockResolvedValue(undefined);
     navigate = vi.fn<(url: string | UrlTree) => Promise<boolean>>().mockResolvedValue(true);
     redirect = '/manage/feeds';
     TestBed.resetTestingModule();
@@ -36,8 +48,21 @@ describe('management password and Telegram login', () => {
       imports: [AdminUnlock],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { isConfigured: () => true, signIn, verifyTotp } },
-        { provide: ManageSessionService, useValue: { request, verify, clear: vi.fn() } },
+        {
+          provide: AuthService,
+          useValue: {
+            isConfigured: () => true,
+            ready: Promise.resolve(),
+            session,
+            mfaRequired,
+            userEmail: 'owner@example.com',
+            signIn,
+            verifyTotp,
+            totpFactors,
+            signOut,
+          },
+        },
+        { provide: ManageSessionService, useValue: { access, elevate, clear: vi.fn() } },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -52,85 +77,98 @@ describe('management password and Telegram login', () => {
     });
     TestBed.inject(Router).navigateByUrl = (url) => navigate(url);
   });
-  function setup() {
+
+  async function setup() {
     const fixture = TestBed.createComponent(AdminUnlock);
+    fixture.detectChanges();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
     fixture.detectChanges();
     const page = fixture.componentInstance as unknown as Page;
     page.email = 'owner@example.com';
     page.password = 'test-password';
     return { fixture, page };
   }
-  it('does not navigate until both the password and OTP succeed', async () => {
-    const { page } = setup();
+
+  it('signs in, then needs a fresh authenticator code before opening the console', async () => {
+    const { page } = await setup();
+    expect(page.step()).toBe('password');
     await page.submit();
     expect(signIn).toHaveBeenCalledWith('owner@example.com', 'test-password');
     expect(page.password).toBe('');
-    expect(request).toHaveBeenCalledOnce();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(page.step()).toBe('code');
+    expect(elevate).not.toHaveBeenCalled();
     page.code = '012345';
     await page.submit();
-    expect(verify).toHaveBeenCalledWith('challenge', '012345');
+    expect(verifyTotp).toHaveBeenCalledWith('012345');
+    expect(elevate).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('/manage/feeds');
   });
-  it('does not send OTP after an incorrect password', async () => {
-    signIn.mockResolvedValue({ error: '密碼錯誤' });
-    const { page } = setup();
-    await page.submit();
-    expect(request).not.toHaveBeenCalled();
-    expect(page.error()).toBe('密碼錯誤');
-    expect(page.busy()).toBe(false);
-  });
-  it('keeps the challenge after an incorrect code', async () => {
-    const { page } = setup();
-    await page.submit();
-    page.code = '123456';
-    verify.mockRejectedValue(
-      new HttpErrorResponse({ status: 403, error: { detail: '驗證碼錯誤' } }),
-    );
-    await page.submit();
-    expect(page.challenge()).not.toBeNull();
-    expect(page.error()).toBe('驗證碼錯誤');
-    expect(navigate).not.toHaveBeenCalled();
-  });
-  it('prevents resending before the cooldown elapses', async () => {
-    const { page } = setup();
-    await page.submit();
-    await page.resend();
-    expect(request).toHaveBeenCalledOnce();
-  });
-  it('returns to the original OAuth request after Telegram verification', async () => {
-    redirect = '/manage/mcp-authorize?request=opaque-request';
-    const { page } = setup();
-    await page.submit();
-    page.code = '123456';
-    await page.submit();
-    expect(navigate).toHaveBeenCalledWith(redirect);
-  });
-  it('rejects redirects outside /manage', async () => {
-    redirect = '/manage-attacker';
-    const { page } = setup();
-    await page.submit();
-    page.code = '123456';
-    await page.submit();
-    expect(navigate).toHaveBeenCalledWith('/manage/dashboard');
+
+  it('starts at the code for an admin who is already signed in', async () => {
+    session.set({ user: { id: 'owner' } });
+    const { page } = await setup();
+    expect(page.step()).toBe('code');
+    expect(signIn).not.toHaveBeenCalled();
   });
 
-  it('asks for the account authenticator code before sending the Telegram code', async () => {
-    signIn.mockResolvedValue({ error: null, mfaRequired: true });
-    const { page } = setup();
-    const unlock = page as unknown as Page & { totp: string; totpStep(): boolean };
-    await page.submit();
-    expect(unlock.totpStep()).toBe(true);
-    expect(request).not.toHaveBeenCalled();
-    verifyTotp.mockResolvedValueOnce({ error: '驗證碼不正確' });
-    unlock.totp = '111111';
+  it('keeps the console shut on a wrong code', async () => {
+    session.set({ user: { id: 'owner' } });
+    verifyTotp.mockResolvedValue({ error: '驗證碼不正確' });
+    const { page } = await setup();
+    page.code = '000000';
     await page.submit();
     expect(page.error()).toContain('驗證碼不正確');
-    expect(request).not.toHaveBeenCalled();
-    unlock.totp = '222222';
+    expect(elevate).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('sends an admin without two-step verification to set it up', async () => {
+    session.set({ user: { id: 'owner' } });
+    totpFactors.mockResolvedValue([]);
+    const { fixture, page } = await setup();
+    expect(page.step()).toBe('setup');
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('a[href="/me/security"]')).not.toBeNull();
+    expect(element.querySelector('button[type="submit"]')).toBeNull();
+  });
+
+  it('says when the signed-in account has no access, and can switch account', async () => {
+    session.set({ user: { id: 'reader' } });
+    access.mockResolvedValue(false);
+    const { page } = await setup();
+    expect(page.step()).toBe('denied');
+    expect(totpFactors).not.toHaveBeenCalled();
+    await page.useAnotherAccount();
+    expect(signOut).toHaveBeenCalled();
+    expect(page.step()).toBe('password');
+  });
+
+  it('asks for the owed code first when the session has not verified yet', async () => {
+    session.set({ user: { id: 'owner' } });
+    mfaRequired.set(true);
+    const { page } = await setup();
+    expect(page.step()).toBe('code');
+    expect(access).not.toHaveBeenCalled();
+  });
+
+  it('shows the server reason when opening the console fails', async () => {
+    session.set({ user: { id: 'owner' } });
+    elevate.mockRejectedValue(
+      new HttpErrorResponse({ status: 401, error: { detail: '請重新輸入驗證器上的代碼再進入後台' } }),
+    );
+    const { page } = await setup();
+    page.code = '012345';
     await page.submit();
-    expect(verifyTotp).toHaveBeenLastCalledWith('222222');
-    expect(request).toHaveBeenCalledOnce();
-    expect(page.challenge()).not.toBeNull();
+    expect(page.error()).toContain('請重新輸入驗證器上的代碼');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('only returns to console pages after entering', async () => {
+    session.set({ user: { id: 'owner' } });
+    redirect = 'https://evil.example/manage';
+    const { page } = await setup();
+    page.code = '012345';
+    await page.submit();
+    expect(navigate).toHaveBeenCalledWith('/manage/dashboard');
   });
 });

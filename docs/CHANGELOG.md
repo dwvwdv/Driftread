@@ -359,3 +359,30 @@
 - 前端 `ng test` 1020 passed、`ng build` 通過且沒有樣式預算警告
 - `scripts/check_docs.py` 通過
 - 未驗證：真的 Supabase 專案上的 TOTP 綁定與驗證、Dashboard 的 MFA 開關（沙箱沒有可登入的瀏覽器 session，也不碰正式環境）
+
+## 階段三〇五：有後台權限的帳號從前台直接進後台，改用帳號自己的驗證器代碼取代 Telegram（PR_TBD，2026-12-23）
+
+### 為什麼
+
+使用者的第三項改進：「擁有後臺權限的帳號，應該要可以在前台直接切入後台；2FA 的驗證也需要改成根據帳號來做」。上一個 PR（#366）讓每個帳號都能開驗證器 App 的兩步驟驗證，這個 PR 把後台接上去。使用者確認了做法：後台權限要求帳號自己開了兩步驟驗證，不保留只用密碼進後台的路徑。
+
+### 改了什麼
+
+- 新 migration `20261223140000_admin_accounts.sql`：`driftread.admin_users`（RLS 零 policy、撤銷所有 Data API roles）。管理員是 `MANAGE_OWNER_USER_ID`（一定是）或名單裡的帳號。
+- `services/manage_auth.py` 改寫：`admin()` 確認是管理員且 session 是 `aal2`；`elevate()` 另要求 JWT `amr` 有 5 分鐘內的 `totp`，才發 8 小時的管理 session。`require_session` 與來源評審 OAuth 同意都改用 `admin()`，每個後台請求重新確認，被移除的管理員或已不是 `aal2` 的 session 立即失效。登出不要求仍是管理員。
+- API：新增 `GET /manage/auth/access`（`{is_admin}`）與 `POST /manage/auth/elevate`；移除 `/manage/auth/request`、`/verify` 與 Vault／pg_net 的 Telegram 送信。
+- 前台：有後台權限的帳號在帳號選單與行動版選單看到「後台」。
+- `/manage/login` 改寫：未登入先帳密登入；已登入的管理員直接到輸入代碼；每次進後台都要求一組新的代碼；沒開兩步驟驗證的管理員帶到「帳號安全」；沒有權限的帳號顯示無權限；可以改用其他帳號。
+
+### 沒做什麼
+
+- 新增、移除管理員的後台頁面留給下一個 PR；目前 `admin_users` 只能直接在資料庫新增。
+- `manage_login_state` 表不再使用但先保留，不在這個 PR 刪表。
+- Supabase Vault 裡的 Telegram 設定沒有動（其他 app 也在用）。
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2215 passed、5 skipped（Telegram OTP 相關測試改寫成依帳號的版本）
+- 前端 `ng test` 1023 passed、`ng build` 通過且沒有樣式預算警告
+- `scripts/check_docs.py` 通過
+- 未驗證：真的 Supabase 專案上的 `aal2`／`amr` 內容與進後台流程（沙箱沒有可登入的瀏覽器 session，也不碰正式環境）

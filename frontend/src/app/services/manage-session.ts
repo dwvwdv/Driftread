@@ -11,11 +11,6 @@ interface ManagementSession {
   userId: string;
   authSessionId: string;
 }
-export interface OtpChallenge {
-  challenge_id: string;
-  expires_in: number;
-  retry_after: number;
-}
 
 @Injectable({ providedIn: 'root' })
 export class ManageSessionService {
@@ -55,19 +50,35 @@ export class ManageSessionService {
     };
   }
 
-  async request(): Promise<OtpChallenge> {
-    return firstValueFrom(
-      this.http.post<OtpChallenge>(`${this.base}/request`, {}, { headers: this.headers() }),
-    );
+  /**
+   * Whether the signed-in account may enter the console. Quiet on failure: the
+   * answer only decides whether to offer the entry.
+   */
+  async access(): Promise<boolean> {
+    if (!this.auth.accessToken) return false;
+    try {
+      const result = await firstValueFrom(
+        this.http.get<{ is_admin: boolean }>(`${this.base}/access`, {
+          headers: { Authorization: `Bearer ${this.auth.accessToken}` },
+        }),
+      );
+      return result.is_admin === true;
+    } catch {
+      return false;
+    }
   }
 
-  async verify(challenge: string, code: string): Promise<void> {
+  /**
+   * Enters the console. The server wants an admin account whose session passed
+   * its own two-step verification with a code from the last five minutes.
+   */
+  async elevate(): Promise<void> {
     const identity = this.identity();
     if (!identity) throw new Error('請先登入');
     const result = await firstValueFrom(
       this.http.post<{ token: string; expires_at: string }>(
-        `${this.base}/verify`,
-        { challenge_id: challenge, code },
+        `${this.base}/elevate`,
+        {},
         { headers: this.headers() },
       ),
     );

@@ -4,13 +4,14 @@ import { Component } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { OfflineReadingService } from '../../offline/offline-reading';
 import { AuthService } from '../../services/auth';
+import { ManageSessionService } from '../../services/manage-session';
 import { ReadingProgressService } from '../../services/reading-progress';
 import { RecentSearches } from '../../services/recent-searches';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { PublicLayout } from './public-layout';
 
 describe('PublicLayout offline integration', () => {
-  function setup() {
+  function setup(isAdmin = false) {
     const calls: string[] = [];
     const offline = {
       online: signal(true),
@@ -31,6 +32,7 @@ describe('PublicLayout offline integration', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: auth },
+        { provide: ManageSessionService, useValue: { access: async () => isAdmin } },
         { provide: OfflineReadingService, useValue: offline },
         { provide: ReadingStreamService, useValue: { totalUnread: signal(0) } },
         { provide: ReadingProgressService, useValue: { forget: (owner: string) => void calls.push(`forget:${owner}`) } },
@@ -71,6 +73,18 @@ describe('PublicLayout offline integration', () => {
     expect(banner.querySelector('a')?.getAttribute('href')).toContain('/login');
   });
 
+  it('offers the console only to accounts that may enter it', async () => {
+    for (const isAdmin of [false, true]) {
+      const { fixture, el } = setup(isAdmin);
+      await Promise.resolve();
+      await Promise.resolve();
+      (el.querySelector('.account-trigger') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const link = el.querySelector('#account-menu a[href="/manage"]');
+      expect(link === null).toBe(!isAdmin);
+    }
+  });
+
   it('links the account security page from the account menu', () => {
     const { fixture, el } = setup();
     (el.querySelector('.account-trigger') as HTMLButtonElement).click();
@@ -90,6 +104,7 @@ describe('PublicLayout focus on navigation', () => {
           { path: 'b', component: BlankPage },
         ]),
         { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
+        { provide: ManageSessionService, useValue: { access: async () => false } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
@@ -133,6 +148,7 @@ describe('PublicLayout current page in the nav', () => {
       providers: [
         provideRouter([{ path: 'search', component: BlankPage }]),
         { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
+        { provide: ManageSessionService, useValue: { access: async () => false } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
@@ -158,6 +174,7 @@ describe('PublicLayout / shortcut', () => {
       providers: [
         provideRouter([{ path: 'search', component: BlankPage }]),
         { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
+        { provide: ManageSessionService, useValue: { access: async () => false } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },

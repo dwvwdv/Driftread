@@ -272,7 +272,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 ## 3. API 端點
 
-所有端點前綴 `/api`。認證欄位：**公開** = 無需認證；**用戶** = 需 `Authorization: Bearer <Supabase JWT>`，帳號開了兩步驟驗證時 token 必須是 `aal2`，否則回 401 `這個帳號已開啟兩步驟驗證，請先完成驗證`；**Admin** = 瀏覽器需 Supabase Bearer token + `X-Manage-Session`（Telegram OTP 驗證後取得），外部腳本／擴充仍可單獨使用 `X-API-Key`。帶任一管理登入 header 時絕不回退到 API Key。
+所有端點前綴 `/api`。認證欄位：**公開** = 無需認證；**用戶** = 需 `Authorization: Bearer <Supabase JWT>`，帳號開了兩步驟驗證時 token 必須是 `aal2`，否則回 401 `這個帳號已開啟兩步驟驗證，請先完成驗證`；**Admin** = 瀏覽器需 Supabase Bearer token + `X-Manage-Session`（管理員帳號以自己的驗證器代碼進入後台後取得），外部腳本／擴充仍可單獨使用 `X-API-Key`。帶任一管理登入 header 時絕不回退到 API Key。
 
 ### Feeds / Articles（公開）
 
@@ -460,7 +460,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 | 路徑 | 元件 | 內容 |
 |------|------|------|
-| `/manage/login` | `admin-unlock` | 管理員 Email／密碼登入；帳號開了兩步驟驗證時先輸入驗證器代碼，再輸入 Telegram OTP；獨立於後台 guard |
+| `/manage/login` | `admin-unlock` | 進入後台：未登入時先用帳密登入，接著一律輸入這個帳號驗證器的 6 位數代碼；已登入的管理員直接到代碼這一步；沒有開兩步驟驗證的管理員帳號導向「帳號安全」，沒有權限的帳號顯示無權限；獨立於後台 guard |
 | `/manage` | → `/manage/dashboard` | |
 | `/manage/dashboard` | `admin-dashboard` | 自動探索開關、發現統計、排程器狀態（含最近 24 小時 TTL 刪除與平均延遲）、手動觸發一輪、健康度警示 |
 | `/manage/storage` | `admin-storage` | 文章儲存量、每日容量趨勢、來源入庫量與各表用量、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
@@ -477,23 +477,22 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/manage/mcp-authorize` | `admin-mcp-authorize` | 管理員確認 ChatGPT 來源評審 OAuth 授權；登入回跳保留 request |
 | `/manage/mcp-connections` | `admin-mcp-connections` | 授權期限、使用狀態與撤銷 |
 
-`adminGuard` 等待 Supabase session 還原，再檢查目前帳號／登入 session 綁定的 OTP session。
-真正授權仍在後端：只允許設定的管理員 UUID、有效 Supabase session 與未過期的 OTP session。
+前台的帳號選單與行動版選單在帳號有後台權限時顯示「後台」（讀 `GET /manage/auth/access`，每個帳號登入後問一次）。
+`adminGuard` 等待 Supabase session 還原，再檢查目前帳號／登入 session 綁定的管理 session。
+真正授權仍在後端：只允許管理員帳號（`MANAGE_OWNER_USER_ID` 或 `admin_users`）、已完成兩步驟驗證（`aal2`）的有效 Supabase session 與未過期的管理 session。
 `/admin` 前端入口已移除，不設舊入口轉址。管理 token 只存該分頁的 sessionStorage；登出後台會撤銷伺服器 session。
 
 註冊頁與 `AuthService.signUp` 已移除，Driftread 只提供既有帳號帳密登入。Supabase Auth 由其他應用共用，未修改專案全域註冊設定。
 
-### 後台 OTP API
+### 後台登入 API
 
 | Method | Path（`/api` 前綴） | 說明 |
 |--------|---------------------|------|
-| POST | `/manage/auth/request` | 唯一管理員 5 分鐘內的帳密登入 JWT 才可發送；固定 Vault 私人 Telegram 收件人；回傳 challenge，非管理 session |
-| POST | `/manage/auth/verify` | 同帳號／同 Supabase session 的 challenge + 6 位 ASCII 數字；成功消耗 OTP，回傳 8 小時有效的管理 token |
+| GET | `/manage/auth/access` | 回 `{is_admin}`：登入帳號是否為管理員（`MANAGE_OWNER_USER_ID` 或 `admin_users`），只決定前台要不要顯示「後台」；每 IP 每 60 秒 30 次，`Cache-Control: no-store` |
+| POST | `/manage/auth/elevate` | 管理員帳號、`aal2` 的 Supabase session，且 JWT `amr` 有 5 分鐘內的 `totp`，才回傳 8 小時有效的管理 token；帳號沒開兩步驟驗證回 403、代碼太舊回 401；每 IP 每 60 秒 10 次 |
 | POST | `/manage/auth/logout` | 帶已驗證管理員的登入 token，撤銷同 Supabase session 的全部管理 sessions 與來源評審 OAuth grants；`X-Manage-Session` 可省略或已過期 |
 
-OTP 有效 5 分鐘，重送間隔 60 秒；同一管理員累計錯 5 次就鎖 15 分鐘，重送新驗證碼不會把錯誤次數歸零，只有驗證成功或鎖定期滿才重新計算，重新登入也不能解除。
-發送／驗證另外每 IP 每 60 秒限 5／10 次。Telegram 以 pg_net 非同步送出；只有確認 HTTP 200 與 `ok=true` 才能完成驗證。
-資料庫／Vault／Telegram 缺設定或失敗一律拒絕管理登入，不授予降級 session。
+驗證碼的檢查與錯誤次數限制由 Supabase Auth 負責。管理 session 綁定取得它的 Supabase session；之後每個後台請求都重新確認帳號仍是管理員、session 仍是 `aal2` 且仍存在。資料庫缺設定或失敗一律拒絕管理登入，不授予降級 session。
 
 ### 來源評審 OAuth
 
@@ -507,9 +506,9 @@ OAuth discovery 在 origin 的 `/.well-known/oauth-authorization-server` 與 `/.
 | GET | `/review-oauth/authorize` | 驗證 client／redirect／resource／scope／S256 後轉向後台同意頁；忽略不識別附加參數，query 最多 8,192 bytes／20 欄位，拒絕重複鍵 |
 | POST | `/review-oauth/token` | 有界 form 的 code 交換／refresh 輪替，不接受其他 grant type |
 | POST | `/review-oauth/revoke` | RFC 7009，持有本 client token 可撤銷其 grant |
-| GET／POST | `/review-oauth/consent/{request_id}` | 管理員＋Telegram session 讀取／明確同意或拒絕 |
+| GET／POST | `/review-oauth/consent/{request_id}` | 管理員＋管理 session 讀取／明確同意或拒絕 |
 | GET | `/review-oauth/grants` | 管理員授權歷史、到期與撤銷狀態 |
-| PATCH | `/review-oauth/grants/{id}` | 管理員＋Telegram session 修改本人有效連線期限；含時區未來日期或明確 null 永久，不恢復過期／撤銷授權 |
+| PATCH | `/review-oauth/grants/{id}` | 管理員＋管理 session 修改本人有效連線期限；含時區未來日期或明確 null 永久，不恢復過期／撤銷授權 |
 | DELETE | `/review-oauth/grants/{id}` | 撤銷本人來源評審 grant（含永久授權） |
 
 權限、保存與客戶端契約集中在 [SOURCE_REVIEW.md](SOURCE_REVIEW.md#chatgpt-web-oauth100)。
@@ -547,7 +546,8 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `article_ttl_reingest_guard` | 20261030010000 | 每來源一列、最多 1000 個無日期／未來日期 TTL 刪文 URL hash；RLS 零 policy、service-only，TTL 停用時忽略，來源刪除時 cascade；見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
 | `app_settings` | 20261008034852 | service-only 的型別化版本設定；`discovery.control`、`discovery.profiles`、`source.review`、`article.cap`、`article.ttl`，見 [全域設定](GLOBAL_SETTINGS.md) |
 | `db_maintenance_runs` | 20261210070000 | 管理員執行的 VACUUM／VACUUM FULL 紀錄：表名、動作、狀態、原因碼、前後大小、SQLSTATE；部分唯一索引限一筆 `running`；RLS 零 policy、service-only，保留 180 天；見 [資料庫維護](CRAWLER_OPERATIONS.md#後台量測與人工-vacuum) |
-| `manage_login_state` / `manage_sessions` | 20261012020000 | OTP bcrypt hash、嘗試／冷卻與管理 token SHA-256 hash；RLS 無 policy，所有 Data API roles（含 service_role）均撤銷存取，只由 backend 直連 PostgreSQL 使用 |
+| `manage_login_state` / `manage_sessions` | 20261012020000 | `manage_login_state` 是舊 Telegram OTP 的狀態，已不再讀寫；`manage_sessions` 存管理 token SHA-256 hash；RLS 無 policy，所有 Data API roles（含 service_role）均撤銷存取，只由 backend 直連 PostgreSQL 使用 |
+| `admin_users` | 20261223140000 | `MANAGE_OWNER_USER_ID` 以外的管理員帳號（`user_id`、`created_at`、`created_by`）；RLS 無 policy，所有 Data API roles 均撤銷存取，只由 backend 直連 PostgreSQL 讀取 |
 | `review_oauth_registration_key` / `review_oauth_clients` / `review_oauth_requests` / `review_oauth_grants` / `review_oauth_codes` / `review_oauth_tokens` | 20261014010000 | 持久 DCR 簽名金鑰、管理員同意後保留的 ChatGPT client、待同意請求、窄權限 grant 與 token hash／重放 fencing；grant／refresh 的 null 到期表示管理員明確設定永久，access 仍短效；匿名 DCR 不新增 client 記錄；RLS 零 policy，撤銷所有 Data API roles，僅 privileged DATABASE_URL 使用 |
 | `feeds` | 001 + 003 + 005 + 006 | RSS 源本體（title / url / category / tags / language / archived_at…）＋健康度欄位 `consecutive_failures`、`last_failure_at`、`last_failure_reason`、`health_score`＋排程欄位 `next_fetch_at`、`fetch_interval_minutes`、`etag`、`last_modified`＋收割游標 `last_harvested_at`、`next_harvest_at`＋`search_vector`（020，generated tsvector，供全文搜尋）＋文章上限覆寫 `article_cap` 與淘汰水位線 `article_cap_evicted_through`（20261022120000） |
 | `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋；`20261210000300` 起只含標題＋摘要前 500 字元＋作者，不含正文） |
@@ -639,7 +639,7 @@ RLS：五張 `user_*` 表為 permanent-user owner-only policy（002 的四張＋
 **四張 `discovery_*` 表開 RLS 但刻意不建任何 policy（006）** —— 連 SELECT 都沒有，所以 anon 與
 authenticated 看不到任何列也寫不進去，只有 service_role 能繞過。這與 004 對公開 catalog 開 public
 read 是相反的刻意選擇：誰連到誰是 scraping 敏感資料，anon key 洩漏不該能列舉待探測佇列。
-後端使用 **service_role key** 繞過 RLS 進行寫入，權限改由 JWT 與管理 session 驗證控管；外部腳本／擴充仍有 `ADMIN_API_KEY` 路徑。OTP 狀態使用直連 PostgreSQL，service_role 不可讀寫。
+後端使用 **service_role key** 繞過 RLS 進行寫入，權限改由 JWT 與管理 session 驗證控管；外部腳本／擴充仍有 `ADMIN_API_KEY` 路徑。管理員名單與管理 session 使用直連 PostgreSQL，service_role 不可讀寫。
 
 索引：`feeds(category)`、`feeds(archived_at)`、`feeds(health_score)`、
 `feeds(next_fetch_at) WHERE archived_at IS NULL`（partial，供到期佇列）、

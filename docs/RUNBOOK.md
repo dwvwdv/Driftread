@@ -255,6 +255,8 @@ Free plan 的資料庫上限是 500 MB，超額可能進入唯讀。先區分存
 
 ## 後台 Telegram 兩步驟驗證
 
+> 這一段是 2026-10 的舊做法，已由下方「後台改用帳號自己的兩步驟驗證」取代；保留給還在舊版的部署對照。
+
 1. 在 Supabase `auth.users` 確認指定管理員為既有永久帳號且已有密碼，把其 UUID 填入部署 `.env` 的 `MANAGE_OWNER_USER_ID`。不以 Email／user_metadata 動態授權；空白時後台拒絕登入。
 2. 確認 Vault 中既有 `telegram_bot_token` / `telegram_chat_id` 可由 `DATABASE_URL` 角色讀取，`telegram_chat_id` 為本人私人 chat（正整數）；確認 `pg_net` 已啟用、可對 Telegram 外連，`pgcrypto` 安裝於 `extensions`。本專案沿用 seamless_track 設定，不需要複製 Bot Token 到環境變數，不變更 reference schema。
 3. 先部署 API，讓 `20261012020000_manage_telegram_auth.sql` 自動建表、撤銷 Data API 存取。再部署同版 frontend；worker 不使用管理員 UUID。`DATABASE_URL` 現在同時用於每次後台驗證，不能僅在 migration 時提供。
@@ -310,7 +312,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
    OAuth 啟用後，資料庫備份／還原必須包含私有 `driftread.review_oauth_registration_key`：匿名 DCR 的 client ID 由此持久金鑰驗證，不能在重啟或清理時重建。已同意 client 的 metadata 保留，過期 grant／token 清理不會要求刪除並重建 ChatGPT 連線。
 2. `.env` 填 `SOURCE_REVIEW_OAUTH_BASE_URL=https://正式網域`，只填 HTTPS origin；重新建立 API 容器讓環境變數載入。此值只傳 API，worker 不用；空白停用 OAuth，原 `SOURCE_REVIEW_MCP_KEY` 保留。代理必須使用同版 nginx 的 `/.well-known/` API forwarding、no-referrer／禁止 frame headers，外層 TLS 與 public origin 一致。
 3. 用未帶 token 的 MCP request 確認 401 `WWW-Authenticate` 指向 public origin 的 resource metadata；確認 `/.well-known/oauth-authorization-server` 與 `/.well-known/oauth-protected-resource/api/admin/mcp` 回傳 JSON，不能是 Angular HTML。metadata／工具 scopes 含 `source:review`、`offline_access`。
-4. ChatGPT 自訂 MCP 填 `https://正式網域/api/admin/mcp/`，選 OAuth；Client ID／Client Secret 留白，採 DCR public client。完成管理員帳密＋Telegram OTP → 來源評審同意頁 → 回 ChatGPT 掃描九個工具。API key、普通 Supabase JWT 或「無驗證」都不能取代此流程。
+4. ChatGPT 自訂 MCP 填 `https://正式網域/api/admin/mcp/`，選 OAuth；Client ID／Client Secret 留白，採 DCR public client。以管理員帳號登入並輸入驗證器代碼 → 來源評審同意頁 → 回 ChatGPT 掃描九個工具。API key、普通 Supabase JWT 或「無驗證」都不能取代此流程。
 5. 呼叫 `review_policy` 確認有效政策；如要採樣，還需 `FEED_DISCOVERY_ENABLED` 和 `source.review.enabled` 皆啟用，引擎 `external_agent`。人工覆核可依既有設定跳過，不因新增 OAuth 改變政策或批次放行舊結果。
 6. 驗證 refresh、`/manage/mcp-connections` 撤銷與後台登出後舊 token 失效（包括管理 token 已過期／清除的登出），普通帳號不能授權；同意期間的 JWT 自動刷新仍能回跳，來源評審 token 無法改設定／人工覆寫／一般管理 REST。OAuth MCP 驗證每 IP 每分鐘 60 次、每 process 4 個並發，超額依 429 的 Retry-After 重試。驗收本人 ChatGPT 帳號、正式 Telegram 與 Supabase session，不以假的 JWT／隔離 PostgreSQL 測試冒稱已連上 Web。
 
@@ -401,8 +403,27 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 1. Supabase Dashboard → Authentication → Multi-Factor：確認 **TOTP (App Authenticator)** 的 Enroll 與 Verify 都開著（新專案預設開）。這個 Supabase 專案也給其他 app 用，開關是整個專案共用。
 2. 照一般順序部署 API 與 frontend。舊版 frontend 沒有驗證碼步驟，所以要一起更新；帳號都還沒開 TOTP 時，新舊版本行為一樣。
 3. 用一般帳號到「帳號安全」開啟兩步驟驗證，登出再登入，確認密碼後會要求 6 位數代碼、錯碼不能登入；在另一個瀏覽器保留的舊 session 會看到「還沒有輸入驗證碼」的提示，個人頁面讀不到資料。
-4. 管理員帳號若也開了，`/manage/login` 會先要驗證器代碼，再寄 Telegram 驗證碼。
+4. 管理員帳號若也開了，`/manage/login` 會先要驗證器代碼，再寄 Telegram 驗證碼（下一版改成只用驗證器代碼，見下一段）。
 5. 回滾：回到上一版 API 與 frontend 即可，已綁定的 factor 留在 Supabase，舊版不檢查。要讓某個帳號回到只用密碼，在 Supabase Dashboard → Authentication → Users 刪掉它的 factor。
+
+
+## 後台改用帳號自己的兩步驟驗證（PR 待定）
+
+後台不再寄 Telegram 驗證碼：管理員帳號以自己驗證器 App 的代碼進入後台。新增 migration `20261223140000_admin_accounts.sql`（`driftread.admin_users`，空表），環境變數不變。
+
+**部署前**（不做會進不了後台）
+
+1. 先部署上一段的版本，或直接部署這一版也可以：管理員帳號（`MANAGE_OWNER_USER_ID`）要先在前台「帳號安全」開啟兩步驟驗證。沒開的話，`/manage/login` 會說明並帶到「帳號安全」，開完再回來即可，不會被鎖在外面。
+2. Supabase Dashboard → Authentication → Multi-Factor 的 TOTP 要開著（上一段第 1 步）。
+
+**部署**
+
+1. 照一般順序部署 API（開機套用 migration）與 frontend；兩者要一起更新，舊版 frontend 會呼叫已移除的 `/manage/auth/request`。
+2. 用管理員帳號登入前台，帳號選單應出現「後台」；點進去輸入驗證器代碼，進入總覽。一般帳號的選單沒有「後台」，直接開 `/manage` 會看到沒有權限。
+3. ChatGPT 的來源評審 OAuth 同意頁走同一套登入，順手確認一次。
+4. 已登入的舊管理 session 若是 `aal1`（Telegram 時代取得），下一個後台請求會被拒絕，重新從「後台」進入即可。
+
+**回滾**：回到上一版 API 與 frontend 會恢復 Telegram 驗證碼（Vault 設定沒有動）。`admin_users` 表留著不影響舊版。`manage_login_state` 從這一版起不再使用，表先保留。
 
 ## 從 2026-10 版一次升級到 2026-12 版
 
