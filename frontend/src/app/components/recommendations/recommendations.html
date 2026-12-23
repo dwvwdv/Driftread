@@ -73,7 +73,12 @@
           }
         }
 
-        <p class="count">{{ item.feed.article_count }} 篇文章</p>
+        <p class="count">
+          {{ item.feed.article_count }} 篇文章
+          @if (healthOf(item.feed); as h) {
+            <span class="ob-chip ob-chip--warning health" [title]="h.detail">{{ h.label }}</span>
+          }
+        </p>
       </div>
     </article>
 

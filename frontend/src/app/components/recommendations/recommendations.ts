@@ -13,7 +13,7 @@ import { Router, RouterLink } from '@angular/router';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
-import { FeedArticle, FeedFeedbackType, RecommendedFeed } from '../../models';
+import { Feed, FeedArticle, FeedFeedbackType, RecommendedFeed } from '../../models';
 import { ArticleService } from '../../services/article';
 import { apiMessage, isRateLimited, retryAfterSeconds } from '../../shared/http-errors';
 import { ignoreShortcut } from '../../shared/shortcuts';
@@ -22,6 +22,7 @@ import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { SubscriptionHealth, subscriptionHealth } from '../../shared/subscription-health';
 
 /**
  * 猜你喜歡 — one card at a time: skip, like, or subscribe.
@@ -106,6 +107,12 @@ export class Recommendations implements OnInit, OnDestroy {
       next: (page) => this.setPreview(feedId, page.items),
       error: () => this.setPreview(feedId, null),
     });
+  }
+
+  /** Same warning as the catalogue and 我的訂閱: a source failing to fetch,
+   * or fetching nothing, before the reader subscribes to it. */
+  healthOf(feed: Feed): SubscriptionHealth | null {
+    return subscriptionHealth(feed);
   }
 
   previewFor(feedId: string): FeedArticle[] {

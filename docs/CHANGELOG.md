@@ -384,3 +384,19 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（973 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二七〇：猜你喜歡的卡片標出抓取失敗的來源（PR #332，2026-12-23）
+
+### 為什麼
+
+階段二六九讓目錄標出持續抓取失敗或近期沒有文章的來源；猜你喜歡的卡片是另一個訂閱入口，同樣的來源在這裡仍看不出問題
+
+### 做了什麼
+
+- `recommendations` 卡片的文章數旁，以既有的 `subscriptionHealth()` 顯示同樣的 warning chip 與說明
+- spec 覆蓋健康的來源不標、失敗的來源標「抓取失敗」；FEATURES 的 `/recommendations` 補上
+
+### 驗證
+
+- 前端 `ng test`（974 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面
