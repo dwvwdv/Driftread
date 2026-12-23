@@ -328,6 +328,31 @@ def _load_signals(db: Client, user_id: str, signals: Signals) -> None:
             signals.read_tags.add(tag)
 
 
+# Same outcomes and threshold the frontend uses to label a source 抓取失敗
+# (frontend/src/app/shared/subscription-health.ts).
+_FAILED_OUTCOMES = frozenset({"fetch_failed", "fetch_timeout", "http_error", "parse_failed", "ingest_failed"})
+_FAILING_AFTER = timedelta(days=2)
+
+
+def _held_back(row: dict, now: datetime) -> bool:
+    """Nothing to read yet, or failing to fetch for days: only a filler."""
+    if row.get("article_count") == 0:
+        return True
+    outcome = (row.get("last_fetch_result") or {}).get("outcome")
+    if outcome not in _FAILED_OUTCOMES:
+        return False
+    last_ok = row.get("last_ok_at")
+    if not last_ok:
+        return True
+    try:
+        ok_at = datetime.fromisoformat(str(last_ok).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if ok_at.tzinfo is None:
+        ok_at = ok_at.replace(tzinfo=timezone.utc)
+    return now - ok_at >= _FAILING_AFTER
+
+
 def _sample_feeds(
     db: Client,
     excluded: set[str],
@@ -465,11 +490,13 @@ def get_recommendations(
         db, signals.excluded, categories, limit * 5, signals
     )
     # A source with no stored articles has nothing to read yet (just admitted,
-    # or every fetch came back empty); its card would show no recent titles.
-    # Such rows only fill whatever the readable ones leave of `limit`.
-    empty_rows = [row for row in preferred_rows + exploratory_rows if row.get("article_count") == 0]
-    preferred_rows = [row for row in preferred_rows if row.get("article_count") != 0]
-    exploratory_rows = [row for row in exploratory_rows if row.get("article_count") != 0]
+    # or every fetch came back empty), and one that has failed to fetch for
+    # days may be gone; the card flags both. Such rows only fill whatever the
+    # healthy ones leave of `limit`.
+    now = datetime.now(timezone.utc)
+    empty_rows = [row for row in preferred_rows + exploratory_rows if _held_back(row, now)]
+    preferred_rows = [row for row in preferred_rows if not _held_back(row, now)]
+    exploratory_rows = [row for row in exploratory_rows if not _held_back(row, now)]
     candidates = preferred_rows + exploratory_rows
 
     if candidates and (
