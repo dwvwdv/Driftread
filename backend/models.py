@@ -148,6 +148,14 @@ class FeedCreate(SourceMetadata):
     category: str | None = None
     tags: list[str] = []
 
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, value: list[str]) -> list[str]:
+        # Same cleaning as an approved discovery candidate's tags.
+        from services.discovery_candidates import normalize_tags
+
+        return normalize_tags(value)
+
 
 class FeedUpdate(BaseModel):
     title: str | None = None

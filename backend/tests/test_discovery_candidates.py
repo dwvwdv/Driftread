@@ -624,3 +624,19 @@ def test_block_host_ignores_an_empty_host():
     db = FakeDB(discovery_targets=[])
     assert block_host(db, "") == 0
     assert db.ops == []
+
+
+def test_normalize_tags_drops_blanks_and_case_or_width_repeats():
+    from services.discovery_candidates import normalize_tags
+
+    assert normalize_tags(["AI", " ai ", "ＡＩ", "", "\u200b", "科技", "Web  Dev", "web dev", None]) == [
+        "AI", "科技", "Web Dev",
+    ]
+    assert normalize_tags(None) == []
+
+
+def test_imported_feed_tags_are_normalized():
+    from models import FeedCreate
+
+    feed = FeedCreate(title="t", url="https://e.example/feed", tags=["Rust", "rust", "\u202eevil"])
+    assert feed.tags == ["Rust", "evil"]
