@@ -321,7 +321,7 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 - `ng build` 無 warning
 - `scripts/check_docs.py` 通過
 
-## 階段三二四：加上 robots.txt，個人頁、後台與 API 不給搜尋引擎爬（PR_TBD，2026-12-23）
+## 階段三二四：加上 robots.txt，個人頁、後台與 API 不給搜尋引擎爬（PR #386，2026-12-23）
 
 ### 為什麼
 
