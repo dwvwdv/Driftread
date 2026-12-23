@@ -315,7 +315,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2136 passed、4 skipped；`scripts/check_docs.py` 通過
 
-## 階段二六六：信息源頁說明來源已停止更新或抓取失敗（PR_TBD，2026-12-23）
+## 階段二六六：信息源頁說明來源已停止更新或抓取失敗（PR #328，2026-12-23）
 
 ### 為什麼
 
