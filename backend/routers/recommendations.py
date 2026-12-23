@@ -332,25 +332,34 @@ def _load_signals(db: Client, user_id: str, signals: Signals) -> None:
 # (frontend/src/app/shared/subscription-health.ts).
 _FAILED_OUTCOMES = frozenset({"fetch_failed", "fetch_timeout", "http_error", "parse_failed", "ingest_failed"})
 _FAILING_AFTER = timedelta(days=2)
+_DORMANT_AFTER = timedelta(days=90)
+
+
+def _parse_at(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        at = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
 
 
 def _held_back(row: dict, now: datetime) -> bool:
-    """Nothing to read yet, or failing to fetch for days: only a filler."""
+    """Nothing to read yet, nothing new for months, or failing to fetch for
+    days: only a filler."""
     if row.get("article_count") == 0:
+        return True
+    latest = _parse_at(row.get("latest_article_at"))
+    if latest is not None and now - latest >= _DORMANT_AFTER:
         return True
     outcome = (row.get("last_fetch_result") or {}).get("outcome")
     if outcome not in _FAILED_OUTCOMES:
         return False
-    last_ok = row.get("last_ok_at")
-    if not last_ok:
+    if not row.get("last_ok_at"):
         return True
-    try:
-        ok_at = datetime.fromisoformat(str(last_ok).replace("Z", "+00:00"))
-    except ValueError:
-        return False
-    if ok_at.tzinfo is None:
-        ok_at = ok_at.replace(tzinfo=timezone.utc)
-    return now - ok_at >= _FAILING_AFTER
+    ok_at = _parse_at(row.get("last_ok_at"))
+    return ok_at is not None and now - ok_at >= _FAILING_AFTER
 
 
 def _sample_feeds(

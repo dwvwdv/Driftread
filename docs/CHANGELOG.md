@@ -253,3 +253,20 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - backend `pytest`（含真 PostgreSQL）2147 passed、5 skipped；前端 `ng test`（982 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用
+
+## 階段二八三：三個月沒有新文章的來源標為近期沒有新文章（PR_TBD，2026-12-23）
+
+### 為什麼
+
+「近期沒有新文章」原本只在來源一篇文章都沒有時出現；抓取正常、但最新一篇停在半年前的來源看起來和活躍的一樣，猜你喜歡也照常推薦。階段二八二有了 `latest_article_at`，可以直接判斷
+
+### 做了什麼
+
+- `subscriptionHealth()`：抓取沒有失敗、但 `latest_article_at` 超過 90 天時回傳「近期沒有新文章」，說明寫出最新一篇是幾天前；抓取失敗的判斷仍優先。我的訂閱、信息源頁、目錄與猜你喜歡共用
+- `routers/recommendations.py` 的 `_held_back()` 同樣把最新一篇超過 90 天的來源只用來補足名額；時間解析抽成 `_parse_at()`
+- 前端與後端各補測試；FEATURES 補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2148 passed、5 skipped；前端 `ng test`（983 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式環境套用（需要先部署階段二八二的 migration，沒有這個欄位時行為與之前相同）

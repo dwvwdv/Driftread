@@ -48,6 +48,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const FAILING_AFTER_DAYS = 2;
 /** A just-added source has no articles until its first fetch lands. */
 const QUIET_GRACE_DAYS = 1;
+/** Fetches fine, but its newest article is older than this: likely dormant. */
+export const DORMANT_AFTER_DAYS = 90;
 
 function age(at: string | null | undefined, now: number): number | null {
   if (!at) return null;
@@ -116,6 +118,14 @@ export function subscriptionHealth(feed: Feed, now: number = Date.now()): Subscr
       kind: 'quiet',
       label: '近期沒有新文章',
       detail: '抓取正常，但最近沒有可顯示的文章，這個來源可能已不再更新。',
+    };
+  }
+  const sinceLatest = age(feed.latest_article_at, now);
+  if (sinceLatest !== null && sinceLatest >= DORMANT_AFTER_DAYS * DAY_MS) {
+    return {
+      kind: 'quiet',
+      label: '近期沒有新文章',
+      detail: `最新一篇是 ${Math.floor(sinceLatest / DAY_MS)} 天前，這個來源可能已不再更新。`,
     };
   }
   return null;
