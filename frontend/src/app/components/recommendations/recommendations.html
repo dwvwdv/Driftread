@@ -34,7 +34,7 @@
       <div class="card-head">
         <span class="ob-label">{{ item.feed.category || '未分類' }}</span>
         @if (item.feed.language) {
-          <span class="ob-label">{{ item.feed.language }}</span>
+          <span class="ob-label">{{ item.feed.language | languageName }}</span>
         }
       </div>
 

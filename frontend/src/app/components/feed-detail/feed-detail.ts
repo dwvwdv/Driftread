@@ -23,6 +23,7 @@ import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { LanguageNamePipe } from '../../shared/language-name';
 import { isWebUrl } from '../../shared/html';
 import { replacementSearchSite, subscriptionHealth } from '../../shared/subscription-health';
 import { ObCallout } from '../../ui/callout/callout';
@@ -34,7 +35,7 @@ const ARTICLES_PAGE_SIZE = 20;
 @Component({
   selector: 'app-feed-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ObCallout, PlainTextPipe, ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
+  imports: [ObCallout, PlainTextPipe, LanguageNamePipe, ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
   templateUrl: './feed-detail.html',
   styleUrl: './feed-detail.scss',
 })

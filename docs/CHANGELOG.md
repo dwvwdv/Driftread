@@ -360,3 +360,20 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2178 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式環境的阮一峰來源要等下次有新文章的抓取才會更正（部署由使用者決定）
+
+## 階段二九七：語言代碼改顯示中文名稱（PR_TBD，2026-12-23）
+
+### 為什麼
+
+目錄的語言選單、信息源頁、猜你喜歡卡片、搜尋與偏好設定都直接印出 `en`、`zh`、`ja` 這類代碼，正式環境的猜你喜歡卡片右上角就是一個「EN」，讀者要自己猜是什麼
+
+### 做了什麼
+
+- 新增 `shared/language-name.ts`：`languageName()` 與 `languageName` pipe，以 `Intl.DisplayNames(['zh-Hant-TW'], {type: 'language'})` 把代碼轉成繁體中文名稱；瀏覽器不支援、代碼不合法（`RangeError`）或沒有名稱時照原樣顯示
+- 套用在目錄與搜尋的語言選單、搜尋結果的來源列、信息源頁的語言連結（含 aria-label）、猜你喜歡卡片與偏好設定的語言選項；網址參數、API 與資料庫仍用代碼
+- 測試：pipe 的單元測試（`en`／`zh`／`ja`、空值、未知與不合法的代碼）；既有頁面測試照常通過
+- FEATURES 補上
+
+### 驗證
+
+- 前端 `ng test` 994 passed、`ng build` 通過；`scripts/check_docs.py` 通過

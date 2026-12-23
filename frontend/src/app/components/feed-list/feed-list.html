@@ -33,7 +33,7 @@
     <select class="ob-select" name="language" [(ngModel)]="language" (change)="onSearch()">
       <option value="">全部語言</option>
       @for (l of languages(); track l) {
-        <option [value]="l">{{ l }}</option>
+        <option [value]="l">{{ l | languageName }}</option>
       }
     </select>
   </label>

@@ -14,6 +14,7 @@ import { RecentSearches } from '../../services/recent-searches';
 import { ArticleSearchResult, FeedSearchResult } from '../../models';
 import { apiMessage } from '../../shared/http-errors';
 import { stripHtml } from '../../shared/html';
+import { LanguageNamePipe } from '../../shared/language-name';
 import { pageTitle } from '../../shared/page-title';
 import { isHistoryNavigation } from '../../shared/page-memory';
 import { highlightSegments, markTerms, queryTerms } from '../../shared/highlight';
@@ -64,6 +65,7 @@ import { subscriptionHealth } from '../../shared/subscription-health';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ShortcutHelp,
+    LanguageNamePipe,
     ReadProgressChip,
     ListKeys,
     ObIcon,

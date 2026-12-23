@@ -22,6 +22,7 @@ import { ObLoading, ObError, ObEmpty } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { LanguageNamePipe } from '../../shared/language-name';
 import { SubscriptionHealth, subscriptionHealth } from '../../shared/subscription-health';
 
 /**
@@ -53,7 +54,7 @@ interface LastAnswer {
 @Component({
   selector: 'app-recommendations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, PlainTextPipe, RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
+  imports: [DatePipe, PlainTextPipe, LanguageNamePipe, RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
   templateUrl: './recommendations.html',
   styleUrl: './recommendations.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },
