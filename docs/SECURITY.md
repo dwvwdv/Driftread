@@ -449,6 +449,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **限制**：開了兩步驟驗證的帳號，候選登入要一次填好驗證碼；擴充 session 在瀏覽器關閉後才失效（伺服器端 refresh token 仍有效到被登出或過期）。Access Token 貼上方式保留作為後備
 - **測試**：`extension/tests/sign-in.test.js`（env.js 解析與伺服器金鑰拒絕、密碼錯誤、兩步驟驗證的 challenge／verify、到期前續期、401 續期重試、撤銷後清除、service worker 拒絕其他連線的續期）、`options-feedback.test.js`（Email 登入不儲存密碼、改用 token 時不留下舊 refresh token 並登出舊 session）
 
+### #46 — 個人 RSS 的私人訂閱網址（12-23）
+
+- **問題**：RSS 閱讀器不能帶 Authorization header，`/me/rss` 只能登入後下載檔案，無法在一般閱讀器訂閱
+- **修法**：`POST /api/me/rss/link`（需登入，開了兩步驟驗證的帳號要是 aal2）產生 `secrets.token_urlsafe(32)`，`user_rss_links` 只存 SHA-256；網址只在產生當下回傳一次。公開的 `GET /api/rss/personal/{token}` 先檢查 43 字元 base64url 格式才查資料庫，格式不符與查無一律 404，每 IP 每分鐘 30 次；只讀，內容與 `/me/rss` 相同（normal 來源、只有摘要與原文連結），回應帶 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex`、`Referrer-Policy: no-referrer`。每個帳號一條，重新產生在同一列換掉 hash，舊網址立即失效；`DELETE` 停用；刪除帳號時 cascade 刪除。表開 RLS、沒有 policy，anon／authenticated 都沒有權限
+- **限制**：token 在網址路徑裡，會出現在 nginx／API 的存取紀錄與閱讀器的設定中，這是 RSS 私人網址的共同取捨；拿到網址的人能讀這個帳號訂閱來源的最近摘要（看得出訂閱了哪些來源），不能寫入或讀其他資料。網址不會因為之後開啟兩步驟驗證或改密碼而失效，要手動重新產生或停用。被停權的帳號在這條路徑不會被擋（backend 用 service_role 查不到 `auth.users` 狀態）
+- **測試**：`backend/tests/test_consumption.py`（需登入、只存 hash、無 header 讀取只回擁有者的內容、重新產生與停用後舊網址 404、格式不符不查資料庫、限流）；前端 `personal-rss-link.spec.ts`（只在產生後顯示一次、重新產生先確認、切換帳號不顯示上一個帳號的網址）
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。

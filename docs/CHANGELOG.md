@@ -465,3 +465,28 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 ### 驗證
 
 - `scripts/check_docs.py` 通過
+
+## 階段三二〇：個人 RSS 可以產生私人網址，放進一般 RSS 閱讀器訂閱（PR #382，2026-12-23）
+
+### 為什麼
+
+`/me/rss` 需要 Authorization header，Feedly、Inoreader 等閱讀器帶不了，只能在每日閱讀頁下載一次性的檔案（`CONSUMPTION_SURFACES.md` 記為「未實作可放進一般 RSS reader 的永久 token URL」）。私人網址是 RSS 服務常見的做法。
+
+### 改了什麼
+
+- migration `20261223150000_personal_rss_links.sql`：`user_rss_links`（每個帳號一列，只存 token 的 SHA-256），RLS 開啟、沒有 policy，只給 service_role。
+- `routers/consumption.py`：`GET／POST／DELETE /api/me/rss/link`（狀態、產生或換掉、停用）與公開的 `GET /api/rss/personal/{token}`（先檢查格式、查無一律 404、每 IP 每分鐘 30 次、`last_used_at` 最多每小時寫一次）。
+- 前端 `personal-rss-link` 元件放在每日閱讀頁下方：產生後顯示一次網址與「複製」，重新產生先確認舊網址會失效，可停用；切換帳號會清掉畫面上的網址。
+- SECURITY #46、FEATURES、CONSUMPTION_SURFACES、RUNBOOK（升級段落改成五支 migration）。
+
+### 沒做什麼
+
+- 網址不會因為開啟兩步驟驗證或改密碼自動失效，要手動重新產生；被停權的帳號在這條路徑不會被擋（寫在 SECURITY #46 的限制）。
+- 沒有每個來源或資料夾的私人網址，只有一份個人總 RSS。
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2233 passed（新增 5 個測試函式）
+- `ng test` 1036 passed（新增 `personal-rss-link.spec.ts` 4 個）、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
+- 未在正式環境驗證（新 migration 隨下次部署套用）

@@ -1,0 +1,30 @@
+.rss-link {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: var(--border-width) solid var(--border);
+}
+
+.hint {
+  color: var(--text-dim);
+  margin-top: var(--sp-2);
+}
+
+.url-row {
+  display: flex;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.url-row .ob-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}

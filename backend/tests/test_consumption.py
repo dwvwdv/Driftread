@@ -129,3 +129,87 @@ def test_rss_names_the_source_and_author():
     assert [(i.findtext('category'), i.findtext(dc)) for i in items] == [
         ('Blog & Co', 'Ann'), ('週報', '週報'), (None, None),
     ]
+
+
+# ── private RSS address (docs/SECURITY.md #46) ───────────────────────────────
+
+def _with_fake(c, fake, user='caller'):
+    from database import get_client
+    from main import app
+    app.dependency_overrides[get_client] = lambda: fake
+    if user:
+        app.dependency_overrides[get_current_user] = lambda: AuthUser(user)
+    else:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+@pytest.fixture
+def rss_links(client):
+    from main import app
+    from rate_limit import _hits
+    from tests.discovery_fakes import FakeDB
+    _hits.clear()
+    c, _mock = client
+    fake = FakeDB(user_rss_links=[])
+    yield c, fake
+    app.dependency_overrides.pop(get_current_user, None)
+    _hits.clear()
+
+
+def test_rss_link_endpoints_require_auth(client):
+    c, db = client
+    assert c.get('/api/me/rss/link').status_code == 401
+    assert c.post('/api/me/rss/link').status_code == 401
+    assert c.delete('/api/me/rss/link').status_code == 401
+    db.table.assert_not_called()
+
+
+def test_private_rss_address_serves_only_its_owner_and_keeps_only_a_hash(rss_links):
+    c, fake = rss_links
+    _with_fake(c, fake, 'owner')
+    assert c.get('/api/me/rss/link').json()['exists'] is False
+    made = c.post('/api/me/rss/link')
+    assert made.status_code == 200
+    token = made.json()['token']
+    stored = fake.rows('user_rss_links')
+    assert len(stored) == 1 and stored[0]['user_id'] == 'owner'
+    assert token not in str(stored) and len(stored[0]['token_hash']) == 64
+    assert c.get('/api/me/rss/link').json()['exists'] is True
+
+    _with_fake(c, fake, None)  # an RSS reader: no Authorization header at all
+    with patch('services.consumption.publications', return_value=[]) as read:
+        feed = c.get(f'/api/rss/personal/{token}')
+    assert feed.status_code == 200
+    assert feed.headers['content-type'].startswith('application/rss+xml')
+    assert feed.headers['x-robots-tag'] == 'noindex'
+    assert read.call_args.args[1] == 'owner'
+    assert fake.rows('user_rss_links')[0]['last_used_at']
+
+
+def test_replacing_or_deleting_the_address_stops_the_old_one(rss_links):
+    c, fake = rss_links
+    _with_fake(c, fake, 'owner')
+    first = c.post('/api/me/rss/link').json()['token']
+    second = c.post('/api/me/rss/link').json()['token']
+    assert first != second and len(fake.rows('user_rss_links')) == 1
+    with patch('services.consumption.publications', return_value=[]):
+        assert c.get(f'/api/rss/personal/{first}').status_code == 404
+        assert c.get(f'/api/rss/personal/{second}').status_code == 200
+        assert c.delete('/api/me/rss/link').status_code == 204
+        assert c.get(f'/api/rss/personal/{second}').status_code == 404
+
+
+@pytest.mark.parametrize('token', ['short', 'x' * 43 + '!', 'a' * 64])
+def test_malformed_tokens_never_reach_the_database(client, token):
+    from rate_limit import _hits
+    _hits.clear()
+    c, db = client
+    assert c.get(f'/api/rss/personal/{token}').status_code in (404, 422)
+    db.table.assert_not_called()
+
+
+def test_private_rss_address_is_rate_limited(rss_links):
+    c, fake = rss_links
+    _with_fake(c, fake, None)
+    codes = [c.get('/api/rss/personal/' + 'a' * 43).status_code for _ in range(31)]
+    assert codes[:30] == [404] * 30 and codes[30] == 429

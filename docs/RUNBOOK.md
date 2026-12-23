@@ -428,7 +428,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 ## 從 2026-12-23 上午的版本升級
 
-2026-12-23 09:37 部署後，正式資料庫的 ledger 停在 `20261222150000_search_feed.sql`。下一次部署會依序套用四支 migration，細節在上方各段：`20261223100000_feed_latest_article`、`20261223120000_candidate_sample_titles`、`20261223130000_cjk_fold_search`（重寫 `articles`／`feeds` 的搜尋欄位，資料少時很快）、`20261223140000_admin_accounts`。這次有兩件事會影響登入，要先做。
+2026-12-23 09:37 部署後，正式資料庫的 ledger 停在 `20261222150000_search_feed.sql`。下一次部署會依序套用五支 migration，細節在上方各段：`20261223100000_feed_latest_article`、`20261223120000_candidate_sample_titles`、`20261223130000_cjk_fold_search`（重寫 `articles`／`feeds` 的搜尋欄位，資料少時很快）、`20261223140000_admin_accounts`、`20261223150000_personal_rss_links`（個人 RSS 私人網址的空表）。這次有兩件事會影響登入，要先做。
 
 **部署前**
 
@@ -441,7 +441,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 1. `git pull`
 2. `docker compose stop worker api`
 3. `docker compose pull`
-4. `docker compose up -d api`，`docker compose logs -f api` 看到四支 `Applied:` 且健康檢查轉綠
+4. `docker compose up -d api`，`docker compose logs -f api` 看到五支 `Applied:` 且健康檢查轉綠
 5. `docker compose up -d worker frontend`（frontend 要一起更新：舊版會呼叫已移除的 Telegram 端點）
 
 **部署後**
@@ -453,7 +453,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 5. 目錄還很空時，後台「概覽」會出現「匯入起始來源」，按下並確認即可加入內建的中文來源與待探測網站（等同「精簡管線」第 5 步的兩支 curl）。
 6. 瀏覽器擴充（0.3.0）：重新載入未封裝的 `extension/`，在設定頁用 Email、密碼與驗證碼連線一次，確認 popup 能同步；這個登入流程只在測試裡驗證過，沒在真 Chrome 跑過。
 
-**回滾**：四支 migration 都只新增欄位、函式或表，可以只回退 image；但 `20261223130000_cjk_fold_search` 之後回退會讓繁體查詢找不到繁體內容（見「搜尋不分繁簡」），回退後台登入則會恢復 Telegram 驗證碼（見「後台改用帳號自己的兩步驟驗證」）。
+**回滾**：五支 migration 都只新增欄位、函式或表，可以只回退 image；但 `20261223130000_cjk_fold_search` 之後回退會讓繁體查詢找不到繁體內容（見「搜尋不分繁簡」），回退後台登入則會恢復 Telegram 驗證碼（見「後台改用帳號自己的兩步驟驗證」）。
 
 ## 從 2026-10 版一次升級到 2026-12 版
 

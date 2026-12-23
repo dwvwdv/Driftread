@@ -12,10 +12,13 @@ import { AuthService } from '../../services/auth';
 import { DailyDigestResult, DigestService } from '../../services/digest';
 import { DailyDigest } from './daily-digest';
 
+// The page also renders PersonalRssLink (its own spec covers it).
+const noLink = () => of({ exists: false, created_at: null, last_used_at: null });
+
 describe('DailyDigest', () => {
   function setup(loggedIn = true) {
     const session = signal<null | {user:{id:string}}>(loggedIn ? {user:{id:'a'}} : null);
-    const api = { get: vi.fn().mockReturnValue(of({date:'2026-10-09',timezone:'UTC',items:[],truncated:false})), rss: vi.fn() };
+    const api = { get: vi.fn().mockReturnValue(of({date:'2026-10-09',timezone:'UTC',items:[],truncated:false})), rss: vi.fn(), rssLink: noLink };
     TestBed.configureTestingModule({ imports:[DailyDigest], providers:[provideRouter([]),
       {provide:AuthService,useValue:{session}}, {provide:DigestService,useValue:api}] });
     const fixture = TestBed.createComponent(DailyDigest); fixture.detectChanges();
@@ -152,7 +155,7 @@ describe('DailyDigest', () => {
       const session = signal<null | { user: { id: string } }>({ user: { id: 'a' } });
       const api = {
         get: vi.fn().mockReturnValue(of({ date: '2026-10-01', timezone: 'UTC', items: [], truncated: false })),
-        rss: vi.fn(),
+        rss: vi.fn(), rssLink: noLink,
       };
       TestBed.configureTestingModule({
         imports: [DailyDigest],
@@ -202,7 +205,7 @@ describe('DailyDigest back from an article', () => {
   const result: DailyDigestResult = { date: '2026-10-09', timezone: 'UTC', items: [item('a'), item('b')], truncated: false };
 
   function render(memory: DigestMemory, history: boolean) {
-    const api = { get: vi.fn().mockReturnValue(of(result)), rss: vi.fn() };
+    const api = { get: vi.fn().mockReturnValue(of(result)), rss: vi.fn(), rssLink: noLink };
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [DailyDigest],
@@ -281,7 +284,7 @@ describe('DailyDigest mark the day read', () => {
           useValue: {
             get: () =>
               of({ date: '2026-10-09', timezone: 'UTC', items: [item('a', true), item('b', false), item('c', false)], truncated: false }),
-            rss: vi.fn(),
+            rss: vi.fn(), rssLink: noLink,
           },
         },
         {
@@ -345,7 +348,7 @@ describe('DailyDigest one row read', () => {
         { provide: AuthService, useValue: { session: signal({ user: { id: 'a' } }) } },
         {
           provide: DigestService,
-          useValue: { get: () => of({ date: '2026-10-09', timezone: 'UTC', items, truncated: false }), rss: vi.fn() },
+          useValue: { get: () => of({ date: '2026-10-09', timezone: 'UTC', items, truncated: false }), rss: vi.fn(), rssLink: noLink },
         },
         { provide: MeService, useValue: { markRead: write('read'), markUnread: write('unread') } },
         { provide: ToastService, useValue: { info: (t: string) => toasts.push(t), danger: (t: string) => toasts.push(t) } },

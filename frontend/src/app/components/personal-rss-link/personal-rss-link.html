@@ -1,0 +1,62 @@
+<section class="rss-link" aria-labelledby="rss-link-heading">
+  <h2 id="rss-link-heading" class="ob-label">在 RSS 閱讀器訂閱</h2>
+  <p class="hint">
+    產生一個私人網址，放進 Feedly、Inoreader 等閱讀器就能訂閱這份個人
+    RSS。網址本身就是鑰匙，不要公開；只在產生時顯示一次。
+  </p>
+
+  @if (loading()) {
+    <ob-loading label="讀取中" />
+  } @else if (error()) {
+    <ob-error [message]="error()">
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="load()">重試</button>
+    </ob-error>
+  } @else if (status(); as s) {
+    @if (url()) {
+      <div class="url-row">
+        <label class="ob-visually-hidden" for="rss-link-url">RSS 訂閱網址</label>
+        <input
+          id="rss-link-url"
+          class="ob-input"
+          type="text"
+          readonly
+          [value]="url()"
+          (focus)="$any($event.target).select()"
+        />
+        <button type="button" class="ob-btn ob-btn--primary ob-btn--sm" (click)="copy()">
+          複製
+        </button>
+      </div>
+      <p class="hint">離開這個頁面後就看不到這個網址了；忘記的話重新產生即可。</p>
+    } @else if (s.exists) {
+      <p class="hint" data-rss-link-state>
+        已有一個訂閱網址（{{ s.created_at | date: 'yyyy-MM-dd' }} 產生
+        @if (s.last_used_at) {
+          ，最近一次讀取
+          {{ s.last_used_at | date: 'yyyy-MM-dd HH:mm' }}
+        }
+        ）。
+      </p>
+    }
+    <div class="actions">
+      <button
+        type="button"
+        class="ob-btn ob-btn--ghost ob-btn--sm"
+        [disabled]="busy()"
+        (click)="create()"
+      >
+        {{ s.exists ? '重新產生網址' : '產生訂閱網址' }}
+      </button>
+      @if (s.exists) {
+        <button
+          type="button"
+          class="ob-btn ob-btn--ghost ob-btn--sm"
+          [disabled]="busy()"
+          (click)="remove()"
+        >
+          停用
+        </button>
+      }
+    </div>
+  }
+</section>
