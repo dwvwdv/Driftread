@@ -319,3 +319,28 @@ def test_search_feeds_rejects_malformed_cursor(client):
         params={"q": "things", "cursor": "not-valid-base64!!"},
     )
     assert resp.status_code == 400
+
+
+def test_search_feeds_adds_source_activity_from_one_lookup(client):
+    c, mock_db = client
+    row = _feed_row()
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[row])
+    lookup = mock_db.table.return_value.select.return_value.in_.return_value
+    lookup.execute.return_value = MagicMock(data=[{
+        "id": row["id"], "latest_article_at": "2026-12-20T10:00:00Z", "last_ok_at": "2026-12-22T00:00:00Z",
+        "last_fetch_result": {"outcome": "updated", "at": "2026-12-22T00:00:00Z"},
+    }])
+    item = c.get("/api/search/feeds", params={"q": "things"}).json()["items"][0]
+    assert item["latest_article_at"].startswith("2026-12-20T10:00:00")
+    assert item["last_fetch_result"]["outcome"] == "updated"
+    mock_db.table.assert_called_with("feeds")
+    assert mock_db.table.return_value.select.return_value.in_.call_args.args == ("id", [str(row["id"])])
+
+
+def test_search_feeds_still_answers_when_the_activity_lookup_fails(client):
+    c, mock_db = client
+    mock_db.rpc.return_value.execute.return_value = MagicMock(data=[_feed_row()])
+    mock_db.table.return_value.select.return_value.in_.return_value.execute.side_effect = RuntimeError("down")
+    resp = c.get("/api/search/feeds", params={"q": "things"})
+    assert resp.status_code == 200
+    assert resp.json()["items"][0]["latest_article_at"] is None

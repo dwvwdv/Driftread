@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Literal
 from uuid import UUID
 
@@ -19,6 +20,8 @@ from rss_parser import _plain_text
 from services.search_text import cjk_snippet, websearch_query
 from utils import (decode_rank_cursor, encode_rank_cursor, cursor_scope,
                    decode_scoped_cursor, encode_scoped_cursor)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/search", tags=["search"])
 
@@ -219,10 +222,38 @@ def search_feeds(
         },
     ).execute()
 
-    items = [_with_cjk_snippet(FeedSearchResult(**row), _plain_text(row.get("description")), q)
+    activity = _feed_activity(db, [row["id"] for row in result.data])
+    items = [_with_cjk_snippet(FeedSearchResult(**row, **activity.get(str(row["id"]), {})),
+                               _plain_text(row.get("description")), q)
              for row in result.data]
     next_cursor = None
     if len(items) == limit:
         last = items[-1]
         next_cursor = encode_scoped_cursor(encode_rank_cursor(last.rank, last.created_at, last.id), scope)
     return PaginatedFeedSearchResults(items=items, next_cursor=next_cursor)
+
+
+_ACTIVITY_COLUMNS = ("latest_article_at", "last_ok_at", "last_fetch_result")
+
+
+def _feed_activity(db: Client, feed_ids: list) -> dict[str, dict]:
+    """The catalogue's activity fields for one page of source results.
+
+    search_feeds() returns a fixed row type, and changing it would break
+    replaying the older migrations that define it (CREATE OR REPLACE cannot
+    change a return type), so these come from one bounded lookup instead.
+    Best effort: a failure leaves the results without them.
+    """
+    if not feed_ids:
+        return {}
+    try:
+        rows = (
+            db.table("feeds")
+            .select("id," + ",".join(_ACTIVITY_COLUMNS))
+            .in_("id", [str(i) for i in feed_ids])
+            .execute()
+        ).data or []
+    except Exception:
+        logger.warning("Could not load activity for %d source search results", len(feed_ids))
+        return {}
+    return {str(r["id"]): {c: r.get(c) for c in _ACTIVITY_COLUMNS} for r in rows}

@@ -80,7 +80,11 @@ export function replacementSearchSite(feed: Feed, health: SubscriptionHealth | n
   return /^https?:\/\//i.test(site) ? site : null;
 }
 
-export function subscriptionHealth(feed: Feed, now: number = Date.now()): SubscriptionHealth | null {
+/** The fields the judgement reads; a search result has all but archived_at. */
+export type HealthInput = Pick<Feed, 'article_count' | 'created_at' | 'last_fetch_result' | 'last_ok_at' | 'latest_article_at'> &
+  Partial<Pick<Feed, 'archived_at'>>;
+
+export function subscriptionHealth(feed: HealthInput, now: number = Date.now()): SubscriptionHealth | null {
   if (feed.archived_at) {
     return {
       kind: 'stopped',

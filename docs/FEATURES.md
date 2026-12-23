@@ -295,7 +295,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | Method | 路徑 | 說明 |
 |--------|------|------|
 | GET | `/search/articles` | 搜尋文章標題／摘要前 500 字／作者（`20261210000300` 起不含正文）。`q`（必填，1–200 字）、`language` 可選、cursor 分頁（`cursor`／`limit`，上限 100，依相關度 `rank` 排序，同分再依日期／id 決勝）。帶有效 token 時每筆帶呼叫者自己的 `is_read`／`is_bookmarked`；`subscribed_only=true` 只搜呼叫者自己訂閱的來源（含已靜音的訂閱，不含封存來源；未登入回 401，cursor 不能跨範圍沿用）；`sort=recent` 改依 `timeline_at` 由新到舊（`search_publications_recent()`，cursor 是時間與 id，不能與相關度排序互相沿用，其他值回 422）；`feed_id=<uuid>` 只搜這一個來源、新的在前（`search_feed_publications()`，含封存來源，忽略 `subscribed_only`／`language`／`sort`；cursor 綁定來源與呼叫者）；每筆附命中摘要片段（`ts_headline`，從 summary／content 中實際命中查詢的那個取；前端把片段裡的 `<b>` 標記轉成以插值輸出的 `<mark>` 醒目顯示，不走 `[innerHTML]`） |
-| GET | `/search/feeds` | 搜尋 Feed 名稱／描述，排除已封存來源。參數形狀同上 |
+| GET | `/search/feeds` | 搜尋 Feed 名稱／描述，排除已封存來源；每筆附 `latest_article_at`、`last_ok_at`、`last_fetch_result`，前端據此顯示最新一篇的日期與抓取失敗／近期沒有新文章的標示。參數形狀同上 |
 
 ### Discover（公開，有 rate limit）
 

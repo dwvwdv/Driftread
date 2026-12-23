@@ -296,6 +296,11 @@ class FeedSearchResult(BaseModel):
     article_count: int = 0
     created_at: datetime
     rank: float
+    # Activity, as in the catalogue (migration 20261223110000); None from an
+    # older search function.
+    latest_article_at: datetime | None = None
+    last_ok_at: datetime | None = None
+    last_fetch_result: dict[str, Any] | None = None
 
 
 class PaginatedFeedSearchResults(BaseModel):
