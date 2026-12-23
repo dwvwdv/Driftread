@@ -6,7 +6,26 @@
     </div>
     <div class="body">
       <h1>後台管理</h1>
-      @if (challenge()) {
+      @if (totpStep()) {
+        <p class="lede">這個帳號已開啟兩步驟驗證，請先輸入驗證器 App 上的 6 位數代碼。</p>
+        <label class="field">
+          <span class="ob-label">驗證器代碼</span>
+          <input
+            class="ob-input"
+            type="text"
+            name="totp"
+            autocomplete="one-time-code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            [disabled]="busy()"
+            [(ngModel)]="totp"
+          />
+        </label>
+        <button type="button" class="ob-btn ob-btn--ghost" [disabled]="busy()" (click)="restart()">
+          重新登入
+        </button>
+      } @else if (challenge()) {
         <p class="lede">請輸入 Telegram 收到的 6 位數驗證碼，5 分鐘內有效。</p>
         <label class="field">
           <span class="ob-label">Telegram 驗證碼</span>
@@ -72,7 +91,15 @@
         class="ob-btn ob-btn--primary"
         [disabled]="busy() || !auth.isConfigured()"
       >
-        {{ busy() ? '處理中…' : challenge() ? '驗證並進入後台' : '登入並傳送驗證碼' }}
+        {{
+          busy()
+            ? '處理中…'
+            : totpStep()
+              ? '驗證並傳送 Telegram 驗證碼'
+              : challenge()
+                ? '驗證並進入後台'
+                : '登入並傳送驗證碼'
+        }}
       </button>
     </div>
   </form>

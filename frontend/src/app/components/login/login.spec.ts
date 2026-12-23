@@ -11,8 +11,12 @@ import { Feed } from '../../models';
 describe('Login redirect after sign-in', () => {
   let auth: {
     isConfigured: () => boolean;
-    signIn: (e: string, p: string) => Promise<{ error: string | null }>;
+    signIn: (e: string, p: string) => Promise<{ error: string | null; mfaRequired?: boolean }>;
     session: () => { user: { id: string } } | null;
+    ready: Promise<void>;
+    mfaRequired: () => boolean;
+    verifyTotp: (code: string) => Promise<{ error: string | null }>;
+    signOut: () => Promise<void>;
   };
   let subs: {
     calls: string[];
@@ -51,11 +55,16 @@ describe('Login redirect after sign-in', () => {
     updated_at: '2026-01-01T00:00:00Z',
   };
 
-  function setup() {
+  function setup(patch: Partial<typeof auth> = {}) {
     auth = {
       isConfigured: () => true,
       signIn: async () => ({ error: null }),
       session: () => ({ user: { id: 'user-1' } }),
+      ready: Promise.resolve(),
+      mfaRequired: () => false,
+      verifyTotp: async () => ({ error: null }),
+      signOut: async () => {},
+      ...patch,
     };
     importResult = undefined;
     sessionStorage.clear();
@@ -241,5 +250,58 @@ describe('Login redirect after sign-in', () => {
     // The backend created this subscription for user-1, not whoever is
     // signed in when the (slow) response happens to arrive.
     expect(subs.markSubscribedCalls).toEqual([]);
+  });
+
+  describe('two-step verification', () => {
+    it('asks for the authenticator code after a correct password, then finishes', async () => {
+      queryParams = { redirect: '/me/feeds' };
+      const codes: string[] = [];
+      const page = setup({
+        signIn: async () => ({ error: null, mfaRequired: true }),
+        verifyTotp: async (code) => {
+          codes.push(code);
+          return { error: null };
+        },
+      });
+      await page.submit();
+      expect(page.step()).toBe('code');
+      expect(page.password).toBe('');
+      expect(navigateCalls).toEqual([]);
+      page.code = ' 123456 ';
+      await page.submit();
+      expect(codes).toEqual(['123456']);
+      expect(navigateCalls).toEqual(['/me/feeds']);
+    });
+
+    it('stays on the code step with the reason when the code is wrong', async () => {
+      queryParams = {};
+      const page = setup({
+        signIn: async () => ({ error: null, mfaRequired: true }),
+        verifyTotp: async () => ({ error: '驗證碼不正確，請確認手機時間正確後再試' }),
+      });
+      await page.submit();
+      page.code = '000000';
+      await page.submit();
+      expect(page.step()).toBe('code');
+      expect(page.error()).toContain('驗證碼不正確');
+      expect(navigateCalls).toEqual([]);
+    });
+
+    it('opens on the code step when the current session still owes it, and can switch account', async () => {
+      queryParams = {};
+      let signedOut = false;
+      const page = setup({
+        mfaRequired: () => true,
+        signOut: async () => {
+          signedOut = true;
+        },
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(page.step()).toBe('code');
+      await page.useAnotherAccount();
+      expect(signedOut).toBe(true);
+      expect(page.step()).toBe('password');
+    });
   });
 });

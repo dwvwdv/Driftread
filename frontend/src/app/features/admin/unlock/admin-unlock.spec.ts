@@ -17,12 +17,14 @@ interface Page {
 }
 describe('management password and Telegram login', () => {
   let signIn: ReturnType<typeof vi.fn>;
+  let verifyTotp: ReturnType<typeof vi.fn>;
   let request: ReturnType<typeof vi.fn>;
   let verify: ReturnType<typeof vi.fn>;
   let navigate: Mock<(url: string | UrlTree) => Promise<boolean>>;
   let redirect: string;
   beforeEach(() => {
     signIn = vi.fn().mockResolvedValue({ error: null });
+    verifyTotp = vi.fn().mockResolvedValue({ error: null });
     request = vi
       .fn()
       .mockResolvedValue({ challenge_id: 'challenge', expires_in: 300, retry_after: 60 });
@@ -34,7 +36,7 @@ describe('management password and Telegram login', () => {
       imports: [AdminUnlock],
       providers: [
         provideRouter([]),
-        { provide: AuthService, useValue: { isConfigured: () => true, signIn } },
+        { provide: AuthService, useValue: { isConfigured: () => true, signIn, verifyTotp } },
         { provide: ManageSessionService, useValue: { request, verify, clear: vi.fn() } },
         {
           provide: ActivatedRoute,
@@ -111,5 +113,24 @@ describe('management password and Telegram login', () => {
     page.code = '123456';
     await page.submit();
     expect(navigate).toHaveBeenCalledWith('/manage/dashboard');
+  });
+
+  it('asks for the account authenticator code before sending the Telegram code', async () => {
+    signIn.mockResolvedValue({ error: null, mfaRequired: true });
+    const { page } = setup();
+    const unlock = page as unknown as Page & { totp: string; totpStep(): boolean };
+    await page.submit();
+    expect(unlock.totpStep()).toBe(true);
+    expect(request).not.toHaveBeenCalled();
+    verifyTotp.mockResolvedValueOnce({ error: '驗證碼不正確' });
+    unlock.totp = '111111';
+    await page.submit();
+    expect(page.error()).toContain('驗證碼不正確');
+    expect(request).not.toHaveBeenCalled();
+    unlock.totp = '222222';
+    await page.submit();
+    expect(verifyTotp).toHaveBeenLastCalledWith('222222');
+    expect(request).toHaveBeenCalledOnce();
+    expect(page.challenge()).not.toBeNull();
   });
 });

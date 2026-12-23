@@ -1,7 +1,8 @@
 import { inject } from '@angular/core';
-import { HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { catchError, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { AuthService } from '../services/auth';
+import { AuthService, MFA_REQUIRED_DETAIL } from '../services/auth';
 
 /**
  * Attaches the Supabase access token to our own API calls.
@@ -31,5 +32,20 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     req = req.clone({ setHeaders: { Authorization: `Bearer ${token}` } });
   }
 
-  return next(req);
+  if (!isOwnApi) return next(req);
+  // An account that turned on two-step verification on another device leaves
+  // this session password-only; the API then refuses it with this answer, and
+  // the app asks for the code instead of looking signed out.
+  return next(req).pipe(
+    catchError((error: unknown) => {
+      if (
+        error instanceof HttpErrorResponse &&
+        error.status === 401 &&
+        (error.error as { detail?: unknown } | null)?.detail === MFA_REQUIRED_DETAIL
+      ) {
+        auth.mfaRequired.set(true);
+      }
+      return throwError(() => error);
+    }),
+  );
 };

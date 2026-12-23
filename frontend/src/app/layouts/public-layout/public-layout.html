@@ -58,6 +58,7 @@
             <a class="ob-menu-item" role="menuitem" routerLink="/me/feeds">我的訂閱</a>
             <a class="ob-menu-item" role="menuitem" routerLink="/me/bookmarks">收藏</a>
             <a class="ob-menu-item" role="menuitem" routerLink="/me/preferences">偏好設定</a>
+            <a class="ob-menu-item" role="menuitem" routerLink="/me/security">帳號安全</a>
             <button class="ob-menu-item" type="button" role="menuitem" (click)="signOut()">
               登出
             </button>
@@ -137,6 +138,9 @@
         <a class="ob-menu-item" routerLink="/me/preferences" routerLinkActive="is-active" ariaCurrentWhenActive="page">
           偏好設定
         </a>
+        <a class="ob-menu-item" routerLink="/me/security" routerLinkActive="is-active" ariaCurrentWhenActive="page">
+          帳號安全
+        </a>
         <button type="button" class="ob-menu-item" (click)="signOut()">
           登出（{{ auth.userEmail }}）
         </button>
@@ -151,6 +155,14 @@
 }
 
 <main id="main" tabindex="-1">
+  @if (auth.session() && auth.mfaRequired() && !onLogin()) {
+    <div class="mfa-banner" role="alert" data-mfa-banner>
+      <ob-callout tone="warning">
+        這個帳號已開啟兩步驟驗證，這次登入還沒有輸入驗證碼，個人資料暫時無法讀取。
+        <a routerLink="/login" [queryParams]="{ redirect: currentUrl() }">輸入驗證碼</a>
+      </ob-callout>
+    </div>
+  }
   <router-outlet />
 </main>
 

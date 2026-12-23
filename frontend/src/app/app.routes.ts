@@ -95,6 +95,12 @@ export const routes: Routes = [
         loadComponent: () => import('./components/bookmarks/bookmarks').then((m) => m.Bookmarks),
       },
       {
+        path: 'me/security',
+        title: '帳號安全 — 漂流閱讀 Driftread',
+        loadComponent: () =>
+          import('./components/account-security/account-security').then((m) => m.AccountSecurity),
+      },
+      {
         path: 'me/preferences',
         title: '偏好設定 — 漂流閱讀 Driftread',
         loadComponent: () =>

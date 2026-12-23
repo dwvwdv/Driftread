@@ -258,3 +258,8 @@ main {
     row-gap: var(--sp-1);
   }
 }
+
+// Two-step verification still owed by this session (AuthService.mfaRequired).
+.mfa-banner {
+  margin-bottom: var(--sp-6);
+}

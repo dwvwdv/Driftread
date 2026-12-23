@@ -1,0 +1,49 @@
+.state {
+  margin-bottom: var(--sp-4);
+  color: var(--text);
+}
+
+.state.on {
+  color: var(--success-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.setup ol {
+  margin: 0 0 var(--sp-4);
+  padding-left: var(--sp-5);
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.secret {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  background: var(--surface-inset);
+  padding: 1px 4px;
+}
+
+.qr {
+  display: block;
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-2);
+  background: var(--qr-backdrop);
+  border: var(--border-width) solid var(--border);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: 12rem;
+  margin-bottom: var(--sp-4);
+}
+
+.err {
+  margin-top: var(--sp-3);
+  color: var(--danger-ink);
+}

@@ -283,6 +283,11 @@
   color: var(--text-dim);
 }
 
+// Text for screen readers only, e.g. what a count badge means.
+.ob-sr-only {
+  @include visually-hidden;
+}
+
 // Status dot, e.g. `● ONLINE`.
 .ob-dot::before {
   content: '●';

@@ -330,3 +330,32 @@
 - 前端 `ng test` 1006 passed（補數字、待複審說明、零筆與讀取失敗不顯示的測試）、`ng build` 通過
 - `scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器上的樣式（沙箱無法登入後台）
+
+## 階段三〇四：每個帳號都能開兩步驟驗證，開了就要在登入時輸入驗證碼（PR #366，2026-12-23）
+
+### 為什麼
+
+使用者要求「哪個帳號開了 2FA，登入前就要做驗證」。原本只有後台有 Telegram OTP，綁在 `MANAGE_OWNER_USER_ID` 一個帳號上，一般帳號只有密碼。這是第三項改進的第一步：先讓每個帳號都能開，下一步再把後台權限改成依帳號並用同一套驗證取代 Telegram。
+
+### 改了什麼
+
+- 採用 Supabase Auth MFA 的 TOTP（驗證器 App），不自己保存金鑰。
+- 後端：`auth.py` 在 token 的 `aal` 不是 `aal2` 時查 `services/mfa.py`，帳號有已驗證的 factor 就回 401 `這個帳號已開啟兩步驟驗證，請先完成驗證`。查詢走 `DATABASE_URL` 的固定語句，每個帳號快取 30 秒；查不到回 503，不當成沒開。只在前端加步驟擋不住直接拿 `aal1` token 呼叫 API，所以檢查放在後端。
+- 登入頁：密碼正確且帳號開了 TOTP 時，接著要求 6 位數代碼；可以「改用其他帳號」。已登入但這次還沒輸入代碼的 session（例如在別台裝置剛開啟）打開登入頁會直接停在代碼這一步，其他頁面上方會提示並帶回登入頁；API 回這個 401 時前端也會切到這個狀態。
+- 新頁 `/me/security`「帳號安全」：開啟時顯示 QR code 與金鑰，輸入第一個代碼完成；已開啟時確認後可關閉。開始設定前會清掉之前沒完成的設定。帳號選單與行動版選單加入連結。
+- 後台登入頁：管理員帳號若開了 TOTP，先輸入驗證器代碼，再寄 Telegram 驗證碼（下一步會拿掉 Telegram）。
+- 新增語意 token `--qr-backdrop`，讓 QR code 在深色主題也印在白底上。
+- 順手修掉 #363／#365 讓後台側邊欄樣式超過 4 kB 預算的警告：數字徽章改用全域 `.ob-chip`，新增全域 `.ob-sr-only`，窄欄的組與組之間改用間距區隔。
+
+### 沒做什麼
+
+- 後台權限仍是 `MANAGE_OWNER_USER_ID` 加 Telegram OTP；前台進後台的入口與依帳號的後台權限留給下一個 PR。
+- 沒有復原碼。弄丟驗證器時，由管理者在 Supabase Dashboard 刪掉該帳號的 factor。
+- 瀏覽器擴充貼的 Access Token 若來自開了 TOTP 的帳號，要在完成驗證後再複製（`aal2`）；擴充本身沒有改。
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2222 passed、5 skipped；新增 `tests/test_mfa_enforcement.py`
+- 前端 `ng test` 1020 passed、`ng build` 通過且沒有樣式預算警告
+- `scripts/check_docs.py` 通過
+- 未驗證：真的 Supabase 專案上的 TOTP 綁定與驗證、Dashboard 的 MFA 開關（沙箱沒有可登入的瀏覽器 session，也不碰正式環境）

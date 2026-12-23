@@ -22,6 +22,7 @@ describe('PublicLayout offline integration', () => {
     const auth = {
       session: signal({ user: { id: 'user-a', email: 'a@example.com' } }),
       userEmail: 'a@example.com',
+      mfaRequired: signal(false),
       signOut: vi.fn(async () => void calls.push('signOut')),
     };
     TestBed.resetTestingModule();
@@ -38,7 +39,7 @@ describe('PublicLayout offline integration', () => {
     });
     const fixture = TestBed.createComponent(PublicLayout);
     fixture.detectChanges();
-    return { fixture, offline, calls, el: fixture.nativeElement as HTMLElement };
+    return { fixture, offline, calls, auth, el: fixture.nativeElement as HTMLElement };
   }
 
   it('clears the private offline cache and reading places before signing out', async () => {
@@ -59,6 +60,23 @@ describe('PublicLayout offline integration', () => {
     expect(footer.textContent).toContain('2 項待同步');
     expect(footer.querySelector('a[href="/me/offline"]')).not.toBeNull();
   });
+
+  it('says when the session still owes two-step verification and links to the code step', () => {
+    const { fixture, auth, el } = setup();
+    expect(el.querySelector('[data-mfa-banner]')).toBeNull();
+    auth.mfaRequired.set(true);
+    fixture.detectChanges();
+    const banner = el.querySelector('[data-mfa-banner]')!;
+    expect(banner.textContent).toContain('還沒有輸入驗證碼');
+    expect(banner.querySelector('a')?.getAttribute('href')).toContain('/login');
+  });
+
+  it('links the account security page from the account menu', () => {
+    const { fixture, el } = setup();
+    (el.querySelector('.account-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('#account-menu a[href="/me/security"]')?.textContent).toContain('帳號安全');
+  });
 });
 
 describe('PublicLayout focus on navigation', () => {
@@ -71,7 +89,7 @@ describe('PublicLayout focus on navigation', () => {
           { path: 'a', component: BlankPage },
           { path: 'b', component: BlankPage },
         ]),
-        { provide: AuthService, useValue: { session: signal(null), userEmail: null, signOut: vi.fn() } },
+        { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
@@ -114,7 +132,7 @@ describe('PublicLayout current page in the nav', () => {
       imports: [PublicLayout],
       providers: [
         provideRouter([{ path: 'search', component: BlankPage }]),
-        { provide: AuthService, useValue: { session: signal(null), userEmail: null, signOut: vi.fn() } },
+        { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
@@ -139,7 +157,7 @@ describe('PublicLayout / shortcut', () => {
       imports: [PublicLayout],
       providers: [
         provideRouter([{ path: 'search', component: BlankPage }]),
-        { provide: AuthService, useValue: { session: signal(null), userEmail: null, signOut: vi.fn() } },
+        { provide: AuthService, useValue: { session: signal(null), userEmail: null, mfaRequired: signal(false), signOut: vi.fn() } },
         {
           provide: OfflineReadingService,
           useValue: { online: signal(true), mode: signal('session'), pendingCount: signal(0) },
