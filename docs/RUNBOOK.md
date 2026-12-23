@@ -34,7 +34,7 @@
 4. `docker compose logs -f api` 確認 `Applying migration: ...` / `Applied: ...`
    （若這次沒有新 migration 則不會出現）且沒有例外往外拋、健康檢查轉綠。
 
-5. `python3 scripts/smoke_check.py https://driftread.lazyrhythm.com`（正式環境；其他部署換成自己的網址）：對首頁、`env.js`、`/api/health`、信息源目錄與猜你喜歡各發一個 GET，任何一項失敗就以非零結束；只讀公開頁面與端點、不需要金鑰、不印出回應內容，只用 Python 標準函式庫，主機上不必另外安裝。`env.js` 帶有伺服器金鑰時會直接標出
+5. `python3 scripts/smoke_check.py https://driftread.lazyrhythm.com`（正式環境；其他部署換成自己的網址）：對首頁、`env.js`、`/api/health`、信息源目錄、猜你喜歡與 `robots.txt` 各發一個 GET（`robots.txt` 回成首頁表示前端映像還是舊的），任何一項失敗就以非零結束；只讀公開頁面與端點、不需要金鑰、不印出回應內容，只用 Python 標準函式庫，主機上不必另外安裝。`env.js` 帶有伺服器金鑰時會直接標出
 
 日常沒有 schema 變動時，這五步就是全部流程。
 
