@@ -397,7 +397,7 @@ TODO 的「遷移完成後執行 Supabase database advisors」一直標著「需
 - `pytest tests/test_smoke_check.py` 通過（新增 1 個測試）
 - `scripts/check_docs.py` 通過
 
-## 階段三二八：README 的功能說明跟上目前的登入與擴充（PR_TBD，2026-12-23）
+## 階段三二八：README 的功能說明跟上目前的登入與擴充（PR #390，2026-12-23）
 
 ### 為什麼
 
