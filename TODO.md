@@ -95,7 +95,11 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       `SUPABASE_KEY`／service_role，沒有任何 user-JWT scoped client；使用者隔離目前仍全靠
       應用層手動加 `user_id` 條件，不是 RLS + user JWT）
 - [ ] 遷移完成後執行 Supabase database advisors、RLS 驗證與新舊 backend 部署順序測試。
-      （需要連到真的 Supabase 專案才能執行，本次未做）
+      （2026-12-23 對正式專案跑過 security advisors（唯讀）：`driftread` 相關的只有系統表「RLS 開啟但沒有 policy」
+      （刻意只給 service_role）、`feeds` 對 anon 可見（公開目錄）、`user_*` 對 authenticated 在 GraphQL 可見
+      （RLS owner-only 擋住內容），都符合設計。專案層級另有兩項要擁有者在 Dashboard 決定：Auth 的
+      「Leaked password protection」未開、Postgres 15.8.1.100 有待套用的安全修補（升級會短暫停機，且這個
+      Supabase 專案也給其他 app 用）。新舊 backend 部署順序測試仍未做）
 
 ## P0：補齊核心閱讀閉環
 

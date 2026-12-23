@@ -358,3 +358,22 @@ nginx 對不存在的檔案回 `index.html`，所以 `/robots.txt` 一直回 200
 
 - `ng test` 1037 passed（帳號安全測試確認連結指向每日閱讀）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三二六：記下正式專案 security advisors 的結果（PR_TBD，2026-12-23）
+
+### 為什麼
+
+TODO 的「遷移完成後執行 Supabase database advisors」一直標著「需要連到真的 Supabase 專案才能執行」。這次用唯讀方式對正式專案跑了 security advisors，把結論記下來，下一個人不用重跑一次才知道哪些是刻意的。
+
+### 改了什麼
+
+- `TODO.md` 該項補上結果：`driftread` 的發現都符合設計（系統表只給 service_role、公開目錄、RLS owner-only）；專案層級的「洩漏密碼保護未開」與「Postgres 有安全修補」需要擁有者在 Dashboard 決定。
+
+### 沒做什麼
+
+- 沒有改任何 Supabase 設定或升級資料庫：專案也給其他 app 使用，且屬於正式環境操作。
+- 新舊 backend 部署順序測試仍未做，項目維持未勾。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過
