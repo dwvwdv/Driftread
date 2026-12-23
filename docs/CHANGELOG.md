@@ -300,3 +300,23 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 
 - `ng test` 1037 passed（新增分類提示測試）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三二三：首頁加上連結預覽用的 Open Graph 標籤（PR_TBD，2026-12-23）
+
+### 為什麼
+
+把網站連結貼到聊天軟體或社群時，預覽讀的是 Open Graph 標籤，而且不會執行 Angular。`index.html` 只有 `<title>` 與 `description`，有些平台的預覽就只剩網址。
+
+### 改了什麼
+
+- `frontend/src/index.html` 加上 `og:type`、`og:site_name`、`og:title`、`og:description`、`og:locale` 與 `twitter:card`，內容描述整個網站。
+
+### 沒做什麼
+
+- 沒有 `og:image`：規格要絕對網址，主機名稱依部署而定，image 不在建置時知道。
+- 單篇文章或來源的預覽仍是網站層級的文字（SPA 沒有伺服器端渲染）。
+
+### 驗證
+
+- `ng build` 無 warning
+- `scripts/check_docs.py` 通過
