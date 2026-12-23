@@ -221,9 +221,20 @@ export class MyFeeds {
    * treated as 未分類 rather than hiding the feed.
    */
   /** 篩選來源: narrows the list to sources whose name (the reader's own
-   * name first) or address contains the text, case-insensitively. Lives only
-   * on this page; Escape in the box clears it. */
-  nameFilter = signal('');
+   * name first) or address contains the text, case-insensitively. Kept in
+   * the URL as `?q=` (like `?sort=`), so the way back from a source keeps it;
+   * Escape in the box clears it. */
+  nameFilter = signal((this.route.snapshot.queryParamMap.get('q') ?? '').slice(0, 100));
+
+  setNameFilter(value: string): void {
+    this.nameFilter.set(value);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { q: value.trim() ? value : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  }
   hasFolderMatches = computed(() => this.groups().folders.some((g) => g.feeds.length > 0));
   /** Any of the three narrowings is on: a folder with nothing left in it is
    * hidden rather than described as empty. */
@@ -339,6 +350,7 @@ export class MyFeeds {
         this.duplicatesOnly.set(false);
         this.syncOnly();
       }
+      if (this.loadedOnce && this.nameFilter()) this.setNameFilter('');
       this.loadedOnce = true;
       this.loadedFor = userId;
       this.load();
