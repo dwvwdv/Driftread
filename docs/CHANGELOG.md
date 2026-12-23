@@ -229,7 +229,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2161 passed、5 skipped；`scripts/check_docs.py` 通過
 
-## 階段二九一：待審核候選到達上限時自動停止探測（PR_TBD，2026-12-23）
+## 階段二九一：待審核候選到達上限時自動停止探測（PR #353，2026-12-23）
 
 ### 為什麼
 
