@@ -9,7 +9,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { PlainTextPipe } from '../../shared/plain-text';
 import { catchError, forkJoin, map, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
@@ -48,7 +49,7 @@ function asFeedSort(value: string | null): FeedSort {
 @Component({
   selector: 'app-my-feeds',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObError, ObPageHeader],
+  imports: [DatePipe, PlainTextPipe, NgTemplateOutlet, RouterLink, ObCallout, ObIcon, ObLoading, ObEmpty, ObError, ObPageHeader],
   templateUrl: './my-feeds.html',
   styleUrl: './my-feeds.scss',
 })

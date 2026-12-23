@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { RecommendationService } from '../../services/recommendation';
 import { SubscriptionService } from '../../services/subscription';
@@ -53,7 +53,7 @@ interface LastAnswer {
 @Component({
   selector: 'app-recommendations',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PlainTextPipe, RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
+  imports: [DatePipe, PlainTextPipe, RouterLink, ObIcon, ObLoading, ObError, ObEmpty, ObPageHeader],
   templateUrl: './recommendations.html',
   styleUrl: './recommendations.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },

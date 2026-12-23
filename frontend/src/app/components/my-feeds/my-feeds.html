@@ -361,11 +361,15 @@
       }
 
       @if (feed.description) {
-        <p class="desc">{{ feed.description }}</p>
+        <p class="desc">{{ feed.description | plainText }}</p>
       }
 
       <div class="foot">
-        <span class="count">{{ feed.article_count }} 篇文章</span>
+        <span class="count"
+          >{{ feed.article_count }} 篇文章@if (feed.latest_article_at) {
+            · 最新 {{ feed.latest_article_at | date: 'yyyy-MM-dd' }}
+          }</span
+        >
         <div class="actions">
           @if (folders().length) {
             <label class="folder-pick">

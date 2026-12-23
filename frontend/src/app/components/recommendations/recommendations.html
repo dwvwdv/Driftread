@@ -75,6 +75,9 @@
 
         <p class="count">
           {{ item.feed.article_count }} 篇文章
+          @if (item.feed.latest_article_at) {
+            · 最新 {{ item.feed.latest_article_at | date: 'yyyy-MM-dd' }}
+          }
           @if (healthOf(item.feed); as h) {
             <span class="ob-chip ob-chip--warning health" [title]="h.detail">{{ h.label }}</span>
           }

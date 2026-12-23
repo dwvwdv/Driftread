@@ -270,3 +270,20 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - backend `pytest`（含真 PostgreSQL）2148 passed、5 skipped；前端 `ng test`（983 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用（需要先部署階段二八二的 migration，沒有這個欄位時行為與之前相同）
+
+## 階段二八四：猜你喜歡與我的訂閱顯示最新一篇的日期，我的訂閱的描述改成純文字（PR #346，2026-12-23）
+
+### 為什麼
+
+階段二八二讓目錄與信息源頁顯示最新一篇的日期，猜你喜歡與我的訂閱的卡片還沒有；另外階段二五九把描述改成純文字時漏了我的訂閱，含 HTML 的舊描述在那裡仍顯示 `<p>`、`&amp;`
+
+### 做了什麼
+
+- `recommendations` 與 `my-feeds` 卡片的文章數旁顯示「最新 YYYY-MM-DD」（`latest_article_at`，沒有時不顯示；抽樣函式回傳整列 `feeds`，不需要改 SQL）
+- `my-feeds` 的描述套用 `plainText` pipe
+- spec 覆蓋兩處的日期與我的訂閱的純文字描述；FEATURES 補上
+
+### 驗證
+
+- 前端 `ng test`（985 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

@@ -119,6 +119,11 @@ describe('Recommendations subscribe action', () => {
     return fixture.componentInstance;
   }
 
+  it('shows when the recommended source last got an article', () => {
+    setup({ feed: { ...feed, article_count: 4, latest_article_at: '2026-12-20T10:00:00Z' }, reason: null });
+    expect(lastRoot.querySelector('.count')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('4 篇文章 · 最新 2026-12-20');
+  });
+
   it('warns about a recommended source that keeps failing to fetch', () => {
     setup();
     expect(lastRoot.querySelector('.health')).toBeNull();
