@@ -417,3 +417,19 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（975 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二七二：抓取失敗的說明也分辨內容已不是 feed 與逾時（PR #334，2026-12-23）
+
+### 為什麼
+
+階段二七一只處理 HTTP 狀態碼；網站改版後回 200 但內容變成一般網頁（`parse_failed`），或一直不回應（`fetch_timeout`），說明仍是泛泛的「可能網址已失效」，前者其實要去找新的 feed 網址
+
+### 做了什麼
+
+- `subscriptionHealth()` 改由 `failureReason()` 依失敗結果挑說明：`parse_failed` 說內容已經不是 feed、`fetch_timeout` 說一直沒有在時限內回應；`fetch_failed` 等其他結果照舊
+- spec 覆蓋三種結果；FEATURES 補上
+
+### 驗證
+
+- 前端 `ng test`（976 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面
