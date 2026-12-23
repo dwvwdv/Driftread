@@ -364,7 +364,7 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - `ng test` 1044 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
 
-## 階段三三七：前端 CI 先確認容器能啟動再推 image（PR_TBD，2026-12-23）
+## 階段三三七：前端 CI 先確認容器能啟動再推 image（PR #399，2026-12-23）
 
 ### 為什麼
 
