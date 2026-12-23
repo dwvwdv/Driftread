@@ -218,6 +218,13 @@
               ><span class="host">{{ candidate.source_host || '(未知網域)' }}</span>
             </header>
             <p class="source-url">{{ candidate.feed_url }}</p>
+            @if (candidate.sample_titles?.length) {
+              <ul class="samples" aria-label="最近的文章標題">
+                @for (sample of candidate.sample_titles; track $index) {
+                  <li>{{ sample }}</li>
+                }
+              </ul>
+            }
             <p class="secondary">
               來源證據 · {{ candidate.referring_feed_count }} 個既有來源連到這裡
             </p>

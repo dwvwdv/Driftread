@@ -565,6 +565,8 @@ class FeedCandidate(BaseModel):
     discovered_at: datetime
     last_seen_at: datetime | None = None
     reviewed_at: datetime | None = None
+    # Newest item titles from the probe (migration 20261223120000).
+    sample_titles: list[str] = []
 
 
 class PaginatedFeedCandidates(BaseModel):

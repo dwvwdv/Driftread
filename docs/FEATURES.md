@@ -236,7 +236,7 @@ robots.txt 依 RFC 9309：2xx 照解析、4xx 全允許（多數站根本沒有�
 
 **3. 候選審核（candidates）**——`services/discovery_candidates.py`
 
-探測到的 feed URL 進 `discovery_candidates`，帶來源 host 與「幾個不同的既有源連到這裡」。
+探測到的 feed URL 進 `discovery_candidates`，帶來源 host、「幾個不同的既有源連到這裡」，以及探測驗證時看到的最新三篇標題（`sample_titles`，清理後存，後台候選卡片以純文字列出，方便不開網站就判斷內容；20261223120000 之前的候選是空陣列）。
 `status` 為 `pending` / `held` / `approved` / `rejected` / `imported`。來源評審任務狀態另存在 `source_reviews`，不混入候選 status。候選頁提供「待審核／待複審／已保留」；待複審以最新且未人工處置的有效 AI 評審在伺服器端篩選與分頁，支援當頁批次申請、重試及同意／拒絕 AI 決策。AI 結果以獨立卡片顯示，原始判定與人工最終處置分開保存。另有可收合的「近期收錄」區塊，獨立列出最新 10 個目錄來源及收錄方式；無可靠紀錄的歷史／其他匯入管道明確標示未記錄，詳見 [近期收錄與收錄方式](SOURCE_REVIEW.md#近期收錄與收錄方式)。來源發現於抓取前排除明確留言 feed（含 redirect），避免無效候選與評審成本。
 
 **被拒的候選永不重新提議** —— 而它「本來一定會」回來，因為同一批文章每輪都還連著同一個
@@ -549,7 +549,7 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `user_feed_feedback` | 019 | 猜你喜歡的持久化回饋。`PRIMARY KEY (user_id, feed_id)`——一個使用者對一個 feed 只留最新立場（`feedback_type`：`liked` / `disliked` / `skipped`），不是逐筆事件記錄 |
 | `discovery_targets` | 006 | 待探測佇列。`url` UNIQUE（不是 host —— 一個站可以有多個 feed），`host` 另建索引供去重；`status` / `attempts` / `next_probe_at` / `referring_feed_count` |
 | `discovery_target_referrers` | 006 | `(target_id, feed_id)` 主鍵的分帳表，讓「幾個**不同**的既有源連到這裡」精確且重複收割時冪等 |
-| `discovery_candidates` | 006 + 20261013040000 | 候選審核佇列，`feed_url` 唯一；`review_version`／`manual_override` 保護人工決定，核准與入庫交易原子化 |
+| `discovery_candidates` | 006 + 20261013040000 + 20261223120000 | 候選審核佇列，`feed_url` 唯一；`sample_titles` 最多三篇最新標題；`review_version`／`manual_override` 保護人工決定，核准與入庫交易原子化 |
 | `source_reviews` / `analysis_results` | 20261013040000 | service-only 評審任務／有限快照與分析紀錄；見 [SOURCE_REVIEW.md](SOURCE_REVIEW.md) |
 | `feed_admissions` | 20261016140000 | service-only 首次候選收錄方式、引擎及候選／評審 ID；不因評審清理或既有 feed 重連而變更，無證據的歷史／其他匯入不回填 |
 | `ai_request_receipts` / `ai_request_attempts` / `ai_request_retry_bindings` | 20261013040020 | service-only 邏輯付費請求、有限 raw response、明確重試綁定、並發安全預算與用量摘要 |

@@ -276,3 +276,27 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2172 passed、5 skipped；`scripts/check_docs.py` 通過
+
+## 階段二九三：待審核候選顯示探測時看到的最近三篇標題（PR #355，2026-12-23）
+
+### 為什麼
+
+審核候選時卡片只有標題、網址和來源證據，要判斷內容得一個個打開網站；正式環境已累積四十幾個待審核。探測驗證 feed 時其實已經解析出最新幾篇標題（Auto-discover 在階段二〇〇前後就拿來顯示），只是沒有存進候選
+
+### 做了什麼
+
+- migration `20261223120000_candidate_sample_titles.sql`：`discovery_candidates.sample_titles text[] NOT NULL DEFAULT '{}'`，CHECK 最多三筆；ledger 清空重跑安全（`IF NOT EXISTS` 與存在性檢查的 `DO` 區塊），結尾 `NOTIFY pgrst`
+- `record_candidates()` 寫入新候選時帶前三筆，逐筆 `sanitize_text()`（上限 200 字），清理後是空的丟掉；已存在的候選只更新 `last_seen_at`，不動標題
+- `list_review_candidates` 本來就回傳 `c.*`，不用改函式；`FeedCandidate` 回應模型加欄位
+- 後台候選卡片在 feed 網址下以純文字清單列出，舊 API 沒有欄位時不顯示
+- FEATURES、RUNBOOK 補上
+
+### 沒做什麼
+
+- 不回填既有候選：要重新抓每個 feed，等於多跑一輪探測
+- 不在卡片上顯示文章連結，避免審核時誤點第三方網址
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2173 passed、5 skipped；前端 `ng test` 990 passed、`ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式環境套用 migration（部署由使用者決定）
