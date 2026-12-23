@@ -309,6 +309,19 @@ describe('Recommendations feedback actions', () => {
     expect(page.current?.feed.id).toBe('feed-2');
   });
 
+  it('says when there is nothing to recommend instead of offering another empty batch', () => {
+    setup();
+    rec.getRecommendations = () => of([]);
+    rec.restoreDeck = () => null;
+    const fixture = TestBed.createComponent(Recommendations);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('目前沒有可以推薦的新來源');
+    expect(text).not.toContain('這一批看完了');
+    const links = [...fixture.nativeElement.querySelectorAll('a')].map((a: HTMLAnchorElement) => a.getAttribute('href'));
+    expect(links).toEqual(expect.arrayContaining(['/', '/discover']));
+  });
+
   it('resumes the remembered deck and card instead of fetching a new deck', () => {
     setup();
     let fetched = 0;
