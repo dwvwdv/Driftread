@@ -33,7 +33,9 @@
 4. `docker compose logs -f api` 確認 `Applying migration: ...` / `Applied: ...`
    （若這次沒有新 migration 則不會出現）且沒有例外往外拋、健康檢查轉綠。
 
-日常沒有 schema 變動時，這四步就是全部流程。
+5. `python3 scripts/smoke_check.py https://你的網址`：對首頁、`env.js`、`/api/health`、信息源目錄與猜你喜歡各發一個 GET，任何一項失敗就以非零結束；只讀公開頁面與端點、不需要金鑰、不印出回應內容，只用 Python 標準函式庫，主機上不必另外安裝。`env.js` 帶有伺服器金鑰時會直接標出
+
+日常沒有 schema 變動時，這五步就是全部流程。
 
 ## 會動到 Supabase Dashboard 設定的部署（schema exposure／grant／RLS）
 
@@ -380,6 +382,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **部署後**
 
+1. `python3 scripts/smoke_check.py https://你的網址` 全部 OK（見「一般部署」第 5 步）。
 1. `docker compose config | grep -E 'DRIFTREAD_STORAGE_LIMIT_MB|DATABASE_QUOTA_MB|FEED_REFRESH_CONCURRENCY|ARTICLE_RETENTION_'` 確認 `api` 與 `worker` 一致。
 2. worker log 沒有 `Feed refresh paused`。
 3. 後台「總覽」：每來源文章上限已啟用、文章到期刪除預設停用（沒有設定列時不會自行刪除）、「資料庫容量與維護」顯示兩張表已調整 Autovacuum。

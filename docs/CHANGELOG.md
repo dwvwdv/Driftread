@@ -504,3 +504,22 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（980 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二七七：部署後的唯讀煙霧測試腳本（PR #339，2026-12-23）
+
+### 為什麼
+
+RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代表網站從外面看得到、`env.js` 填對了、API 經過 nginx 轉得到。正式環境即將一次套用 16 支 migration，需要一個部署完馬上跑、結果一眼看懂的檢查
+
+### 做了什麼
+
+- 新增 `scripts/smoke_check.py`：對首頁、`env.js`、`/api/health`、`/api/feeds`、`/api/recommendations` 各發一個 GET，逐項印 OK／FAIL 與原因，任何失敗以 1 結束
+- 只讀公開端點、不需要金鑰、不印出回應內容；`env.js` 若含伺服器金鑰（與 frontend 容器拒絕發佈的同一組樣式）會標出但不印出金鑰；猜你喜歡回 429 視為路由正常
+- 只用標準函式庫，主機上不必安裝套件
+- `backend/tests/test_smoke_check.py` 覆蓋全部通過、伺服器金鑰、未渲染的 `env.js`、API 失敗、連不上與參數錯誤
+- RUNBOOK 的一般部署與 2026-10→12 升級的部署後檢查加入這一步，AGENTS.md 的專案結構補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2144 passed、4 skipped；`scripts/check_docs.py` 通過
+- 未驗證：對實際部署執行（正式環境尚未部署）

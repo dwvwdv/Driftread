@@ -48,6 +48,7 @@ driftread/
 │   └── changelog-archive/  # 舊階段的變更紀錄，只搬不改
 ├── scripts/
 │   ├── gen_env.py     # 產生 .env
+│   ├── smoke_check.py # 部署後的唯讀煙霧測試（見 RUNBOOK）
 │   └── check_docs.py  # 文件一致性檢查（CI：docs.yml）
 ├── docker-compose.yml # 正式環境部署（api / worker / frontend）
 ├── TODO.md            # 開發路線與待辦
