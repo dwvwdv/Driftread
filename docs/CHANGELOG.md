@@ -254,7 +254,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend `pytest`（含真 PostgreSQL）2147 passed、5 skipped；前端 `ng test`（982 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用
 
-## 階段二八三：三個月沒有新文章的來源標為近期沒有新文章（PR_TBD，2026-12-23）
+## 階段二八三：三個月沒有新文章的來源標為近期沒有新文章（PR #345，2026-12-23）
 
 ### 為什麼
 
