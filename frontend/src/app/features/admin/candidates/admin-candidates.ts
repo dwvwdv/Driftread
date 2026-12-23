@@ -83,10 +83,13 @@ export class AdminCandidates implements OnInit {
   /** Applied to whichever candidate is approved next. */
   protected category = '';
   protected tags = '';
+  /** Existing catalog categories, suggested in the category field. */
+  protected categoryOptions = signal<string[]>([]);
   protected blockHostOnReject = false;
 
   ngOnInit(): void {
     this.load();
+    this.admin.catalogCategories().subscribe((list) => this.categoryOptions.set(list));
   }
 
   /**

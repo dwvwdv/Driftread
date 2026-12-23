@@ -28,8 +28,13 @@
       ><input
         class="ob-input"
         name="category"
+        list="candidate-category-options"
         [(ngModel)]="category"
-        placeholder="例如 技術" /></label
+        placeholder="例如 技術" /><datalist id="candidate-category-options">
+        @for (option of categoryOptions(); track option) {
+          <option [value]="option"></option>
+        }
+      </datalist></label
     ><label class="field"
       ><span class="ob-label">標籤（逗號分隔）</span
       ><input class="ob-input" name="tags" [(ngModel)]="tags" placeholder="rss, 開發" /></label
