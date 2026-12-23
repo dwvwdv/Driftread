@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   SourceReview,
@@ -139,6 +139,11 @@ export interface ManagementBatch {
 }
 
 /** Management calls carry both the Supabase login and the verified Telegram session. */
+export interface ReviewQueueCounts {
+  pending: number;
+  awaiting: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private http = inject(HttpClient);
@@ -280,6 +285,29 @@ export class AdminService {
 
   stats(): Observable<DiscoveryStats> {
     return this.get<DiscoveryStats>('/admin/discovery/stats', '讀取統計失敗');
+  }
+
+  /**
+   * Counts for the sidebar badge. Quiet on failure (null, no toast): the badge is
+   * a hint, and the page the operator is on reports its own errors.
+   * awaiting_human is a subset of pending, so the two are not added together.
+   */
+  reviewQueue(): Observable<ReviewQueueCounts | null> {
+    const headers = this.headers();
+    return forkJoin({
+      pending: this.http
+        .get<DiscoveryStats>(`${this.base}/admin/discovery/stats`, { headers })
+        .pipe(map((stats) => stats.candidates_pending)),
+      awaiting: this.http
+        .get<PaginatedFeedCandidates>(`${this.base}/admin/discovery/candidates`, {
+          headers,
+          params: new HttpParams()
+            .set('status', 'awaiting_human')
+            .set('page', 1)
+            .set('page_size', 1),
+        })
+        .pipe(map((page) => page.total)),
+    }).pipe(catchError(() => of(null)));
   }
 
   runCycle(): Observable<DiscoveryCycleSummary> {

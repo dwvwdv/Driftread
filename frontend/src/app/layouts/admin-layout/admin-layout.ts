@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { ManageSessionService } from '../../services/manage-session';
+import { AdminService, ReviewQueueCounts } from '../../services/admin';
 import { ObIcon, IconName } from '../../ui/icon/icon';
 import { ObThemeToggle } from '../../ui/theme-toggle/theme-toggle';
 import { ToastService } from '../../ui/toast/toast';
@@ -13,6 +14,8 @@ interface AdminNavItem {
   path: string;
   label: string;
   icon: IconName;
+  /** Shows the review queue count beside the item. */
+  badge?: 'review';
 }
 
 interface AdminNavGroup {
@@ -48,7 +51,12 @@ export class AdminLayout {
   // generic querySelector call below.
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private admin = inject(AdminService);
+
   protected drawerOpen = signal(false);
+  /** Null until loaded, or when the counts could not be read. */
+  protected queue = signal<ReviewQueueCounts | null>(null);
+  private queueLoadedAt = 0;
 
   /**
    * Grouped by what the operator is doing: checking status, deciding about
@@ -66,7 +74,7 @@ export class AdminLayout {
     {
       label: '信息源',
       items: [
-        { path: 'candidates', label: '候選審核', icon: 'check' },
+        { path: 'candidates', label: '候選審核', icon: 'check', badge: 'review' },
         { path: 'source-review', label: 'AI 來源評審', icon: 'info' },
         { path: 'feeds', label: '信息源管理', icon: 'bookmark' },
         { path: 'import', label: '匯入', icon: 'upload' },
@@ -91,6 +99,7 @@ export class AdminLayout {
   ];
 
   constructor() {
+    this.refreshQueue();
     // Navigating closes the drawer, but focus is not restored here: the click
     // that navigated already moved the user on, and the destination should own
     // focus rather than the trigger they came from.
@@ -101,7 +110,25 @@ export class AdminLayout {
       )
       .subscribe(() => {
         this.drawerOpen.set(false);
+        this.refreshQueue();
       });
+  }
+
+  /**
+   * Re-read on navigation so a decision made on one page shows in the badge on
+   * the next, at most every 10 seconds so quick clicks do not each cost a query.
+   */
+  private refreshQueue(): void {
+    const now = Date.now();
+    if (now - this.queueLoadedAt < 10_000) return;
+    this.queueLoadedAt = now;
+    this.admin.reviewQueue().subscribe((counts) => this.queue.set(counts));
+  }
+
+  protected badgeLabel(counts: ReviewQueueCounts): string {
+    return counts.awaiting
+      ? `待審核 ${counts.pending} 項，其中 ${counts.awaiting} 項待複審`
+      : `待審核 ${counts.pending} 項`;
   }
 
   protected toggleDrawer(): void {

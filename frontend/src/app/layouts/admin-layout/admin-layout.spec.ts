@@ -1,17 +1,20 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AdminLayout } from './admin-layout';
+import { Observable, of } from 'rxjs';
 import { ManageSessionService } from '../../services/manage-session';
+import { AdminService, ReviewQueueCounts } from '../../services/admin';
 import { ToastService } from '../../ui/toast/toast';
 
 describe('AdminLayout navigation', () => {
-  function render() {
+  function render(queue: () => Observable<ReviewQueueCounts | null> = () => of(null)) {
     TestBed.configureTestingModule({
       imports: [AdminLayout],
       providers: [
         provideRouter([]),
         { provide: ManageSessionService, useValue: { logout: () => Promise.resolve() } },
         { provide: ToastService, useValue: {} },
+        { provide: AdminService, useValue: { reviewQueue: queue } },
       ],
     });
     const fixture = TestBed.createComponent(AdminLayout);
@@ -39,5 +42,27 @@ describe('AdminLayout navigation', () => {
     );
     expect(links.length).toBe(12);
     expect(new Set(links).size).toBe(12);
+  });
+
+  it('shows the review queue count on the candidates link without adding to its name visibly', async () => {
+    const element = render(() => of({ pending: 44, awaiting: 3 }));
+    await TestBed.inject(Router).navigateByUrl('/');
+    TestBed.tick();
+    const link = Array.from(element.querySelectorAll('.items a')).find((a) =>
+      a.textContent?.includes('候選審核'),
+    )!;
+    expect(link.querySelector('.badge [aria-hidden="true"]')?.textContent).toBe('44');
+    expect(link.textContent).toContain('待審核 44 項，其中 3 項待複審');
+    expect(element.querySelectorAll('.badge').length).toBe(1);
+  });
+
+  it('shows no badge when the queue is empty or cannot be read', async () => {
+    for (const counts of [{ pending: 0, awaiting: 0 }, null]) {
+      TestBed.resetTestingModule();
+      const element = render(() => of(counts));
+      await TestBed.inject(Router).navigateByUrl('/');
+      TestBed.tick();
+      expect(element.querySelector('.badge')).toBeNull();
+    }
   });
 });
