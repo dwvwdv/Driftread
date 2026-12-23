@@ -4,7 +4,7 @@
 
 ## 啟用與人工覆核
 
-在 `/manage/settings` 的來源評審區塊設定 `source.review`，預設 `enabled=false`、`skip_human_review=false`、引擎 `external_agent`。採樣、背景評審、手動申請／MCP 評審與 metadata 准入均由此獨立政策控制，不受 `FEED_DISCOVERY_ENABLED` 或 [自動探索開關](GLOBAL_SETTINGS.md#自動探索暫停與啟用) 影響。worker 永遠監看來源評審開關，設定每輪及每個新採樣／Jev 工作前重新載入，無需重啟；停用時不 enqueue／claim、不採樣或付費，skip 本身不啟動評審。每個 HTTP hop 仍驗證評審政策版本、租約、候選、SSRF、robots 與封鎖。
+在 `/manage/source-review`（後台「AI 來源評審」）設定 `source.review`，預設 `enabled=false`、`skip_human_review=false`、引擎 `external_agent`。採樣、背景評審、手動申請／MCP 評審與 metadata 准入均由此獨立政策控制，不受 `FEED_DISCOVERY_ENABLED` 或 [自動探索開關](GLOBAL_SETTINGS.md#自動探索暫停與啟用) 影響。worker 永遠監看來源評審開關，設定每輪及每個新採樣／Jev 工作前重新載入，無需重啟；停用時不 enqueue／claim、不採樣或付費，skip 本身不啟動評審。每個 HTTP hop 仍驗證評審政策版本、租約、候選、SSRF、robots 與封鎖。
 
 開啟「跳過人工覆核」後，新的有效通過結果直接收錄，不等待管理員。未通過者不收錄；資料不足、模型無法判斷、暫時錯誤或付費請求結果未知，保持暫緩或重試，不以失敗冒充通過。既有 `awaiting_human` 不因切換設定批次放行，需要明確處理。
 

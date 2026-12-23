@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import {
   DiscoveryProfile,
@@ -35,7 +36,10 @@ const reviewValue: SourceReviewSettings = {
   sample_size: 5,
 };
 
-function setup(overrides: Record<string, unknown> = {}) {
+function setup(
+  overrides: Record<string, unknown> = {},
+  section: 'profiles' | 'review' = 'profiles',
+) {
   const writes: { key: string; value: DiscoveryProfilesValue; version: number }[] = [];
   const warnings: string[] = [];
   TestBed.configureTestingModule({
@@ -69,6 +73,7 @@ function setup(overrides: Record<string, unknown> = {}) {
         useValue: { success: () => {}, warning: (message: string) => warnings.push(message) },
       },
       { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+      { provide: ActivatedRoute, useValue: { snapshot: { data: { section } } } },
     ],
   });
   const fixture = TestBed.createComponent(AdminSettings);
@@ -260,12 +265,15 @@ describe('AdminSettings', () => {
 describe('AdminSettings source review', () => {
   it('saves independently with CAS and explains optional human review and runtime availability', () => {
     let saved: unknown;
-    const { component, fixture } = setup({
-      saveGlobalSetting: (key: string, value: SourceReviewSettings, version: number) => {
-        saved = { key, value, version };
-        return of({ key, value, version: 3, updated_at: null });
+    const { component, fixture } = setup(
+      {
+        saveGlobalSetting: (key: string, value: SourceReviewSettings, version: number) => {
+          saved = { key, value, version };
+          return of({ key, value, version: 3, updated_at: null });
+        },
       },
-    });
+      'review',
+    );
     component.reviewSettings.skip_human_review = true;
     component.reviewSettings.engine = 'jev';
     component.markReviewDirty();
@@ -282,12 +290,15 @@ describe('AdminSettings source review', () => {
 
   it('keeps the source review draft on conflict and blocks repeated writes', () => {
     let count = 0;
-    const { component } = setup({
-      saveGlobalSetting: () => {
-        count++;
-        return throwError(() => new HttpErrorResponse({ status: 409 }));
+    const { component } = setup(
+      {
+        saveGlobalSetting: () => {
+          count++;
+          return throwError(() => new HttpErrorResponse({ status: 409 }));
+        },
       },
-    });
+      'review',
+    );
     component.reviewSettings.enabled = true;
     component.markReviewDirty();
     component.saveReviewSettings();
@@ -299,7 +310,7 @@ describe('AdminSettings source review', () => {
   });
 
   it('rejects invalid sample counts and thresholds before saving', () => {
-    const { component, writes, warnings } = setup();
+    const { component, writes, warnings } = setup({}, 'review');
     component.reviewSettings.sample_size = 1.5;
     component.saveReviewSettings();
     component.reviewSettings.sample_size = 5;
@@ -312,12 +323,15 @@ describe('AdminSettings source review', () => {
   it('blocks reload and duplicate writes while saving, and cancels late responses on destruction', async () => {
     const response = new Subject<GlobalSetting<SourceReviewSettings>>();
     let count = 0;
-    const { component, fixture } = setup({
-      saveGlobalSetting: () => {
-        count++;
-        return response;
+    const { component, fixture } = setup(
+      {
+        saveGlobalSetting: () => {
+          count++;
+          return response;
+        },
       },
-    });
+      'review',
+    );
     component.reviewSettings.enabled = true;
     component.saveReviewSettings();
     component.saveReviewSettings();
@@ -336,17 +350,20 @@ describe('AdminSettings source review', () => {
   it('ignores stale settings reads and uses the newest version for saving', async () => {
     const reads: Subject<{ settings: GlobalSetting[] }>[] = [];
     let version = -1;
-    const { component } = setup({
-      globalSettings: () => {
-        const response = new Subject<{ settings: GlobalSetting[] }>();
-        reads.push(response);
-        return response;
+    const { component } = setup(
+      {
+        globalSettings: () => {
+          const response = new Subject<{ settings: GlobalSetting[] }>();
+          reads.push(response);
+          return response;
+        },
+        saveGlobalSetting: (key: string, value: SourceReviewSettings, expected: number) => {
+          version = expected;
+          return of({ key, value, version: expected + 1, updated_at: null });
+        },
       },
-      saveGlobalSetting: (key: string, value: SourceReviewSettings, expected: number) => {
-        version = expected;
-        return of({ key, value, version: expected + 1, updated_at: null });
-      },
-    });
+      'review',
+    );
     await component.load();
     const settings = (enabled: boolean, version: number) => ({
       settings: [
@@ -361,7 +378,7 @@ describe('AdminSettings source review', () => {
     expect(version).toBe(5);
   });
   it('shows model selection only for Jev and explains the external agent model boundary', () => {
-    const { component, fixture } = setup();
+    const { component, fixture } = setup({}, 'review');
     expect(fixture.nativeElement.querySelector('[name="model"]')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('外部 Agent 自行選擇模型');
     component.reviewSettings.engine = 'jev';
@@ -395,5 +412,19 @@ describe('AdminSettings source review', () => {
     const { fixture } = setup({ profileSeedStatus: () => throwError(() => new Error('down')) });
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[data-seed-status]')).toBeNull();
+  });
+
+  it('shows each form on its own page', () => {
+    const seedStatus = vi.fn().mockReturnValue(of({ enabled_hosts: 1, queued: 1, missing: [] }));
+    const review = setup({ profileSeedStatus: seedStatus }, 'review').fixture.nativeElement;
+    expect(review.querySelector('[name="reviewPolicy"]')).not.toBeNull();
+    expect(review.querySelector('[name="seedUrls"]')).toBeNull();
+    expect(review.textContent).toContain('AI 來源評審');
+    expect(seedStatus).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
+    const profiles = setup({ profileSeedStatus: seedStatus }).fixture.nativeElement;
+    expect(profiles.querySelector('[name="seedUrls"]')).not.toBeNull();
+    expect(profiles.querySelector('[name="reviewPolicy"]')).toBeNull();
+    expect(seedStatus).toHaveBeenCalledTimes(1);
   });
 });

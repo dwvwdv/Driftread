@@ -468,7 +468,9 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/manage/pending-sources` | `admin-pending-sources` | 待探索來源、重試時間與單筆／批次移除 |
 | `/manage/frontier` | `admin-frontier` | 種子網址、待探測佇列與封鎖、目錄來源 |
 | `/manage/import` | `admin-import` | 單一網址匯入、JSON 批次匯入 |
-| `/manage/settings` | `admin-settings` | 全域設定：探測方向、目前擷取方向與 AI 來源評審 |
+| `/manage/discovery-profiles` | `admin-settings`（`section: profiles`）| 探測方向：新增／編輯擷取方向、起始網站與名額，列出尚未加入待探測佇列的起始網站 |
+| `/manage/source-review` | `admin-settings`（`section: review`）| AI 來源評審：引擎、門檻、預算、樣本數與收錄規準 |
+| `/manage/settings` | → `/manage/discovery-profiles` | 舊網址 |
 | `/manage/runtime` | `admin-runtime` | 執行設定：可在後台覆寫的執行期設定，留空沿用 `.env`，見 [執行設定](GLOBAL_SETTINGS.md#執行設定) |
 | `/manage/mcp-authorize` | `admin-mcp-authorize` | 管理員確認 ChatGPT 來源評審 OAuth 授權；登入回跳保留 request |
 | `/manage/mcp-connections` | `admin-mcp-connections` | 授權期限、使用狀態與撤銷 |

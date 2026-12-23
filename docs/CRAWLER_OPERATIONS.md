@@ -36,7 +36,7 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 兩個端點皆使用 `X-API-Key`；檔案不會在啟動時自動匯入。來源匯入以 URL upsert，相同 URL 會更新提供的中繼資料，不另建 feed。
 
-探測方向現由後台「全域設定」管理，支援多組語言、分類、網站與名額。原先兩個中文 seed 環境變數已移除；共用設定表、版本處理與名額規則見 [GLOBAL_SETTINGS.md](GLOBAL_SETTINGS.md)。
+探測方向現由後台「探測方向」頁（`/manage/discovery-profiles`）管理，支援多組語言、分類、網站與名額。原先兩個中文 seed 環境變數已移除；共用設定表、版本處理與名額規則見 [GLOBAL_SETTINGS.md](GLOBAL_SETTINGS.md)。
 
 候選會排除明確的留言 RSS，並合併慣用 `/feed`、`/rss`、`/atom` 尾端斜線別名；不會把同一 host 的所有 feed 合成一個。hold／reject 也會約束別名，保留審核決策。
 
