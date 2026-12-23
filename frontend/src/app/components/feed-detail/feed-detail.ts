@@ -77,6 +77,12 @@ export class FeedDetail implements OnInit {
     return f ? replacementSearchSite(f, this.health()) : null;
   });
 
+  /** When the newest article landed: how active the source is, at a glance. */
+  protected readonly latestAt = computed(() => {
+    const first = this.articles()[0];
+    return first ? (first.published_at ?? first.fetched_at) : null;
+  });
+
   /** The feed's own address is what another RSS reader needs. */
   protected readonly feedUrl = computed(() => {
     const url = this.feed()?.url ?? '';
