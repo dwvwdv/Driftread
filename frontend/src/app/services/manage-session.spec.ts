@@ -49,7 +49,7 @@ describe('ManageSessionService', () => {
       }),
     );
   }
-  it('removes the legacy shared key and starts locked without a Telegram session', () => {
+  it('removes the legacy shared key and starts locked without a console session', () => {
     sessionStorage.setItem('driftread_admin_key', 'old-api-key');
     expect(TestBed.inject(ManageSessionService).token()).toBeNull();
     expect(sessionStorage.getItem('driftread_admin_key')).toBeNull();
@@ -84,12 +84,12 @@ describe('ManageSessionService', () => {
     saved(Date.now() - 1);
     expect(TestBed.inject(ManageSessionService).token()).toBeNull();
   });
-  it('persists only after successful OTP verification and sends both credentials', async () => {
+  it('persists only after the server opens the console and sends both credentials', async () => {
     const service = TestBed.inject(ManageSessionService);
-    const promise = service.verify('challenge', '012345');
-    const req = http.expectOne((r) => r.url.endsWith('/manage/auth/verify'));
+    const promise = service.elevate();
+    const req = http.expectOne((r) => r.url.endsWith('/manage/auth/elevate'));
     expect(req.request.headers.get('Authorization')).toBe(`Bearer ${session()!.access_token}`);
-    expect(req.request.body).toEqual({ challenge_id: 'challenge', code: '012345' });
+    expect(req.request.body).toEqual({});
     expect(service.token()).toBeNull();
     req.flush({ token: 'verified', expires_at: new Date(Date.now() + 3600000).toISOString() });
     await promise;
@@ -98,12 +98,12 @@ describe('ManageSessionService', () => {
     expect(service.headers()['x-api-key']).toBeUndefined();
     expect(JSON.parse(sessionStorage.getItem(KEY)!).token).toBe('verified');
   });
-  it('discards verification completed after an account switch', async () => {
+  it('discards a console session opened after an account switch', async () => {
     const service = TestBed.inject(ManageSessionService);
-    const promise = service.verify('challenge', '012345');
+    const promise = service.elevate();
     session.set(login('other', 'other-login'));
     http
-      .expectOne((r) => r.url.endsWith('/manage/auth/verify'))
+      .expectOne((r) => r.url.endsWith('/manage/auth/elevate'))
       .flush({ token: 'stale', expires_at: new Date(Date.now() + 3600000).toISOString() });
     await expect(promise).rejects.toThrow('登入帳號已變更');
     expect(sessionStorage.getItem(KEY)).toBeNull();
@@ -118,5 +118,22 @@ describe('ManageSessionService', () => {
     await promise;
     expect(service.token()).toBeNull();
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('asks whether the account may enter the console, and reads a failure as no', async () => {
+    const service = TestBed.inject(ManageSessionService);
+    const yes = service.access();
+    const req = http.expectOne((r) => r.url.endsWith('/manage/auth/access'));
+    expect(req.request.method).toBe('GET');
+    expect(req.request.headers.get('Authorization')).toBe(`Bearer ${session()!.access_token}`);
+    req.flush({ is_admin: true });
+    expect(await yes).toBe(true);
+    const failed = service.access();
+    http
+      .expectOne((r) => r.url.endsWith('/manage/auth/access'))
+      .flush({ detail: 'down' }, { status: 503, statusText: 'Unavailable' });
+    expect(await failed).toBe(false);
+    session.set(null);
+    expect(await service.access()).toBe(false);
   });
 });

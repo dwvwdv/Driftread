@@ -59,6 +59,9 @@
             <a class="ob-menu-item" role="menuitem" routerLink="/me/bookmarks">收藏</a>
             <a class="ob-menu-item" role="menuitem" routerLink="/me/preferences">偏好設定</a>
             <a class="ob-menu-item" role="menuitem" routerLink="/me/security">帳號安全</a>
+            @if (isAdmin()) {
+              <a class="ob-menu-item" role="menuitem" routerLink="/manage">後台</a>
+            }
             <button class="ob-menu-item" type="button" role="menuitem" (click)="signOut()">
               登出
             </button>
@@ -141,6 +144,9 @@
         <a class="ob-menu-item" routerLink="/me/security" routerLinkActive="is-active" ariaCurrentWhenActive="page">
           帳號安全
         </a>
+        @if (isAdmin()) {
+          <a class="ob-menu-item" routerLink="/manage">後台</a>
+        }
         <button type="button" class="ob-menu-item" (click)="signOut()">
           登出（{{ auth.userEmail }}）
         </button>

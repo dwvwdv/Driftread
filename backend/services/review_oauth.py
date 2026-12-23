@@ -2,7 +2,7 @@
 
 Bearer credentials are returned once; only their SHA256 digests are durable.
 Public client IDs contain signed metadata, using one private durable HMAC key.
-Grants bind the owner and live Supabase session completing Telegram consent;
+Grants bind the admin and live Supabase session completing console consent;
 exchanges and revocations serialize on the grant row. This is deliberately not
 a general OAuth provider or a grant to browser/admin REST interfaces.
 """
@@ -276,9 +276,9 @@ def begin_authorization(params: dict) -> dict:
 
 
 def _manage(cur, user, token):
-    uid, sid = manage_auth.owner(user)
     if not isinstance(token, str) or not 1 <= len(token) <= 128:
-        raise HTTPException(401, '請先完成 Telegram 驗證')
+        raise HTTPException(401, '請先完成後台驗證')
+    uid, sid = manage_auth.admin(cur, user)
     manage_auth.active_auth_session(cur, uid, sid)
     cur.execute("""SELECT 1 FROM driftread.manage_sessions WHERE token_hash=%s AND user_id=%s
      AND auth_session_id=%s AND expires_at>now() FOR SHARE""", (_digest(token),uid,sid))

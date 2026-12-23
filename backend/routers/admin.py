@@ -43,7 +43,7 @@ def _require_api_key(
     authorization: str | None = Header(default=None),
     x_manage_session: str | None = Header(default=None),
 ) -> None:
-    # Browser management always uses the password + Telegram session path.
+    # Browser management always uses the account two-step console session path.
     # Never fall back to a machine key when management credentials are supplied.
     if authorization is not None or x_manage_session is not None:
         from services.manage_auth import require_session

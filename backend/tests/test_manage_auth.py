@@ -1,4 +1,5 @@
 import time
+from contextlib import contextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
@@ -12,7 +13,6 @@ from database import get_client
 from routers.admin import router as admin_router
 from routers.manage_auth import router
 from services import manage_auth as manage
-from tests.test_auth import _token
 
 
 @pytest.fixture
@@ -25,66 +25,128 @@ def api():
     return TestClient(app)
 
 
-def owner_token(uid=None, sid=None, amr=None):
+def token(uid=None, sid=None, aal='aal2', amr=None):
     return jwt.encode({'sub': uid or str(uuid4()), 'session_id': sid or str(uuid4()),
-        'is_anonymous':False, 'aud':'authenticated','exp':int(time.time())+600,
-        'amr': amr or [{'method':'password','timestamp':int(time.time())}]},
+        'is_anonymous': False, 'aud': 'authenticated', 'exp': int(time.time()) + 600, 'aal': aal,
+        'amr': amr if amr is not None else [{'method': 'totp', 'timestamp': int(time.time())},
+                                            {'method': 'password', 'timestamp': int(time.time())}]},
         os.environ['SUPABASE_JWT_SECRET'], algorithm='HS256')
 
 
-def test_request_requires_login(api, monkeypatch):
+def fake_connection(admin_rows=()):
+    """Answers only the admin lookup; any other statement fails the test."""
+    class Cursor:
+        def __init__(self):
+            self.row = None
+
+        def execute(self, sql, params=()):
+            assert 'admin_users' in sql, sql
+            self.row = {'?column?': 1} if params[0] in admin_rows else None
+
+        def fetchone(self):
+            return self.row
+
+    @contextmanager
+    def connection():
+        yield Cursor()
+
+    return connection
+
+
+def user(uid=None, aal='aal2', amr=None):
+    return AuthUser(uid or str(uuid4()), session_id=str(uuid4()), aal=aal,
+                    amr=amr if amr is not None else [{'method': 'totp', 'timestamp': int(time.time())}])
+
+
+def test_elevate_requires_login(api, monkeypatch):
     monkeypatch.setattr(manage, 'connection', lambda: pytest.fail('must not access DB'))
-    assert api.post('/api/manage/auth/request').status_code == 401
-    assert api.post('/api/manage/auth/request', headers={'Authorization':'Bearer bad'}).status_code == 401
+    assert api.post('/api/manage/auth/elevate').status_code == 401
+    assert api.post('/api/manage/auth/elevate', headers={'Authorization': 'Bearer bad'}).status_code == 401
 
 
-def test_non_owner_cannot_send_otp(api, monkeypatch):
+def test_telegram_endpoints_are_gone(api):
+    headers = {'Authorization': f'Bearer {token()}'}
+    assert api.post('/api/manage/auth/request', headers=headers).status_code == 404
+    assert api.post('/api/manage/auth/verify', headers=headers, json={}).status_code == 404
+
+
+def test_non_admin_cannot_elevate(monkeypatch):
     monkeypatch.setenv('MANAGE_OWNER_USER_ID', str(uuid4()))
-    monkeypatch.setattr(manage, 'connection', lambda: pytest.fail('must not access DB'))
-    assert api.post('/api/manage/auth/request', headers={'Authorization':f'Bearer {owner_token()}'}).status_code == 403
+    monkeypatch.setattr(manage, 'connection', fake_connection())
+    with pytest.raises(HTTPException) as caught:
+        manage.elevate(user())
+    assert caught.value.status_code == 403
+    assert caught.value.detail == manage.NO_ACCESS
 
 
-@pytest.mark.parametrize('amr', [[{'method':'oauth','timestamp':int(time.time())}],
-                              [{'method':'password','timestamp':int(time.time())-3600}],
-                              [{'method':'password','timestamp':'wrong'}]])
-def test_requires_recent_password_login(api, monkeypatch, amr):
+def test_admin_without_verified_session_is_sent_to_set_up_two_step(monkeypatch):
     uid = str(uuid4())
     monkeypatch.setenv('MANAGE_OWNER_USER_ID', uid)
-    monkeypatch.setattr(manage, 'connection', lambda: pytest.fail('must not access DB'))
-    assert api.post('/api/manage/auth/request', headers={'Authorization':f'Bearer {owner_token(uid=uid,amr=amr)}'}).status_code == 401
+    monkeypatch.setattr(manage, 'connection', fake_connection())
+    with pytest.raises(HTTPException) as caught:
+        manage.elevate(user(uid, aal='aal1', amr=[{'method': 'password', 'timestamp': int(time.time())}]))
+    assert caught.value.status_code == 403
+    assert caught.value.detail == manage.MFA_SETUP_REQUIRED
 
 
-def test_request_rate_limit(api, monkeypatch):
-    monkeypatch.setattr(manage, 'issue', lambda _: {'challenge_id':str(uuid4()),'expires_in':300,'retry_after':60})
-    headers = {'Authorization':f'Bearer {owner_token()}'}
-    for _ in range(5):
-        response = api.post('/api/manage/auth/request',headers=headers)
+@pytest.mark.parametrize('amr', [[{'method': 'password', 'timestamp': int(time.time())}],
+                                 [{'method': 'totp', 'timestamp': int(time.time()) - 3600}],
+                                 [{'method': 'totp', 'timestamp': 'wrong'}]])
+def test_elevate_needs_a_code_from_the_last_five_minutes(monkeypatch, amr):
+    uid = str(uuid4())
+    monkeypatch.setattr(manage, 'connection', fake_connection(admin_rows={uid}))
+    with pytest.raises(HTTPException) as caught:
+        manage.elevate(user(uid, amr=amr))
+    assert caught.value.status_code == 401
+    assert caught.value.detail == manage.RECENT_TOTP_REQUIRED
+
+
+def test_owner_and_listed_admins_have_access(monkeypatch):
+    owner, listed, other = str(uuid4()), str(uuid4()), str(uuid4())
+    monkeypatch.setenv('MANAGE_OWNER_USER_ID', owner)
+    monkeypatch.setattr(manage, 'connection', fake_connection(admin_rows={listed}))
+    assert manage.has_access(user(owner)) is True
+    assert manage.has_access(user(listed)) is True
+    assert manage.has_access(user(other)) is False
+    # A malformed owner setting gives nobody access through it.
+    monkeypatch.setenv('MANAGE_OWNER_USER_ID', 'not-a-uuid')
+    assert manage.has_access(user(owner)) is False
+
+
+def test_access_endpoint(api, monkeypatch):
+    monkeypatch.setattr(manage, 'has_access', lambda u: True)
+    response = api.get('/api/manage/auth/access', headers={'Authorization': f'Bearer {token()}'})
+    assert response.status_code == 200
+    assert response.json() == {'is_admin': True}
+    assert response.headers['cache-control'] == 'no-store'
+
+
+def test_elevate_rate_limit(api, monkeypatch):
+    monkeypatch.setattr(manage, 'elevate', lambda _: {'token': 't', 'expires_at': '2026-12-23T00:00:00Z'})
+    headers = {'Authorization': f'Bearer {token()}'}
+    for _ in range(10):
+        response = api.post('/api/manage/auth/elevate', headers=headers)
         assert response.status_code == 200
         assert response.headers['cache-control'] == 'no-store'
-    assert api.post('/api/manage/auth/request',headers=headers).status_code == 429
-
-
-@pytest.mark.parametrize('code', ['12345', '1234567', '１２３４５６', 'abcdef'])
-def test_verify_requires_exactly_six_ascii_digits(api, code):
-    response = api.post('/api/manage/auth/verify', json={'challenge_id':str(uuid4()),'code':code},
-                        headers={'Authorization':f'Bearer {owner_token()}'})
-    assert response.status_code == 422
+    assert api.post('/api/manage/auth/elevate', headers=headers).status_code == 429
 
 
 def test_browser_admin_calls_cannot_fall_back_to_machine_key(api, monkeypatch):
-    monkeypatch.setattr(manage, 'connection', lambda: pytest.fail('must not access DB'))
-    headers = {'Authorization':f'Bearer {owner_token()}', 'x-api-key':os.environ['ADMIN_API_KEY']}
+    monkeypatch.setattr(manage, 'connection', fake_connection())
+    headers = {'Authorization': f'Bearer {token()}', 'x-api-key': os.environ['ADMIN_API_KEY'],
+               'x-manage-session': 'session'}
     monkeypatch.setenv('MANAGE_OWNER_USER_ID', str(uuid4()))
-    assert api.get('/api/admin/feeds',headers=headers).status_code == 403
-    assert api.get('/api/admin/feeds',headers={'x-manage-session':'bad','x-api-key':os.environ['ADMIN_API_KEY']}).status_code == 401
+    assert api.get('/api/admin/feeds', headers=headers).status_code == 403
+    assert api.get('/api/admin/feeds', headers={'x-manage-session': 'bad', 'x-api-key': os.environ['ADMIN_API_KEY']}).status_code == 401
 
 
 def test_verified_management_auth_reaches_admin_router(api, monkeypatch):
-    reached=[]
+    reached = []
+
     def accept(auth, token):
-        reached.append((auth,token))
-    monkeypatch.setattr(manage,'require_session',accept)
+        reached.append((auth, token))
+    monkeypatch.setattr(manage, 'require_session', accept)
     # Invalid query proves auth dependency passed, without touching live data.
-    response = api.get('/api/admin/feeds?page_size=0', headers={'Authorization':'Bearer user','x-manage-session':'otp'})
+    response = api.get('/api/admin/feeds?page_size=0', headers={'Authorization': 'Bearer user', 'x-manage-session': 'console'})
     assert response.status_code == 422
-    assert reached == [('Bearer user','otp')]
+    assert reached == [('Bearer user', 'console')]

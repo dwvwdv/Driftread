@@ -138,7 +138,7 @@ export interface ManagementBatch {
   dry_run?: boolean;
 }
 
-/** Management calls carry both the Supabase login and the verified Telegram session. */
+/** Management calls carry both the Supabase login and the verified console session. */
 export interface ReviewQueueCounts {
   pending: number;
   awaiting: number;
@@ -637,7 +637,7 @@ export class AdminService {
         this.toast.danger('無法連線到後端服務');
         break;
 
-      // Expired login / Telegram session: return to the login flow.
+      // Expired login / console session: return to the login flow.
       case 401:
       case 403:
         this.lockOut();

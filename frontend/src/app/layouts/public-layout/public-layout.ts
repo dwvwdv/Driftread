@@ -1,6 +1,6 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, ElementRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
@@ -9,6 +9,7 @@ import { OfflineReadingService } from '../../offline/offline-reading';
 import { ReadingProgressService } from '../../services/reading-progress';
 import { RecentSearches } from '../../services/recent-searches';
 import { AuthService } from '../../services/auth';
+import { ManageSessionService } from '../../services/manage-session';
 import { ReadingStreamService } from '../../services/reading-stream';
 import { ObCallout } from '../../ui/callout/callout';
 import { ObIcon } from '../../ui/icon/icon';
@@ -55,14 +56,36 @@ export class PublicLayout {
   private router = inject(Router);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private manage = inject(ManageSessionService);
+
   protected drawerOpen = signal(false);
   protected accountOpen = signal(false);
+  /** The signed-in account may enter the console: the menus offer 後台. */
+  protected isAdmin = signal(false);
+  private accessFor: string | null = null;
   /** The current URL, kept so the two-step banner can send the reader back here. */
   protected currentUrl = signal('/');
   /** The login page asks for the code itself, so the banner stays off there. */
   protected onLogin = computed(() => this.currentUrl().split(/[?#]/)[0] === '/login');
 
   constructor() {
+    // Ask once per account, after any owed two-step code is in. The server
+    // still checks everything when the console is entered; this only decides
+    // whether to show the link.
+    effect(() => {
+      const user = this.auth.session()?.user?.id ?? null;
+      const ready = user !== null && !this.auth.mfaRequired();
+      if (!ready) {
+        this.accessFor = null;
+        this.isAdmin.set(false);
+        return;
+      }
+      if (user === this.accessFor) return;
+      this.accessFor = user;
+      void this.manage.access().then((allowed) => {
+        if (this.accessFor === user) this.isAdmin.set(allowed);
+      });
+    });
     // Navigating with the drawer or account menu open should close it — otherwise
     // the panel stays over the page the reader just asked for.
     this.router.events

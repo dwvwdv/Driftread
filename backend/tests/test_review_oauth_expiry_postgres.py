@@ -148,7 +148,7 @@ def test_expiry_update_requires_current_owner_and_telegram_session(setup):
     with pytest.raises(HTTPException):
         oauth.update_grant_expiry(gid, None, setup[0], 'wrong-management-token')
     with pytest.raises(HTTPException):
-        oauth.update_grant_expiry(gid, None, AuthUser(str(uuid4()), session_id=setup[0].session_id), setup[1])
+        oauth.update_grant_expiry(gid, None, AuthUser(str(uuid4()), session_id=setup[0].session_id, aal='aal2'), setup[1])
     assert token_row(tokens['refresh_token'])['expires_at'] is not None
 
 

@@ -1,6 +1,6 @@
 # 批量清理與待探索來源
 
-`/manage/cleanup` 提供來源／文章清理，`/manage/pending-sources` 提供待探索網址清單。REST 沿用管理員帳密＋Telegram session 或 `ADMIN_API_KEY`。REST 與 MCP 共用 `services/cleanup.py` 及 service_role-only SQL RPC；不呼叫外部模型或抓取網站。
+`/manage/cleanup` 提供來源／文章清理，`/manage/pending-sources` 提供待探索網址清單。REST 沿用後台管理 session（管理員帳號＋驗證器代碼）或 `ADMIN_API_KEY`。REST 與 MCP 共用 `services/cleanup.py` 及 service_role-only SQL RPC；不呼叫外部模型或抓取網站。
 
 ## 查找與選取
 
@@ -53,7 +53,7 @@ worker 執行前重查 pending；已送出的網路請求可能完成。trigger 
 
 六個工具要求獨立 `catalog:manage`，異動工具標示 `destructiveHint=true`。機器 key 由可選 `CATALOG_MANAGEMENT_MCP_KEY` 設定，必須與管理／評審 key 不同，空白停用；此 key 只能使用六個新工具。只有 API 使用 MCP 機器認證，worker 不注入此 key。
 
-初始 OAuth challenge 與未指定 scope 的 DCR 預設請求 `source:review catalog:manage offline_access`；明確的窄 scope 仍保留。ChatGPT OAuth 請求 `source:review catalog:manage offline_access`，管理員帳密＋OTP 同意頁列出批量暫存／還原／永久刪除、移除待探索來源與暫停／啟用探索。舊 grant 保留原 scope，不自動擴權；需要新增權限時重新授權。完整 scope 經 token／refresh 保留，每次工具呼叫分別驗證。來源評審專用 key 與只有 `source:review` 的 OAuth grant 不能呼叫新工具，回 `FORBIDDEN`；個人唯讀 `/api/mcp/` 不變。除自動探索開關外，不開放任意全域設定或人工評審覆寫。
+初始 OAuth challenge 與未指定 scope 的 DCR 預設請求 `source:review catalog:manage offline_access`；明確的窄 scope 仍保留。ChatGPT OAuth 請求 `source:review catalog:manage offline_access`，管理員以驗證器代碼進入後台後的同意頁列出批量暫存／還原／永久刪除、移除待探索來源與暫停／啟用探索。舊 grant 保留原 scope，不自動擴權；需要新增權限時重新授權。完整 scope 經 token／refresh 保留，每次工具呼叫分別驗證。來源評審專用 key 與只有 `source:review` 的 OAuth grant 不能呼叫新工具，回 `FORBIDDEN`；個人唯讀 `/api/mcp/` 不變。除自動探索開關外，不開放任意全域設定或人工評審覆寫。
 
 ## 部署與驗證
 
