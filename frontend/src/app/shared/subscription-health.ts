@@ -23,6 +23,16 @@ const FAILED_OUTCOMES = new Set([
 /** A source that fetched fine but has nothing to show. */
 const EMPTY_OUTCOMES = new Set(['empty_feed', 'no_usable_entries']);
 
+/** What the site's own answer says, when the latest failure was an HTTP
+ * status: the part a reader can act on (find the new address, or give up). */
+function httpReason(status: number | undefined): string {
+  if (status === 404 || status === 410) return `網站回應這個 feed 網址已不存在（${status}）。`;
+  if (status === 401 || status === 403) return `網站拒絕讓 Driftread 抓取（${status}）。`;
+  if (status === 429) return '網站暫時限制抓取次數（429）。';
+  if (status !== undefined && status >= 500) return `網站伺服器出錯（${status}）。`;
+  return '';
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** One failed fetch is usually a hiccup; only a failure that has lasted this
  * long is worth the reader's attention. */
@@ -61,13 +71,15 @@ export function subscriptionHealth(feed: Feed, now: number = Date.now()): Subscr
   if (outcome && FAILED_OUTCOMES.has(outcome)) {
     const sinceOk = age(feed.last_ok_at, now);
     if (sinceOk === null || sinceOk >= FAILING_AFTER_DAYS * DAY_MS) {
+      const reason = outcome === 'http_error' ? httpReason(feed.last_fetch_result?.http_status) : '';
       return {
         kind: 'failing',
         label: '抓取失敗',
         detail:
-          sinceOk === null
-            ? '這個來源一直抓取失敗，可能網址已失效。'
-            : `已有 ${Math.floor(sinceOk / DAY_MS)} 天抓不到這個來源，可能網址已失效或網站暫時無法連線。`,
+          (sinceOk === null
+            ? '這個來源一直抓取失敗' + (reason ? '：' + reason : '，可能網址已失效。')
+            : `已有 ${Math.floor(sinceOk / DAY_MS)} 天抓不到這個來源` +
+              (reason ? '：' + reason : '，可能網址已失效或網站暫時無法連線。')),
       };
     }
     return null;
