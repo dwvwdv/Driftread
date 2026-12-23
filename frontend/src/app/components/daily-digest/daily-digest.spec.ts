@@ -33,6 +33,8 @@ describe('DailyDigest', () => {
     component.timezone='Asia/Taipei'; component.setDay('2026-10-09'); fixture.detectChanges();
     expect(api.get).toHaveBeenLastCalledWith('2026-10-09','Asia/Taipei');
     expect(fixture.nativeElement.textContent).toContain('沒有符合條件');
+    const links = [...fixture.nativeElement.querySelectorAll('ob-empty a')].map((a: HTMLAnchorElement) => a.getAttribute('href'));
+    expect(links).toEqual(['/me/stream', '/']);
   });
   it('cancels prior responses and purges on account logout', () => {
     const {api,session,fixture,component} = setup();
