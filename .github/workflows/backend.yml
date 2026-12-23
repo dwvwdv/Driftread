@@ -76,11 +76,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      # Same pattern as frontend.yml: the default docker driver keeps the image
+      # local, so it is checked before anything is pushed.
+      - name: Build image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
-          push: ${{ github.event_name == 'push' }}
+          push: false
+          tags: driftread-api:ci
+
+      # The tests run with requirements-dev.txt on the runner; the image only
+      # has requirements.txt and what .dockerignore lets through, and runs as a
+      # non-root user. Importing every entry point inside it catches a module
+      # that only the test environment had.
+      - name: Check the entry points import in the image
+        run: docker run --rm driftread-api:ci python -c "import main, worker, migrate, backfill"
+
+      - name: Push
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
           tags: |
             ghcr.io/dwvwdv/driftread-api:latest
             ghcr.io/dwvwdv/driftread-api:sha-${{ github.sha }}

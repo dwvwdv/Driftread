@@ -384,3 +384,23 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 
 - workflow YAML 可解析；CI 上的新步驟本身就是這個 PR 的驗證
 - `scripts/check_docs.py` 通過
+
+## 階段三三八：後端 CI 先在 image 內 import 各進入點再推（PR #400，2026-12-23）
+
+### 為什麼
+
+測試在 runner 上以 `requirements-dev.txt` 執行，正式 image 只裝 `requirements.txt`、只帶 `.dockerignore` 放行的檔案，並以非 root 身分跑。只有測試環境才有的模組或被排除的檔案，CI 會是綠的，要到正式環境 api 或 worker 起不來才發現。#399 已替前端補上同類檢查。
+
+### 改了什麼
+
+- `.github/workflows/backend.yml`：先建 image（不推），在 image 內 `import main, worker, migrate, backfill`，通過才推到 GHCR。
+
+### 沒做什麼
+
+- 不在 CI 啟動 api 連線資料庫；那部分已由 pytest 的真 PostgreSQL 測試與部署後的 `scripts/smoke_check.py` 涵蓋。
+
+### 驗證
+
+- 本機以空環境變數 import 四個進入點成功
+- workflow YAML 可解析；新步驟在這個 PR 的 CI 上執行
+- `scripts/check_docs.py` 通過
