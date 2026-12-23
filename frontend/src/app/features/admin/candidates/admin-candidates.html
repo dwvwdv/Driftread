@@ -21,7 +21,7 @@
   </button>
 </ob-page-header>
 <details class="manual-options">
-  <summary>手動審核設定（僅限尚無 AI 評審或已保留的來源）</summary>
+  <summary>手動審核設定（AI 還沒有決策，或已保留的來源）</summary>
   <div class="controls">
     <label class="field"
       ><span class="ob-label">收錄分類</span
@@ -135,7 +135,7 @@
     @if (eligibleCandidates('manual').length) {
       <details>
         <summary>
-          {{ status() === 'held' ? '調整人工決定' : '尚無 AI 評審：手動審核' }}（{{
+          {{ status() === 'held' ? '調整人工決定' : 'AI 還沒有決策：手動審核' }}（{{
             eligibleCandidates('manual').length
           }}
           項）
@@ -301,7 +301,7 @@
                     {{
                       review.status === 'failed' || review.status === 'deferred'
                         ? '尚無有效 AI 決策；可手動審核或重試。'
-                        : '尚無 AI 決策；等待評審完成。'
+                        : '尚無 AI 決策；可以等評審完成，也可以直接手動審核。'
                     }}
                   </p>
                 }
@@ -440,7 +440,7 @@
             @if (canManual(candidate)) {
               <section class="manual-actions">
                 <strong>{{
-                  candidate.status === 'held' ? '調整人工決定' : '手動審核 · 尚無 AI 決策'
+                  candidate.status === 'held' ? '調整人工決定' : '手動審核 · AI 還沒有決策'
                 }}</strong>
                 <div class="actions">
                   <button

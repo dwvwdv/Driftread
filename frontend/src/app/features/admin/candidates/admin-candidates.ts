@@ -249,10 +249,17 @@ export class AdminCandidates implements OnInit {
     if (this.reviewErrors().has(candidate.id)) return false;
     const review = this.sourceReviews()[candidate.id];
     // A held source is a later manual adjustment, not a second judgment of its AI result.
+    // A review still waiting to be picked up (for example by an external agent
+    // that is not connected) must not leave the operator unable to decide: a human
+    // decision always wins, and the database fences out a model result that
+    // arrives afterwards. A review being worked on right now (leased) still
+    // blocks, since its result is about to land.
     return (
       candidate.status === 'held' ||
       review === null ||
-      (!!review && !review.result && ['failed', 'deferred'].includes(review.status))
+      (!!review &&
+        !review.result &&
+        ['failed', 'deferred', 'requested', 'preparing', 'ready'].includes(review.status))
     );
   }
 
