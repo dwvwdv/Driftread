@@ -323,6 +323,15 @@
   @include visually-hidden;
 }
 
+// Keyboard-shortcut buttons and hints. A phone or tablet without a pointer has
+// no keyboard to press them with, so they only take up room there. `!important`
+// because component rules (e.g. a button's own display) would otherwise win.
+@media (hover: none) and (pointer: coarse) {
+  .ob-keyboard-only {
+    display: none !important;
+  }
+}
+
 // ── Overlay scrim ───────────────────────────────────────────────────────────
 // Shared by the public drawer, the account menu and the admin drawer. A button
 // rather than a div so dismiss-on-click is reachable by keyboard as well as mouse.
