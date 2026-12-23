@@ -433,3 +433,20 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（976 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二七三：停止更新或抓取失敗的來源可以直接到發現頁找新 feed（PR_TBD，2026-12-23）
+
+### 為什麼
+
+我的訂閱與信息源頁會說明來源已停止更新或抓取失敗（例如網站回應 404），建議「改訂其他網址」，但讀者得自己複製網站網址、打開發現頁貼上
+
+### 做了什麼
+
+- `shared/subscription-health.ts` 新增 `replacementSearchSite()`：已停止更新或抓取失敗、且網站網址是 http(s) 時回傳網站網址；近期沒有文章的不提供
+- 我的訂閱的卡片與信息源頁的提示加上「到發現頁找這個網站的新 feed」，連到 `/discover?url=`（只預先填入，不會自動探測）
+- spec 覆蓋判斷規則、兩處連結與沒有網站網址時不顯示；FEATURES 補上
+
+### 驗證
+
+- 前端 `ng test`（978 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

@@ -209,6 +209,11 @@ describe('FeedDetail subscribe action', () => {
     expect(note.textContent).toContain('已停止更新');
     expect(note.textContent).toContain('這個來源已停止抓取，不會再有新文章。');
     expect(note.textContent).not.toContain('取消訂閱');
+    expect(note.querySelector('a')).toBeNull();
+
+    setup({ ...feed, archived_at: '2026-02-01T00:00:00Z', website_url: 'https://example.com/' });
+    const link = lastFixture.nativeElement.querySelector('ob-callout.health a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/discover?url=https:%2F%2Fexample.com%2F');
   });
 
   it('suggests unsubscribing from a stopped source only to a subscriber', () => {

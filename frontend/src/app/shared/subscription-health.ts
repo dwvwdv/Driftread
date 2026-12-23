@@ -67,6 +67,17 @@ function age(at: string | null | undefined, now: number): number | null {
  *   FAILING_AFTER_DAYS days (or ever).
  * - quiet: fetches succeed but no articles are stored for it.
  */
+/**
+ * The site to look for a new feed on, when a source is failing or has
+ * stopped: its own site address, if that is a web address. Linked to
+ * /discover?url=, which only prefills the box.
+ */
+export function replacementSearchSite(feed: Feed, health: SubscriptionHealth | null): string | null {
+  if (!health || health.kind === 'quiet') return null;
+  const site = feed.website_url ?? '';
+  return /^https?:\/\//i.test(site) ? site : null;
+}
+
 export function subscriptionHealth(feed: Feed, now: number = Date.now()): SubscriptionHealth | null {
   if (feed.archived_at) {
     return {

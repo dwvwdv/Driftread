@@ -24,7 +24,7 @@ import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { PlainTextPipe } from '../../shared/plain-text';
 import { isWebUrl } from '../../shared/html';
-import { subscriptionHealth } from '../../shared/subscription-health';
+import { replacementSearchSite, subscriptionHealth } from '../../shared/subscription-health';
 import { ObCallout } from '../../ui/callout/callout';
 
 const ARTICLES_PAGE_SIZE = 20;
@@ -69,6 +69,12 @@ export class FeedDetail implements OnInit {
   protected readonly health = computed(() => {
     const f = this.feed();
     return f ? subscriptionHealth(f) : null;
+  });
+
+  /** Where to look for this source's new feed, when it is failing or stopped. */
+  protected readonly findSite = computed(() => {
+    const f = this.feed();
+    return f ? replacementSearchSite(f, this.health()) : null;
   });
 
   /** The feed's own address is what another RSS reader needs. */

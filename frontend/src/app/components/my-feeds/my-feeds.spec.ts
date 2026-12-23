@@ -956,6 +956,14 @@ describe('MyFeeds stale-response handling', () => {
       expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b']);
     });
 
+    it('links a stopped source to the discover page with its site filled in', () => {
+      setup({ listSubscriptions: () => of([{ ...broken('b'), website_url: 'https://b.example/' }]) });
+      detect();
+      const link = root.querySelector('a.find-new') as HTMLAnchorElement;
+      expect(link.textContent?.trim()).toBe('到發現頁找這個網站的新 feed');
+      expect(link.getAttribute('href')).toBe('/discover?url=https:%2F%2Fb.example%2F');
+    });
+
     it('drops the filter once no source needs attention', () => {
       const page = setup({ listSubscriptions: () => of([broken('b')]) });
       page.toggleAttentionOnly();
