@@ -71,9 +71,14 @@
   }
 
   // An embedded player the reader can't show, linked instead (shared/lazy-images.ts).
-  .embed-link {
+  .embed-link,
+  .enclosure {
     padding: var(--sp-2) var(--sp-3);
     border: var(--border-width-thin) dashed var(--border);
+  }
+
+  .enclosure a {
+    font-weight: 600;
   }
 
   strong,

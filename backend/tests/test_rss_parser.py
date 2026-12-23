@@ -892,3 +892,40 @@ def test_feed_description_keeps_angle_brackets_that_are_text():
         "<description>Use &lt;p&gt; for paragraphs</description></channel></rss>"
     )
     assert parse_feed(rss).description == "Use <p> for paragraphs"
+
+
+def test_podcast_enclosure_becomes_a_link_after_the_notes():
+    rss = (
+        '<rss version="2.0"><channel><title>Pod</title><link>https://pod.example/</link>'
+        '<item><title>Ep 1</title><link>https://pod.example/1</link>'
+        '<description>Show notes &amp; links</description>'
+        '<enclosure url="https://cdn.pod.example/ep1.mp3?x=1&amp;y=2" type="audio/mpeg" length="1"/></item>'
+        '<item><title>Ep 2</title><link>https://pod.example/2</link>'
+        '<description>&lt;p&gt;Already &lt;a href="https://cdn.pod.example/ep2.m4a"&gt;linked&lt;/a&gt;&lt;/p&gt;</description>'
+        '<enclosure url="https://cdn.pod.example/ep2.m4a"/></item>'
+        '<item><title>Cover</title><link>https://pod.example/3</link><description>notes</description>'
+        '<enclosure url="https://cdn.pod.example/cover.jpg" type="image/jpeg"/></item>'
+        '<item><title>Bad</title><link>https://pod.example/4</link><description>notes</description>'
+        '<enclosure url="javascript:alert(1)" type="audio/mpeg"/></item>'
+        '</channel></rss>'
+    )
+    first, second, cover, bad = parse_feed(rss).articles
+    assert first.content == (
+        '<p>Show notes &amp; links</p>'
+        '<p class="enclosure"><a href="https://cdn.pod.example/ep1.mp3?x=1&amp;y=2">收聽這一集的音檔</a></p>'
+    )
+    assert first.summary == "Show notes & links"
+    assert second.content.count("ep2.m4a") == 1  # the notes already link it
+    assert cover.content is None and bad.content is None
+
+
+def test_atom_enclosure_link_and_video_by_extension():
+    atom = (
+        '<feed xmlns="http://www.w3.org/2005/Atom"><title>V</title>'
+        '<entry><title>Clip</title><link rel="alternate" href="https://v.example/1"/>'
+        '<link rel="enclosure" href="https://v.example/clip.mp4"/>'
+        '<summary>About the clip</summary></entry></feed>'
+    )
+    entry = parse_feed(atom).articles[0]
+    assert entry.content.endswith('<p class="enclosure"><a href="https://v.example/clip.mp4">觀看這一集的影片</a></p>')
+    assert entry.content.startswith("<p>About the clip</p>")

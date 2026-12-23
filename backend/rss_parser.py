@@ -268,6 +268,42 @@ def _media_fallback(el: ET.Element) -> tuple[str | None, str | None]:
     return summary, "".join(parts) or None
 
 
+_AUDIO_EXTENSIONS = (".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac")
+_VIDEO_EXTENSIONS = (".mp4", ".m4v", ".webm", ".mov")
+
+
+def _enclosure_link(url: str | None, mime: str | None) -> str | None:
+    """A paragraph linking a podcast episode's audio (or a video file).
+
+    Podcast feeds carry the episode itself only as an `<enclosure>` (Atom:
+    `<link rel="enclosure">`); the reader showed the notes with no way to
+    listen. Only http(s) audio or video is linked, judged by the declared
+    type or, without one, by the file extension. Images and documents are
+    left alone.
+    """
+    if not url or urlsplit(url.strip()).scheme not in ("http", "https"):
+        return None
+    url = url.strip()
+    kind = (mime or "").split(";")[0].strip().lower()
+    path = urlsplit(url).path.lower()
+    if kind.startswith("audio/") or (not kind and path.endswith(_AUDIO_EXTENSIONS)):
+        label = "收聽這一集的音檔"
+    elif kind.startswith("video/") or (not kind and path.endswith(_VIDEO_EXTENSIONS)):
+        label = "觀看這一集的影片"
+    else:
+        return None
+    return f'<p class="enclosure"><a href="{html_lib.escape(url, quote=True)}">{label}</a></p>'
+
+
+def _with_enclosure(content: str | None, summary: str | None, link: str | None, url: str | None) -> str | None:
+    """`content` with the enclosure link appended; plain-text notes become an
+    escaped paragraph first, so the reader still shows them."""
+    if not link or (content and url and url.strip() in content):
+        return content
+    body = content or (f"<p>{html_lib.escape(summary)}</p>" if summary else "")
+    return body + link
+
+
 def _atom_html(el: ET.Element | None) -> str | None:
     """An Atom text construct as HTML source.
 
@@ -437,6 +473,10 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
             summary = _plain_text(_text(item.find(_tag(ITUNES_NS, "summary")))) or _plain_text(
                 _text(item.find(_tag(ITUNES_NS, "subtitle")))
             )
+        enclosure = item.find("enclosure")
+        if enclosure is not None:
+            enclosure_url = enclosure.get("url")
+            content = _with_enclosure(content, summary, _enclosure_link(enclosure_url, enclosure.get("type")), enclosure_url)
         title = title or _fallback_title(summary)
         author = _clean_author(_text(item.find("author"))) or _text(item.find(_tag(DC_NS, "creator")))
         # RSS 2.0 feeds built from RSS 1.0 tooling often date items with
@@ -621,6 +661,10 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
         summary = _plain_text(summary_html) or _plain_text(content)
         if not summary and not content:
             summary, content = _media_fallback(entry)
+        enclosure = next((l for l in entry.findall(_tag(ns, "link")) if l.get("rel") == "enclosure"), None)
+        if enclosure is not None:
+            enclosure_url = enclosure.get("href")
+            content = _with_enclosure(content, summary, _enclosure_link(enclosure_url, enclosure.get("type")), enclosure_url)
         etitle = etitle or _fallback_title(summary)
 
         author_el = entry.find(_tag(ns, "author"))

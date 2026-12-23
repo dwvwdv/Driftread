@@ -324,3 +324,26 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 MCP 用戶端（ChatGPT／Claude）呼叫
+
+## 階段二八七：podcast 的音檔附件在文章頁變成可以點的連結（PR_TBD，2026-12-23）
+
+### 為什麼
+
+podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說明，文章頁看得到說明卻沒有地方聽。階段二四五補了 iTunes 摘要，音檔仍然缺席。正式環境剛重新開站、資料很少，現在改正文規則幾乎不會造成既有文章大量產生新版本
+
+### 做了什麼
+
+- `rss_parser.py` 新增 `_enclosure_link()`／`_with_enclosure()`：RSS `<enclosure>` 與 Atom `<link rel="enclosure">` 是 http(s) 的音檔或影片時（依宣告的類型，沒有類型時依副檔名），在正文最後加上「收聽這一集的音檔」或「觀看這一集的影片」連結；網址經過屬性轉義，非 http(s)、圖片與文件都略過
+- 只有純文字說明的項目，說明先轉義成段落再接連結，文章頁才會顯示；正文已經連到同一個網址時不重複加
+- 文章內容仍經 Angular sanitizer 呈現，連結由既有的 `decorate()` 改成新分頁開啟；`.enclosure` 沿用嵌入連結的虛線框樣式
+- 測試覆蓋 RSS 與 Atom、已有連結、圖片、`javascript:` 網址與依副檔名判斷；CRAWLER_OPERATIONS 補上
+
+### 沒做的事
+
+- 不內嵌播放器：`<audio>` 需要放寬 sanitizer 白名單，與嵌入影片的取捨相同（階段二五二）
+- 既有的 podcast 文章在下次抓取時正文會多出連結，各產生一次新版本（依 CONTENT_MODEL 的版本規則）
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2152 passed、5 skipped；前端 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際 podcast feed 與瀏覽器畫面
