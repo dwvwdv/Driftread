@@ -977,3 +977,63 @@ async def test_discover_feeds_returns_the_newest_item_titles():
 
     # Whitespace collapsed, an untitled item skipped, at most three.
     assert candidates[0].sample_titles == ("First post", "Third", "Fourth")
+
+
+def _rss(title: str, items: list[str]) -> str:
+    entries = "".join(
+        f"<item><title>{t}</title><link>https://example.com/{i}</link></item>" for i, t in enumerate(items)
+    )
+    return f'<rss version="2.0"><channel><title>{title}</title>{entries}</channel></rss>'
+
+
+async def _discover_with(pages: dict[str, tuple[str, str]]):
+    requested: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested.append(request.url.path)
+        if request.url.path in pages:
+            text, ctype = pages[request.url.path]
+            return httpx.Response(200, text=text, headers={"content-type": ctype})
+        return httpx.Response(404)
+
+    with (
+        patch("services.feed_discovery._is_safe_host", return_value=True),
+        patch("httpx.AsyncClient", new=_mock_client_factory(handler)),
+    ):
+        candidates = await discover_feeds("https://example.com/")
+    return candidates, requested
+
+
+@pytest.mark.asyncio
+async def test_fallback_stops_at_the_first_well_known_path_that_works():
+    feed = (_rss("Site", ["a", "b"]), "application/rss+xml")
+    candidates, requested = await _discover_with({
+        "/": ("<html><head></head></html>", "text/html"),
+        "/feed": feed, "/rss": feed,
+    })
+    assert [c.feed_url for c in candidates] == ["https://example.com/feed"]
+    assert "/rss" not in requested
+
+
+@pytest.mark.asyncio
+async def test_one_feed_in_two_formats_is_one_candidate_and_generic_titles_are_replaced():
+    html = (
+        '<html><head>'
+        '<link rel="alternate" type="application/rss+xml" title="RSS" href="/rss.xml">'
+        '<link rel="alternate" type="application/atom+xml" title="Atom 1.0" href="/atom.xml">'
+        '<link rel="alternate" type="application/rss+xml" title="Notes" href="/notes.xml">'
+        '<link rel="alternate" type="application/rss+xml" title="日本語" href="/ja.xml">'
+        '</head></html>'
+    )
+    candidates, _ = await _discover_with({
+        "/": (html, "text/html"),
+        "/rss.xml": (_rss("Blain Smith", ["one", "two"]), "application/rss+xml"),
+        "/atom.xml": (_rss("Blain Smith", ["one", "two"]), "application/rss+xml"),
+        "/notes.xml": (_rss("Blain Smith", ["note"]), "application/rss+xml"),
+        "/ja.xml": (_rss("Blain Smith", ["いち", "に"]), "application/rss+xml"),
+    })
+    assert [(c.feed_url, c.title) for c in candidates] == [
+        ("https://example.com/rss.xml", "Blain Smith"),
+        ("https://example.com/notes.xml", "Notes"),
+        ("https://example.com/ja.xml", "日本語"),
+    ]
