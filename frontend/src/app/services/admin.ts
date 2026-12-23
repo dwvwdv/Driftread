@@ -668,6 +668,16 @@ export class AdminService {
     return this.post('/admin/feeds/categories/rename', { from, to }, '分類改名失敗');
   }
 
+  /** Every tag on the catalogue (archived sources included). */
+  tagCounts(): Observable<{ items: { tag: string; count: number }[] }> {
+    return this.get('/admin/feeds/tags', '讀取標籤失敗');
+  }
+
+  /** Rename one tag on every source; onto an existing one merges them. */
+  renameTag(from: string, to: string): Observable<{ updated: number }> {
+    return this.post('/admin/feeds/tags/rename', { from, to }, '標籤改名失敗');
+  }
+
   // ── Plumbing ──────────────────────────────────────────────────────────────
 
   private get<T>(path: string, context: string, params?: HttpParams): Observable<T> {

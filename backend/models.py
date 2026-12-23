@@ -714,8 +714,8 @@ class DiscoveryStats(BaseModel):
 
 
 class CategoryRename(BaseModel):
-    """POST /admin/feeds/categories/rename. `from` is a Python keyword, so the
-    field is `from_` with the JSON name `from`."""
+    """POST /admin/feeds/categories/rename and /admin/feeds/tags/rename.
+    `from` is a Python keyword, so the field is `from_` with the JSON name `from`."""
     model_config = ConfigDict(populate_by_name=True)
 
     from_: str = Field(alias="from", min_length=1, max_length=100)

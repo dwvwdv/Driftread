@@ -397,3 +397,48 @@ def rename_category(body: CategoryRename, db: Client = Depends(get_client)) -> d
     result = (db.table("feeds").update({"category": target})
               .eq("category", body.from_).execute())
     return {"updated": len(result.data or [])}
+
+
+def _feed_tags(db: Client):
+    offset = 0
+    while True:
+        rows = (db.table("feeds").select("id,tags").order("id")
+                .range(offset, offset + _CATEGORY_PAGE - 1).execute()).data or []
+        yield from rows
+        if len(rows) < _CATEGORY_PAGE:
+            return
+        offset += _CATEGORY_PAGE
+
+
+@router.get("/feeds/tags", dependencies=[Depends(_require_api_key)])
+def tag_counts(db: Client = Depends(get_client)) -> dict:
+    """Every tag on the catalogue (archived sources included) with its source count."""
+    counts: dict[str, int] = {}
+    for row in _feed_tags(db):
+        for tag in row.get("tags") or []:
+            if isinstance(tag, str) and tag:
+                counts[tag] = counts.get(tag, 0) + 1
+    items = sorted(({"tag": k, "count": v} for k, v in counts.items()),
+                   key=lambda item: (-item["count"], item["tag"]))
+    return {"items": items}
+
+
+@router.post("/feeds/tags/rename", dependencies=[Depends(_require_api_key)])
+def rename_tag(body: CategoryRename, db: Client = Depends(get_client)) -> dict:
+    """Rename one tag on every source; onto an existing tag merges them (the
+    source keeps one copy), an empty target removes the tag."""
+    from services.discovery_candidates import normalize_tags, sanitize_text
+
+    target = sanitize_text(body.to, 100) or None
+    if target == body.from_:
+        return {"updated": 0}
+    updated = 0
+    for row in list(_feed_tags(db)):
+        tags = row.get("tags") or []
+        if body.from_ not in tags:
+            continue
+        replaced = [target if tag == body.from_ else tag for tag in tags]
+        new_tags = normalize_tags([tag for tag in replaced if tag])
+        db.table("feeds").update({"tags": new_tags}).eq("id", row["id"]).execute()
+        updated += 1
+    return {"updated": updated}

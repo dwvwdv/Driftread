@@ -6,7 +6,7 @@ import { ConfirmService } from '../../../ui/confirm/confirm';
 import { ToastService } from '../../../ui/toast/toast';
 
 describe('AdminCategories', () => {
-  function setup(confirm = true) {
+  function setup(confirm = true, kind: 'category' | 'tag' = 'category') {
     let items = [
       { category: '科技', count: 2 },
       { category: 'Technology', count: 1 },
@@ -15,6 +15,8 @@ describe('AdminCategories', () => {
     const asked: { heading: string; body: string }[] = [];
     const admin = {
       categoryCounts: vi.fn(() => of({ items })),
+      tagCounts: vi.fn(() => of({ items: [{ tag: '人工智慧', count: 4 }] })),
+      renameTag: vi.fn(() => of({ updated: 4 })),
       renameCategory: (from: string, to: string) => {
         renames.push([from, to]);
         items = [{ category: '科技', count: 3 }];
@@ -36,6 +38,7 @@ describe('AdminCategories', () => {
       ],
     });
     const fixture = TestBed.createComponent(AdminCategories);
+    fixture.componentRef.setInput('kind', kind);
     fixture.detectChanges();
     const cmp = fixture.componentInstance as unknown as {
       onToggle: (open: boolean) => void;
@@ -74,5 +77,16 @@ describe('AdminCategories', () => {
     cmp.drafts['Technology'] = '';
     await cmp.rename({ category: 'Technology', count: 1 });
     expect(renames).toEqual([]);
+  });
+  it('the tag panel reads and renames tags', async () => {
+    const { fixture, cmp, admin, el } = setup(true, 'tag');
+    cmp.onToggle(true);
+    fixture.detectChanges();
+    expect(el.textContent).toContain('標籤整理');
+    expect(el.querySelector('[data-category-row]')?.textContent).toContain('人工智慧');
+    cmp.drafts['人工智慧'] = 'AI';
+    await cmp.rename({ category: '人工智慧', count: 4 });
+    expect(admin.renameTag).toHaveBeenCalledWith('人工智慧', 'AI');
+    expect(admin.categoryCounts).not.toHaveBeenCalled();
   });
 });
