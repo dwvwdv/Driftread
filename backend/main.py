@@ -139,6 +139,23 @@ class MaxBodySizeMiddleware:
                 await response(scope, receive, send)
 
 
+async def _reload_runtime_settings(stop: asyncio.Event) -> None:
+    """Keep this process's copy of the admin runtime overrides current
+    (services/runtime_config.py); a save in this process applies at once."""
+    from database import get_client
+    from services import runtime_config
+
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(runtime_config.load, get_client())
+        except Exception:
+            logging.getLogger(__name__).warning("Runtime settings reload failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=runtime_config.RELOAD_SECONDS)
+        except asyncio.TimeoutError:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     run_migrations()
@@ -148,13 +165,17 @@ async def lifespan(app: FastAPI):
     async with reset_transport().run(), reset_review_transport().run():
         stop = asyncio.Event()
         watchdog = asyncio.create_task(run_watchdog(stop))
+        runtime = asyncio.create_task(_reload_runtime_settings(stop))
         try:
             yield
         finally:
             stop.set()
             watchdog.cancel()
+            runtime.cancel()
             with suppress(asyncio.CancelledError):
                 await watchdog
+            with suppress(asyncio.CancelledError):
+                await runtime
 
 
 app = FastAPI(

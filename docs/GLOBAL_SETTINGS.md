@@ -34,11 +34,22 @@
 
 儲存設定會將尚不存在的啟用網站種子加入佇列，和設定變更在同一筆交易完成。既有 host 的終態、拒絕、robots 封鎖與來源證據不會被重設。新增設定不代表已找到有效 RSS；已完成的目標不會因再次儲存而重新探測。種子 URL 會轉為網站 origin，深層路徑不限定探測頁面。
 
+## 執行設定
+
+原本只能寫在 `.env` 的執行期設定，現在可以在後台「執行設定」（`/manage/runtime`）直接修改，不用進伺服器或重啟。清單、型別、範圍與說明都定義在 `backend/services/runtime_config.py` 的 `KNOBS`：排程抓取（`FEED_REFRESH_*`）、主動發現（`FEED_DISCOVERY_*`，部署主開關 `FEED_DISCOVERY_ENABLED` 除外）、正文縮減（`ARTICLE_RETENTION_*`）、容量與維護（`DRIFTREAD_STORAGE_LIMIT_MB`、`DATABASE_QUOTA_MB`、`DB_VACUUM_FULL_ENABLED`）與 `DISCOVERY_USER_AGENT`。
+
+- **生效順序**：後台設定 → `.env` → 程式預設值。`env_utils.env_int`／`env_float`／`env_flag`／`env_opt_in`／`env_str` 先查後台覆寫，所以既有的讀取點都不用改；`.env` 照舊是後備，既有部署不用改任何東西。
+- **儲存**：`app_settings` 的 `runtime.overrides`（`{"values": {名稱: 值}}`），沿用版本檢查的 `PUT /api/admin/settings/runtime.overrides`；`values` 只接受登記過的名稱，型別嚴格（字串 `"10"` 不算數字），超出範圍回 422。`GET /api/admin/settings/runtime` 列出每個設定的預設值、API 容器的 `.env` 值、後台覆寫與目前生效值。
+- **生效時間**：存檔的 API 程序立即套用；其他 API 程序每 30 秒重讀一次；worker 每個 loop 每輪開始前發現快取超過 30 秒就重讀，tick 秒數也改成每輪重新計算。讀取失敗時保留上一次的值，不會因為一時讀不到就退回 `.env`（例如重新開啟管理員已關掉的抓取）。
+- **worker 的 loop**：排程抓取與正文縮減的 loop 現在一律啟動，每輪先檢查 `FEED_REFRESH_ENABLED`／`ARTICLE_RETENTION_ENABLED` 再決定是否執行，所以在後台開關不用重啟 worker。主動發現仍只有部署主開關開啟時才啟動 loop。
+- **不能在後台改的**：密鑰與連線（`SUPABASE_*`、`DATABASE_URL`、各種 API key）、`CORS_ORIGINS`（啟動時就要）、`SOURCE_REVIEW_OAUTH_BASE_URL`（公開 origin 只能來自部署設定，見 SECURITY.md）、`MANAGE_OWNER_USER_ID`、`LOG_LEVEL` 與部署主開關 `FEED_DISCOVERY_ENABLED`。
+- **會刪資料的開關**：`ARTICLE_RETENTION_ENABLED`、`DB_VACUUM_FULL_ENABLED` 沒有覆寫時仍只認 `.env` 明確的 1／true／yes／on；在後台開啟前會先確認。
+
 ## 共用儲存與 API
 
 `article.ttl` 為獨立的文章到期刪除設定：`{ "enabled": false, "days": 14 }`，缺少設定列時仍為停用；`days` 接受 1–3650 的整數。後台「總覽」的到期刪除卡片共用版本化設定 API，儲存失敗或 409 時重新載入資料庫目前值、保留草稿。worker 每批前重新讀取，與 `article.cap`、正文縮減環境變數、Refresh、Discovery、來源評審及 skip 政策互不改寫。每小時 500 篇的批次與間隔目前為程式碼常數，不放入設定 JSON；新增未知欄位會被拒絕。日期、保護與防回填契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
 
-設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`discovery.backlog`（待審核上限，見上方）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「總覽」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。設定頁的兩張設定卡分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
+設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`runtime.overrides`（執行設定，見上方）、`discovery.backlog`（待審核上限，見上方）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「總覽」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。設定頁的兩張設定卡分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
 
 | API | 用途 |
 |---|---|

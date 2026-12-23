@@ -19,6 +19,9 @@ def _durable_queue(monkeypatch):
     monkeypatch.setattr(worker, "run_source_review_forever", AsyncMock())
     monkeypatch.setattr(worker, "run_article_cap_forever", AsyncMock())
     monkeypatch.setattr(worker, "run_article_ttl_forever", AsyncMock())
+    # Retention is always started now (its switch is an admin runtime setting);
+    # its own scheduling is covered in test_operations / test_retention.
+    monkeypatch.setattr(worker, "run_retention_forever", AsyncMock())
 
 from services.feed_refresh import RefreshResult
 
@@ -29,26 +32,50 @@ from services.feed_refresh import RefreshResult
 
 
 @pytest.mark.asyncio
-async def test_main_still_monitors_review_when_refresh_disabled(monkeypatch):
+async def test_main_starts_the_refresh_loop_even_when_refresh_is_disabled(monkeypatch):
+    # FEED_REFRESH_ENABLED is an admin runtime setting now, so the loop always
+    # runs and checks the switch before each cycle (see the next test).
     monkeypatch.setenv("FEED_REFRESH_ENABLED", "false")
     with (
-        patch.object(worker, "get_client") as get_client,
-        patch.object(worker, "refresh_due") as refresh,
+        patch.object(worker, "get_client"),
+        patch.object(worker, "run_forever", AsyncMock()) as refresh,
     ):
         assert await worker.main() == 0
+    refresh.assert_awaited_once()
 
-    # Independent review/storage loops are mocked; no refresh client is needed.
-    get_client.assert_not_called()
-    refresh.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_disabled_refresh_loop_never_starts_a_cycle(monkeypatch):
+    monkeypatch.setenv("FEED_REFRESH_ENABLED", "false")
+    stop = asyncio.Event()
+    with (
+        patch.object(worker, "get_client", return_value=MagicMock()),
+        patch.object(worker, "refresh_due", AsyncMock()) as refresh,
+        patch.object(worker, "POLL_SECONDS", 0.01),
+    ):
+        task = asyncio.create_task(worker.run_forever(stop))
+        await asyncio.sleep(0.1)
+        stop.set()
+        await asyncio.wait_for(task, timeout=2)
+    refresh.assert_not_awaited()
 
 
 @pytest.mark.parametrize("value", ["0", "no", "off", "FALSE", " false "])
-@pytest.mark.asyncio
-async def test_disabled_accepts_common_falsey_spellings(monkeypatch, value):
+def test_disabled_accepts_common_falsey_spellings(monkeypatch, value):
+    from services.feed_refresh import refresh_enabled
+
     monkeypatch.setenv("FEED_REFRESH_ENABLED", value)
-    with patch.object(worker, "get_client") as get_client:
-        assert await worker.main() == 0
-    get_client.assert_not_called()
+    assert refresh_enabled() is False
+
+
+def test_an_admin_override_beats_the_environment(monkeypatch):
+    from services import runtime_config
+    from services.feed_refresh import refresh_enabled, tick_seconds
+
+    monkeypatch.setenv("FEED_REFRESH_ENABLED", "true")
+    monkeypatch.setenv("FEED_REFRESH_TICK_SECONDS", "300")
+    runtime_config.set_overrides({"FEED_REFRESH_ENABLED": False, "FEED_REFRESH_TICK_SECONDS": 60})
+    assert refresh_enabled() is False and tick_seconds() == 60
 
 
 @pytest.mark.asyncio
@@ -119,10 +146,15 @@ async def test_main_monitors_review_when_refresh_and_discovery_disabled(monkeypa
     monkeypatch.setenv("FEED_REFRESH_ENABLED", "false")
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", "false")
 
-    with patch.object(worker, "get_client") as get_client:
+    with (
+        patch.object(worker, "get_client"),
+        patch.object(worker, "run_forever", AsyncMock()),
+        patch.object(worker, "run_discovery_forever", AsyncMock()) as discovery,
+    ):
         assert await worker.main() == 0
 
-    get_client.assert_not_called()
+    worker.run_source_review_forever.assert_awaited_once()
+    discovery.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -152,12 +184,13 @@ async def test_main_runs_only_the_discovery_loop_when_refresh_is_off(monkeypatch
         return None
 
     with (
-        patch.object(worker, "run_forever") as refresh,
+        patch.object(worker, "run_forever", side_effect=immediate) as refresh,
         patch.object(worker, "run_discovery_forever", side_effect=immediate) as discovery,
     ):
         assert await worker.main() == 0
 
-    refresh.assert_not_called()
+    # Refresh is started and gates itself on the switch.
+    refresh.assert_called_once()
     discovery.assert_called_once()
 
 

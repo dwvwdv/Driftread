@@ -53,6 +53,7 @@ export class AdminLayout {
     { path: 'pending-sources', label: '待探索來源', icon: 'search' },
     { path: 'frontier', label: '探測與目錄', icon: 'search' },
     { path: 'settings', label: '全域設定', icon: 'search' },
+    { path: 'runtime', label: '執行設定', icon: 'monitor' },
     { path: 'import', label: '匯入', icon: 'upload' },
     { path: 'mcp-connections', label: 'MCP 連線', icon: 'check' },
   ];

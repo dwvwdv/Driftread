@@ -387,6 +387,12 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼的查詢不 fold，但索引已經 fold，繁體查詢會找不到繁體內容；要回滾應用程式時，另寫一支 migration 把 `search_document()` 改回不 fold 並重建欄位。
 
+## 執行設定搬到後台（PR 待定）
+
+沒有 migration、環境變數或 Dashboard 設定：`runtime.overrides` 沒有資料列時等於沒有覆寫，一切照 `.env`。照一般順序部署即可。行為上的差別只有一個：worker 的排程抓取與正文縮減 loop 一律啟動、每輪檢查開關，所以 `.env` 設 `FEED_REFRESH_ENABLED=false` 或沒開縮減時，後台「總覽」仍會看到這兩個 loop 的 heartbeat，但不會執行。部署後到後台「執行設定」確認列出的 `.env` 值與預期相同；那是 API 容器的值，worker 容器若設得不同，在後台設定一次就能讓兩邊一致。
+
+**回滾**：舊版不讀 `runtime.overrides`，回滾後回到只看 `.env`；在後台改過的值不會生效，需要的話寫回 `.env`。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
 正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十六支 migration：`20261030010000_article_ttl` 到 `20261222150000_search_feed`。各支的細節在上方對應段落；這裡只列一次升級的順序。

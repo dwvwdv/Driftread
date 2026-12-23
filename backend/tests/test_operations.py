@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import FastAPI
@@ -256,7 +256,7 @@ async def test_retention_runs_when_other_schedulers_disabled(monkeypatch):
         return None
 
     with (
-        patch.object(worker, "run_forever") as refresh,
+        patch.object(worker, "run_forever", side_effect=immediate) as refresh,
         patch.object(worker, "run_discovery_forever") as discovery,
         patch.object(worker, "run_retention_forever", side_effect=immediate) as retention,
         patch.object(worker, "run_storage_forever", side_effect=immediate),
@@ -268,7 +268,8 @@ async def test_retention_runs_when_other_schedulers_disabled(monkeypatch):
     retention.assert_called_once()
     cap.assert_called_once()
     ttl.assert_called_once()
-    refresh.assert_not_called()
+    # Refresh's switch is an admin runtime setting: the loop runs and gates itself.
+    refresh.assert_called_once()
     discovery.assert_not_called()
 
 
@@ -276,7 +277,8 @@ async def test_retention_runs_when_other_schedulers_disabled(monkeypatch):
 @pytest.mark.parametrize("discovery", ["false", "true"])
 async def test_retention_disabled_does_not_run_with_refresh(monkeypatch, discovery):
     # #117: Compose defaults retention on; an explicit false switches off only
-    # retention, never refresh, discovery or review monitoring.
+    # retention, never refresh, discovery or review monitoring. The retention
+    # loop is still started and checks its (admin runtime) switch each cycle.
     monkeypatch.setenv("FEED_REFRESH_ENABLED", "true")
     monkeypatch.setenv("FEED_DISCOVERY_ENABLED", discovery)
     monkeypatch.setenv("ARTICLE_RETENTION_ENABLED", "false")
@@ -287,14 +289,14 @@ async def test_retention_disabled_does_not_run_with_refresh(monkeypatch, discove
     with (
         patch.object(worker, "run_forever", side_effect=immediate) as refresh,
         patch.object(worker, "run_discovery_forever", side_effect=immediate) as found,
-        patch.object(worker, "run_retention_forever") as retention,
+        patch.object(worker, "run_retention_forever", side_effect=immediate) as retention,
         patch.object(worker, "run_storage_forever", side_effect=immediate),
         patch.object(worker, "run_source_review_forever", side_effect=immediate) as review,
         patch.object(worker, "run_article_cap_forever", side_effect=immediate) as cap,
         patch.object(worker, "run_article_ttl_forever", side_effect=immediate) as ttl,
     ):
         assert await worker.main() == 0
-    retention.assert_not_called()
+    retention.assert_called_once()
     # The cap is a hot-reloaded setting, independent of the retention env.
     cap.assert_called_once()
     ttl.assert_called_once()
@@ -304,8 +306,10 @@ async def test_retention_disabled_does_not_run_with_refresh(monkeypatch, discove
 
 
 @pytest.mark.asyncio
-async def test_retention_cycle_records_compaction_summary_and_stops():
+async def test_retention_cycle_records_compaction_summary_and_stops(monkeypatch):
     from services.retention import RetentionSummary
+
+    monkeypatch.setenv("ARTICLE_RETENTION_ENABLED", "true")
 
     stop = asyncio.Event()
     db = MagicMock()
@@ -322,3 +326,19 @@ async def test_retention_cycle_records_compaction_summary_and_stops():
     row = db.table.return_value.update.call_args.args[0]
     assert row["status"] == "succeeded"
     assert row["summary"]["compacted"] == 2
+
+
+@pytest.mark.asyncio
+async def test_retention_loop_waits_while_its_switch_is_off(monkeypatch):
+    monkeypatch.delenv("ARTICLE_RETENTION_ENABLED", raising=False)
+    stop = asyncio.Event()
+    with (
+        patch.object(worker, "get_client", return_value=MagicMock()),
+        patch.object(worker, "scheduled_compaction", AsyncMock()) as compact,
+        patch.object(worker, "POLL_SECONDS", 0.01),
+    ):
+        task = asyncio.create_task(worker.run_retention_forever(stop))
+        await asyncio.sleep(0.1)
+        stop.set()
+        await asyncio.wait_for(task, 2)
+    compact.assert_not_awaited()

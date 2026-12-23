@@ -309,7 +309,7 @@ worker 的 TTL 與每來源上限排程，在**各自已啟用**且本批 `eligi
 
 `GET /api/admin/operations?limit=20`（需 `X-API-Key`）提供 worker heartbeat、最近迴圈與最近失敗數。refresh、discovery、retention、storage 分別記錄，每 30 秒更新 heartbeat；超過 90 秒視為 stale。正在執行但 heartbeat 過期的 run 在讀取時呈現 interrupted；尚無紀錄呈現未知。這是近期執行視窗，不是每日累積報表。
 
-近期視窗常被頻繁的 refresh 填滿，所以另回傳 `latest_runs`：每種 kind 在保存期內最近一次 run，沒有則為 null；由 `latest_worker_runs(kinds)` RPC 一次取回（每個 kind 一次 `worker_runs(kind, started_at DESC)` 索引的 LIMIT 1 查詢），不為每個 kind 各發一次 PostgREST 請求。每個 worker loop 的 heartbeat 另帶 `config`：該 worker 程序自己解析的 `FEED_REFRESH_ENABLED`、`FEED_DISCOVERY_ENABLED`，以及 `ARTICLE_RETENTION_ENABLED`／保存天數／批次／間隔（只有布林與整數，無密鑰）。`worker_config` 取最新一筆帶設定的 heartbeat，標示回報時間與是否過期；舊版 worker 不帶設定時為 null，後台顯示「狀態未知」，不當成已停用。排程縮減啟用時一律直接套用（`mode=apply`），不做 dry-run；後台手動縮減仍預設 dry-run。API 容器的環境變數可能與 worker 不同，所以不從 API 讀取。
+近期視窗常被頻繁的 refresh 填滿，所以另回傳 `latest_runs`：每種 kind 在保存期內最近一次 run，沒有則為 null；由 `latest_worker_runs(kinds)` RPC 一次取回（每個 kind 一次 `worker_runs(kind, started_at DESC)` 索引的 LIMIT 1 查詢），不為每個 kind 各發一次 PostgREST 請求。每個 worker loop 的 heartbeat 另帶 `config`：該 worker 程序實際生效的（含後台執行設定的覆寫，見 [GLOBAL_SETTINGS](GLOBAL_SETTINGS.md#執行設定)）`FEED_REFRESH_ENABLED`、`FEED_DISCOVERY_ENABLED`，以及 `ARTICLE_RETENTION_ENABLED`／保存天數／批次／間隔（只有布林與整數，無密鑰）。`worker_config` 取最新一筆帶設定的 heartbeat，標示回報時間與是否過期；舊版 worker 不帶設定時為 null，後台顯示「狀態未知」，不當成已停用。排程縮減啟用時一律直接套用（`mode=apply`），不做 dry-run；後台手動縮減仍預設 dry-run。API 容器的環境變數可能與 worker 不同，所以不從 API 讀取。
 
 監控寫入失敗會記錄 log，不停掉擷取。私有表不開放 anon／authenticated。run 與 heartbeat 保留 30 天，每小時最多清除 1000 筆過期紀錄。狀態查詢最多回傳 100 個 run、200 個 worker。主要文章寫入／抽取移到 thread，但其他短同步 DB 操作仍可能短暫延遲 event loop，heartbeat 並非獨立程序的存活探針。
 

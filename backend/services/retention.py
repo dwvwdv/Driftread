@@ -7,12 +7,11 @@ outside the API. Byte counts describe uncompressed content, not disk reclaimed.
 from __future__ import annotations
 
 import asyncio
-import os
 
 from pydantic import BaseModel, Field
 from supabase import Client
 
-from env_utils import env_int
+from env_utils import env_int, env_opt_in
 from services.discovery_config import discovery_enabled
 
 MIN_RETENTION_DAYS = 7
@@ -50,9 +49,7 @@ async def storage_stats(db: Client) -> ArticleStorageStats:
 def retention_enabled() -> bool:
     # This operation removes body text. Only explicit opt-in enables scheduled
     # writes; a misspelled boolean must not silently turn the scheduler on.
-    return os.getenv("ARTICLE_RETENTION_ENABLED", "").strip().lower() in {
-        "true", "1", "yes", "on",
-    }
+    return env_opt_in("ARTICLE_RETENTION_ENABLED")
 
 
 def retention_days() -> int:

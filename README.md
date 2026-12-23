@@ -129,6 +129,11 @@ docker compose down
 
 ### 環境變數
 
+> 抓取、探索、正文縮減、容量與 User-Agent 這些執行期設定（下表從 `DISCOVERY_USER_AGENT` 起、`FEED_DISCOVERY_ENABLED` 以外的大部分項目）
+> 也能在後台「執行設定」直接修改，存檔後一個週期內生效、不用重啟；後台的值優先，留空就用 `.env`，再沒有就用預設值。
+> 密鑰、資料庫連線、CORS、OAuth origin、管理員帳號與部署主開關 `FEED_DISCOVERY_ENABLED` 只能在 `.env` 設定。
+> 可在後台修改的完整清單與規則見 [GLOBAL_SETTINGS](docs/GLOBAL_SETTINGS.md#執行設定)。
+
 | 變數 | 必填 | 說明 |
 |------|------|------|
 | `SUPABASE_URL` | ✅ | Supabase 專案 URL（Dashboard → Settings → API）|

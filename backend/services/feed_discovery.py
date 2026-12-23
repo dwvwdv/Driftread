@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import ipaddress
-import os
 import re
 import socket
 from collections.abc import Awaitable, Callable
@@ -21,6 +20,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
+from env_utils import env_str
 from rss_parser import ParsedFeed, parse_feed
 from services.source_identity import is_comment_feed
 
@@ -197,7 +197,7 @@ def user_agent() -> str:
     applies to /discover/import, admin import/refresh and OPML import, not
     just candidate discovery.
     """
-    return os.getenv("DISCOVERY_USER_AGENT", "Driftread/1.0")
+    return env_str("DISCOVERY_USER_AGENT", "Driftread/1.0")
 
 
 async def _is_safe_host(host: str, timeout: float | None = None) -> bool:

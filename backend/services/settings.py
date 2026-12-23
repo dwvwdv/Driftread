@@ -14,6 +14,7 @@ from typing import Any, Awaitable, Callable, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from services import runtime_config
 from services.feed_discovery import DiscoveryError, validate_fetch_url
 from services.link_harvest import is_denied_host, normalize_host, origin_of
 
@@ -156,6 +157,20 @@ class DiscoveryBacklogValue(BaseModel):
     max_pending: int = Field(default=100, ge=1, le=10000)
 
 
+class RuntimeOverridesValue(BaseModel):
+    """Administrator overrides of environment knobs; see services/runtime_config.py.
+    An absent name uses the environment, then the code default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    values: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("values")
+    @classmethod
+    def known_and_valid(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return runtime_config.validate_overrides(value)
+
+
 class ArticleCapValue(BaseModel):
     """Per-source article cap; deletes whole rows, so bounds match the RPC.
 
@@ -248,6 +263,7 @@ SETTING_DEFINITIONS: dict[str, SettingDefinition] = {
     SOURCE_REVIEW_KEY: SettingDefinition(SourceReviewValue, SourceReviewValue),
     ARTICLE_CAP_KEY: SettingDefinition(ArticleCapValue, ArticleCapValue),
     ARTICLE_TTL_KEY: SettingDefinition(ArticleTtlValue, ArticleTtlValue),
+    runtime_config.RUNTIME_OVERRIDES_KEY: SettingDefinition(RuntimeOverridesValue, RuntimeOverridesValue),
 }
 
 
@@ -337,7 +353,11 @@ async def save_setting(db, key: str, value: Any, expected_version: int) -> AppSe
         saved = AppSetting.model_validate(row)
         if saved.key != key or saved.version != expected_version + 1:
             raise ValueError("setting RPC returned inconsistent key or version")
-        validate_setting_value(saved.key, saved.value)
+        validated = validate_setting_value(saved.key, saved.value)
     except ValueError as exc:
         raise RuntimeError("invalid setting response from database") from exc
+    if key == runtime_config.RUNTIME_OVERRIDES_KEY:
+        # This process applies the change at once; the others reload within
+        # one tick (runtime_config.RELOAD_SECONDS / the worker's loop).
+        runtime_config.set_overrides(validated.values)
     return saved
