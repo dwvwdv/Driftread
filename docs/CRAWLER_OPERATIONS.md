@@ -33,6 +33,7 @@ frontier 預算在同一個共享索引內扣除。現有 Compose 使用單一 w
 
 - `backend/seeds/chinese_feeds.json` → `POST /api/admin/feeds`，收錄 TechNews、INSIDE、泛科學、報導者、Openbook，明確指定 `language=zh`、category 與 tags。
 - `backend/seeds/chinese_targets.json` → `POST /api/admin/discovery/targets`，補入環境資訊中心、故事、經理人、愛料理的網站種子。網站種子仍需探測與審核，不代表已確認有效 RSS。
+- 後台「概覽」在使用中的來源少於 10 個時提供「匯入起始來源」，一次執行上面兩步（`/api/admin/discovery/starter-seeds`）。
 
 兩個端點皆使用 `X-API-Key`；檔案不會在啟動時自動匯入。來源匯入以 URL upsert，相同 URL 會更新提供的中繼資料，不另建 feed。
 

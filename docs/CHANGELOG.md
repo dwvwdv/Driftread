@@ -320,3 +320,26 @@
 
 - `node --test extension/tests/*.test.js` 63 passed（新增兩步驟驗證、一般過期與沒有內容的 401／403 測試）
 - `scripts/check_docs.py` 通過
+
+## 階段三一三：後台概覽在目錄還空時提供「匯入起始來源」（PR #375，2026-12-23）
+
+### 為什麼
+
+正式環境重新開站後只有 1 個來源，RUNBOOK 第 5 步要管理者進 Server 用 `curl` 帶 `ADMIN_API_KEY` 匯入倉庫裡的中文種子。這和「設定能在後台直接調整、不用進 Server」的方向相反，也是目錄與猜你喜歡一直很空的原因之一。
+
+### 改了什麼
+
+- 新端點 `GET／POST /api/admin/discovery/starter-seeds`：GET 回傳內建種子的數量與目前使用中的來源數；POST 讀 image 內的 `backend/seeds/chinese_feeds.json` 與 `chinese_targets.json`，沿用既有的匯入與種子邏輯（依 URL upsert、網站仍走 SSRF 守門與 denylist）。請求內容不影響匯入什麼。
+- 後台概覽在使用中的來源少於 10 個時顯示「目錄還很空」卡片，按「匯入起始來源」後先確認，再顯示結果並重新整理概覽。
+- RUNBOOK、CRAWLER_OPERATIONS、FEATURES 補上這個入口。
+
+### 沒做什麼
+
+- 種子清單沒有擴充，內容仍是原本的 5 個來源與 4 個網站。
+- 不會自動匯入，仍由管理者決定要不要按。
+
+### 驗證
+
+- `pytest tests/test_admin_discovery.py` 77 passed（新增狀態與「只用內建檔案」的測試，並納入 API key 檢查的參數化）
+- `ng test` 1032 passed、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
