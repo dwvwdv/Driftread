@@ -956,6 +956,16 @@ describe('MyFeeds stale-response handling', () => {
       expect(page.groups().unfiled.map((f) => f.id)).toEqual(['a', 'b']);
     });
 
+    it('shows each source as text with its newest article date', () => {
+      setup({
+        listSubscriptions: () =>
+          of([{ ...feed('a'), description: '<p>Tom &amp; Jerry</p>', article_count: 3, latest_article_at: '2026-12-20T10:00:00Z' }]),
+      });
+      detect();
+      expect(root.querySelector('.desc')?.textContent?.trim()).toBe('Tom & Jerry');
+      expect(root.querySelector('.foot .count')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 篇文章 · 最新 2026-12-20');
+    });
+
     it('links a stopped source to the discover page with its site filled in', () => {
       setup({ listSubscriptions: () => of([{ ...broken('b'), website_url: 'https://b.example/' }]) });
       detect();
