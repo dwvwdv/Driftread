@@ -1,3 +1,4 @@
+import { PersonalRssLink } from '../personal-rss-link/personal-rss-link';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -59,7 +60,7 @@ function isCalendarDay(value: string | null): value is string {
 @Component({
   selector: 'app-daily-digest',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ShortcutHelp, ReadProgressChip, ListKeys, ObIcon, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty],
+  imports: [ShortcutHelp, ReadProgressChip, ListKeys, ObIcon, FormsModule, RouterLink, ObListRow, ObPageHeader, ObLoading, ObError, ObEmpty, PersonalRssLink],
   templateUrl: './daily-digest.html',
   styleUrl: './daily-digest.scss',
   host: { '(document:keydown)': 'onKeydown($event)' },

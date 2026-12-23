@@ -353,6 +353,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | POST | `/me/personal-heat/history/repair` | 補算本人最近至多 20 筆 source-time 證據，保留當時健康觀測 |
 | GET | `/me/digest` | 指定日期／IANA timezone 的確定性日報，最多 100 篇，每篇帶呼叫者自己的 `is_read`（一次查詢整天的已讀） |
 | GET | `/me/rss` | Bearer 認證的私人摘要 RSS，最多 100 篇 |
+| GET／POST／DELETE | `/me/rss/link` | 私人 RSS 訂閱網址：GET 只回是否存在與時間，POST 產生（或換掉）並只在當下回傳 token，DELETE 停用 |
+| GET | `/rss/personal/{token}` | 不需要 Authorization 的個人 RSS（最近 50 篇），token 即憑證；格式不符或不存在一律 404，每 IP 每分鐘 30 次 |
 | GET | `/me/sync` | 帳號綁定的快照 digest cursor 與有界 authoritative snapshot（快照改變才回 items） |
 | POST | `/me/sync/operations` | 離線 intent 的同交易授權／冪等寫入；失權 404，鎖繁忙 503 且保留 queue；見 [CONSUMPTION_SURFACES.md](CONSUMPTION_SURFACES.md) |
 
@@ -558,6 +560,7 @@ key，不是 service_role**），repo 內留空，只作為本地 `ng serve` 未
 | `articles` | 001 + 005 | 快取文章，`feed_id` 外鍵 cascade delete。唯一鍵在 005 從全域 `UNIQUE(url)` 改為 `UNIQUE(feed_id, url)`。**`content` 存 HTML、`summary` 一律存純文字**（舊資料列由 `backfill.py` 回填，見下）＋`search_vector`（020，generated tsvector，供全文搜尋；`20261210000300` 起只含標題＋摘要前 500 字元＋作者，不含正文） |
 | `user_feeds` | 002 + 021 + 022 + 20261211010000 | 訂閱關係＋`custom_title`（021，該使用者對這個訂閱的自訂顯示名稱，NULL 代表沿用 feed 原本的 title；只在這段 (user, feed) 關係內生效，不寫回 `feeds.title`）＋`muted_at`（022，靜音時間戳，NULL 代表未靜音；`list_reading_stream`／`reading_stream_unread_counts` 排除已靜音的訂閱，`GET /me/feeds` 與取消訂閱不受影響）＋`folder_id`（20261211010000，使用者自己的資料夾，NULL 代表未分類；複合外鍵 `(user_id, folder_id)` → `user_folders(user_id, id)`，刪除資料夾時只清 `folder_id`） |
 | `user_folders` | 20261211010000 | 使用者自己的資料夾：名稱（1–100 字，`(user_id, lower(btrim(name)))` 唯一）、排序 `position`；RLS owner policy，與其他使用者表相同只給 `authenticated` 自己的列，後端用 service_role 並在應用層加 `user_id` 條件；使用者刪除時一併刪除 |
+| `user_rss_links` | 20261223150000 | 私人 RSS 訂閱網址：每個帳號一列，只存 token 的 SHA-256（唯一）、`created_at`、`last_used_at`（最多每小時更新一次）；RLS 開啟、沒有 policy，anon／authenticated 無權限，只給 service_role；使用者刪除時一併刪除 |
 | `user_mute_keywords` | 20261211100000 | 使用者自己的「我的閱讀」靜音關鍵字（1–100 字，`(user_id, lower(keyword))` 唯一）；`list_reading_publications`／`list_reading_publications_by_folder`／`reading_stream_unread_counts` 以 `strpos(lower(title), lower(keyword))` 排除命中的文章，`mark_reading_stream_read` 刻意不排除；RLS owner policy，後端用 service_role 並在應用層加 `user_id` 條件；使用者刪除時一併刪除 |
 | `user_article_reads` | 002 | 已讀回報。一列的存在即代表「已讀」，`DELETE` 即「標為未讀」——沒有另外的已讀/未讀狀態欄位或新表。`GET /me/stream` 的 `is_read`／`GET /me/reads` 都直接查這張表 |
 | `user_bookmarks` | 002 | 收藏 / 稍後讀（`bookmark_type` 區分） |
