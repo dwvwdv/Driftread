@@ -1,0 +1,8 @@
+# Public pages (the catalogue, sources, articles) may be crawled. Personal pages,
+# the admin console and the API are not for search engines; the private RSS
+# address under /api/rss/personal/ also answers with X-Robots-Tag: noindex.
+User-agent: *
+Disallow: /api/
+Disallow: /manage
+Disallow: /me/
+Disallow: /login
