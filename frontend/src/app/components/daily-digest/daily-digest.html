@@ -15,6 +15,14 @@
     </button>
     <button
       type="button"
+      class="ob-btn ob-btn--ghost ob-btn--sm"
+      aria-controls="rss-link-section"
+      (click)="rssLinkSection.scrollIntoView({ block: 'start' })"
+    >
+      RSS 訂閱網址
+    </button>
+    <button
+      type="button"
       class="ob-btn ob-btn--ghost ob-btn--sm ob-keyboard-only"
       [attr.aria-expanded]="showShortcuts()"
       aria-controls="page-shortcuts"
@@ -154,5 +162,7 @@
       </div>
     }
   }
-  <app-personal-rss-link />
+  <div id="rss-link-section" #rssLinkSection>
+    <app-personal-rss-link />
+  </div>
 }
