@@ -407,7 +407,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 5. 回滾：回到上一版 API 與 frontend 即可，已綁定的 factor 留在 Supabase，舊版不檢查。要讓某個帳號回到只用密碼，在 Supabase Dashboard → Authentication → Users 刪掉它的 factor。
 
 
-## 後台改用帳號自己的兩步驟驗證（PR 待定）
+## 後台改用帳號自己的兩步驟驗證（PR #367）
 
 後台不再寄 Telegram 驗證碼：管理員帳號以自己驗證器 App 的代碼進入後台。新增 migration `20261223140000_admin_accounts.sql`（`driftread.admin_users`，空表），環境變數不變。
 

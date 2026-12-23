@@ -146,7 +146,7 @@ docker compose down
 | `SOURCE_REVIEW_MCP_KEY` | 機器評審 MCP 必填 | 獨立機器評審 key，由 `gen_env.py` 產生；不能與 `ADMIN_API_KEY` 相同，空白停用機器 key 認證 |
 | `SOURCE_REVIEW_OAUTH_BASE_URL` | ChatGPT Web MCP 必填 | 正式 HTTPS origin；空白停用 OAuth。沿用後台登入（管理員帳號＋驗證器代碼）授權；[設定方式](docs/SOURCE_REVIEW.md#chatgpt-web-oauth100) |
 | `JEV_API_KEY` | Jev 引擎必填 | 只在 backend api／worker 使用；外部 agent 模式不需要 |
-| `MANAGE_OWNER_USER_ID` | 後台必填 | 一定有後台權限的帳號（Supabase `auth.users.id`），其他管理員存在 `admin_users`；進後台還要這個帳號自己開了兩步驟驗證。部署順序見 [RUNBOOK](docs/RUNBOOK.md#後台改用帳號自己的兩步驟驗證) |
+| `MANAGE_OWNER_USER_ID` | 後台必填 | 一定有後台權限的帳號（Supabase `auth.users.id`），其他管理員存在 `admin_users`；進後台還要這個帳號自己開了兩步驟驗證。部署順序見 [RUNBOOK](docs/RUNBOOK.md#後台改用帳號自己的兩步驟驗證pr-367) |
 | `CORS_ORIGINS` | | 逗號分隔的允許來源，預設 `*` |
 | `DISCOVERY_USER_AGENT` | | 所有對外抓取（discover 與 feed 匯入 / refresh）的 User-Agent，預設 `Driftread/1.0` |
 | `FEED_REFRESH_ENABLED` | | 是否啟用 RSS 自動刷新迴圈，預設 `true`。設 `false` 只停用 refresh；worker 仍監看評審設定並執行容量採樣，不影響手動刷新 API。停用整個服務見上方操作說明|
