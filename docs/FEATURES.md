@@ -23,7 +23,7 @@
 | Feed 健康度與自動封存 | ✅ | 連續失敗計數 + 原因；達 10 次自動封存 | `services/feed_refresh.py` |
 | 後台手動匯入（JSON） | ✅ | `POST /api/admin/feeds`，需 admin key。只寫 metadata，排入到期佇列由排程器抓文章 | `routers/admin.py`、`components/admin` |
 | 開放 API 匯入 | ✅ | `POST /api/admin/feeds/from-url`，供外部腳本 / 擴充使用 | `routers/admin.py` |
-| 瀏覽器擴充 | ✅ | 任何網站一鍵加入 feed（Chromium 系，開發版載入） | `extension/` |
+| 瀏覽器擴充 | ✅ | 任何網站一鍵加入 feed（Chromium 系，開發版載入）；網頁沒宣告 feed 時可按鈕請伺服器探測 | `extension/` |
 | **行動裝置閱讀出口（PWA）** | ✅ | 可安裝到主畫面（manifest + `@angular/service-worker`，SW 只快取 app shell、不快取 `/api/`）；`/me/offline` 依帳號在 IndexedDB 保存 `/me/sync` 最近 100 篇摘要，離線閱讀與已讀／收藏／稍後讀排隊，重新連線經 `/me/sync/operations` 重送；切換帳號／登出清空私人快取（[設計](CONSUMPTION_SURFACES.md#行動裝置閱讀出口pwa)）| `frontend/ngsw-config.json`、`frontend/src/app/offline/`、`components/offline-reading` |
 | 全文搜尋 | ✅ | 文章（標題／摘要前 500 字／作者）與 Feed（名稱／描述）分開搜尋，PostgreSQL tsvector + GIN index，cursor 分頁依相關度排序，附命中摘要片段；登入後文章搜尋可勾「只搜我訂閱的來源」；文章可改成「最新優先」排序；信息源頁可「在這個來源裡搜尋」 | `routers/search.py`、`migrations/020_full_text_search.sql`、`migrations/20261211110000_search_subscribed.sql`、`migrations/20261222120000_cjk_search.sql`、`migrations/20261222130000_search_title_weight.sql`、`migrations/20261222140000_search_recent.sql`、`migrations/20261222150000_search_feed.sql`、`services/search_text.py`、`components/search` |
 

@@ -275,3 +275,21 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2132 passed、4 skipped；`scripts/check_docs.py` 通過
+
+## 階段二六四：擴充在網頁沒宣告 feed 時可以請伺服器探測（PR #326，2026-12-23）
+
+### 為什麼
+
+擴充只看網頁的 `<link rel="alternate">`；不少網站沒宣告卻有 `/feed`、`/rss.xml`，popup 只說「沒有偵測到 feed」，使用者得另外打開 Driftread 的發現頁貼網址
+
+### 做了什麼
+
+- popup 的空狀態在分頁是 http(s) 網頁且已連線時，多一個「請 Driftread 找找看」按鈕：按下才把分頁網址送到使用者自己連線的 Driftread 伺服器的 `POST /discover`（既有的 SSRF 守門、常見路徑與驗證都在伺服器端）
+- 找到的 feed 用原本的清單呈現，可直接「加入 Driftread」，並列出階段二六〇加入的最近文章標題（`textContent`，不經 innerHTML）；沒找到顯示「Driftread 也沒找到 feed」，失敗可重試並在 title 顯示原因
+- `chrome://` 等非網頁分頁不提供按鈕；manifest 權限不變（`activeTab` 在打開 popup 時就給了分頁網址）
+- 擴充測試覆蓋：按下前不送出、探測結果以文字呈現並可匯入、沒找到與失敗重試、非網頁不提供；README 與 FEATURES 補上
+
+### 驗證
+
+- `node --test extension/tests/*.test.js`（62 passed）；`scripts/check_docs.py` 通過
+- 未驗證：Chrome 實際載入與 popup 畫面

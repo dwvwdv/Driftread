@@ -11,7 +11,15 @@ async function importFeed(feedUrl) {
   return personalRequest('/discover/import', { method: 'POST', body: JSON.stringify({ feed_url: feedUrl }) });
 }
 
-function render(feeds, cfgOk) {
+// The page declares no feed: ask the user's own Driftread server to probe it
+// (common paths such as /feed and /rss.xml). Only on a click, since it sends
+// the page's address to that server.
+async function discoverFeeds(pageUrl) {
+  const result = await personalRequest('/discover', { method: 'POST', body: JSON.stringify({ url: pageUrl }) });
+  return (result?.candidates || []).map((c) => ({ title: c.title, href: c.feed_url, samples: c.sample_titles || [] }));
+}
+
+function render(feeds, cfgOk, pageUrl = null) {
   const list = document.getElementById('list');
   list.replaceChildren();
   if (!feeds.length) {
@@ -19,6 +27,29 @@ function render(feeds, cfgOk) {
     empty.className = 'empty';
     empty.textContent = '此頁面沒有偵測到 feed。';
     list.appendChild(empty);
+    if (cfgOk && /^https?:\/\//.test(pageUrl || '')) {
+      const probe = document.createElement('button');
+      probe.className = 'secondary';
+      probe.textContent = '請 Driftread 找找看';
+      probe.setAttribute('aria-label', '請 Driftread 伺服器探測這個網頁有沒有 feed');
+      probe.addEventListener('click', async () => {
+        probe.disabled = true;
+        probe.textContent = '探測中...';
+        try {
+          const found = await discoverFeeds(pageUrl);
+          if (found.length) {
+            render(found, cfgOk);
+          } else {
+            probe.textContent = 'Driftread 也沒找到 feed';
+          }
+        } catch (e) {
+          probe.textContent = '探測失敗，重試';
+          probe.title = String(e?.message || e);
+          probe.disabled = false;
+        }
+      });
+      list.appendChild(probe);
+    }
     return;
   }
   // Built with createElement rather than innerHTML: titles and URLs come from
@@ -33,6 +64,14 @@ function render(feeds, cfgOk) {
     const urlEl = document.createElement('div');
     urlEl.className = 'feed-url';
     urlEl.textContent = f.href;
+    // Newest titles from a server probe, so similar feeds can be told apart.
+    const samples = document.createElement('ul');
+    samples.className = 'feed-samples';
+    for (const sample of f.samples || []) {
+      const li = document.createElement('li');
+      li.textContent = sample;
+      samples.appendChild(li);
+    }
     const actions = document.createElement('div');
     actions.style.marginTop = '6px';
     const btn = document.createElement('button');
@@ -56,7 +95,9 @@ function render(feeds, cfgOk) {
       }
     });
     actions.appendChild(btn);
-    div.append(titleEl, urlEl, actions);
+    div.append(titleEl, urlEl);
+    if (samples.children.length) div.appendChild(samples);
+    div.appendChild(actions);
     list.appendChild(div);
   });
 }
@@ -72,8 +113,8 @@ function render(feeds, cfgOk) {
   const tab = await getActiveTab();
   try {
     const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-    chrome.tabs.sendMessage(tab.id, { type: 'driftread:detect' }, resp => render(resp?.feeds || [], cfgOk));
-  } catch { render([], cfgOk); }
+    chrome.tabs.sendMessage(tab.id, { type: 'driftread:detect' }, resp => render(resp?.feeds || [], cfgOk, tab.url));
+  } catch { render([], cfgOk, tab?.url); }
 })();
 
 async function renderReading(state) {
