@@ -464,6 +464,12 @@ def get_recommendations(
     preferred_rows, exploratory_rows = _fetch_candidate_pool(
         db, signals.excluded, categories, limit * 5, signals
     )
+    # A source with no stored articles has nothing to read yet (just admitted,
+    # or every fetch came back empty); its card would show no recent titles.
+    # Such rows only fill whatever the readable ones leave of `limit`.
+    empty_rows = [row for row in preferred_rows + exploratory_rows if row.get("article_count") == 0]
+    preferred_rows = [row for row in preferred_rows if row.get("article_count") != 0]
+    exploratory_rows = [row for row in exploratory_rows if row.get("article_count") != 0]
     candidates = preferred_rows + exploratory_rows
 
     if candidates and (
@@ -498,6 +504,8 @@ def get_recommendations(
         # mode, which is already randomly sampled server-side (migration 007,
         # indexed since 018) — no need to reshuffle client-side on top of that.
         top = candidates[:limit]
+    if len(top) < limit:
+        top += empty_rows[: limit - len(top)]
 
     return [
         RecommendedFeed(feed=Feed(**row), reason=_reason(row, signals) or ("小比例探索：試試不同類別的來源" if categories and row.get("category") not in categories else None)) for row in top

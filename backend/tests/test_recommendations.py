@@ -64,7 +64,7 @@ def _sampling_rpc(pools):
     return _rpc
 
 
-def _feed_row(feed_id=None, category=None, tags=None, language=None):
+def _feed_row(feed_id=None, category=None, tags=None, language=None, article_count=5):
     return {
         "id": str(feed_id or uuid4()),
         "title": "Feed",
@@ -72,7 +72,7 @@ def _feed_row(feed_id=None, category=None, tags=None, language=None):
         "category": category,
         "tags": tags or [],
         "language": language,
-        "article_count": 0,
+        "article_count": article_count,
         "created_at": "2026-01-01T00:00:00Z",
         "updated_at": "2026-01-01T00:00:00Z",
     }
@@ -693,3 +693,36 @@ def test_malformed_id_in_liked_or_disliked_is_rejected(client, param):
     assert resp.status_code == 422
     mock_db.table.assert_not_called()
     mock_db.rpc.assert_not_called()
+
+
+def test_sources_without_articles_only_fill_what_readable_ones_leave(client):
+    """A source with nothing stored yet has no titles to show on its card,
+    so it is recommended only when readable sources can't fill `limit`."""
+    c, mock_db = client
+    empty = _feed_row(category="tech", article_count=0)
+    readable = [_feed_row(category="tech") for _ in range(2)]
+    liked_lookup = _chain(MagicMock(data=[{"category": "tech", "tags": [], "language": None}]))
+    mock_db.table.side_effect = lambda name: {"feeds": liked_lookup}[name]
+    mock_db.rpc.side_effect = _sampling_rpc(
+        {"in_categories": [empty, *readable], "not_in_categories": [], "uncategorized": []}
+    )
+
+    resp = c.get("/api/recommendations", params={"liked": [str(uuid4())], "limit": 2})
+    assert resp.status_code == 200
+    assert set(_feed_ids(resp.json())) == {row["id"] for row in readable}
+
+    mock_db.rpc.side_effect = _sampling_rpc(
+        {"in_categories": [empty, *readable], "not_in_categories": [], "uncategorized": []}
+    )
+    resp = c.get("/api/recommendations", params={"liked": [str(uuid4())], "limit": 5})
+    assert _feed_ids(resp.json())[-1] == empty["id"]
+
+
+def test_anonymous_sample_also_puts_empty_sources_last(client):
+    c, mock_db = client
+    empty = _feed_row(article_count=0)
+    readable = _feed_row()
+    mock_db.rpc.side_effect = _sampling_rpc({"unfiltered": [empty, readable]})
+
+    resp = c.get("/api/recommendations", params={"limit": 2})
+    assert _feed_ids(resp.json()) == [readable["id"], empty["id"]]

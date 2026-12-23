@@ -331,3 +331,19 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（970 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二六七：猜你喜歡不再優先推薦還沒有文章的來源（PR_TBD，2026-12-23）
+
+### 為什麼
+
+候選抽樣只排除封存與非一般參與的來源，`article_count` 為 0 的來源（剛收錄、或每次都抓不到可用項目）一樣會被推薦；點進去沒有文章，卡片也列不出最新標題
+
+### 做了什麼
+
+- `routers/recommendations.py`：抽到的候選先分出 `article_count == 0` 的列，其餘照原本的評分與探索名額挑選，湊不滿 `limit` 時才把沒有文章的補在最後
+- 沒有改 `sample_feed_candidates()`：在 SQL 端排除要新 migration，而且目錄小時會讓回應少於 `limit`
+- 測試 helper 的預設 `article_count` 改成 5；新增個人化與匿名兩種情境的測試；FEATURES 的推薦邏輯補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2138 passed、4 skipped；`scripts/check_docs.py` 通過
