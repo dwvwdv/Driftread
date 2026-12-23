@@ -5,7 +5,7 @@
 ## 安裝與連線
 
 1. 在 Chrome／Edge／Brave 的 `chrome://extensions/` 開啟開發人員模式，載入未封裝的 `extension/`。
-2. 開啟擴充選項，輸入 API URL（例如 `https://driftread.example.com/api`）與目前登入永久使用者的 Supabase access token。
+2. 開啟擴充選項，輸入 API URL（例如 `https://driftread.example.com/api`）與目前登入永久使用者的 Supabase access token。帳號開了兩步驟驗證時，要在網站輸入驗證碼之後再複製 token；之前的 token 只完成密碼那一步，API 會拒絕，選項頁會說明原因。
 3. 授予該 API 網域權限；API 必須 HTTPS，本機 localhost／127.0.0.1 開發除外。
 4. 按「連線」，取得初始快取；token 到期後重新連線。不要填 Admin API Key 或 service_role key；貼上 service_role／`sb_secret_` key 時設定頁會直接拒絕，不會儲存或送出。
 

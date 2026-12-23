@@ -300,3 +300,23 @@
 
 - 前端 `ng test` 1030 passed、`ng build` 通過
 - `scripts/check_docs.py` 通過
+
+## 階段三一二：瀏覽器擴充說明開了兩步驟驗證的帳號要在驗證後複製 token（PR_TBD，2026-12-23）
+
+### 為什麼
+
+#366 之後，開了兩步驟驗證的帳號只用密碼取得的 token（`aal1`）會被 API 拒絕。擴充把所有 401／403 都說成「登入已失效，請重新連線」，使用者重新貼同一種 token 只會一直失敗，看不出要先在網站輸入驗證碼。
+
+### 改了什麼
+
+- `offline-client.js` 在 401／403 時先讀 API 的 `detail`；是兩步驟驗證的那句時，說明「請在 Driftread 輸入驗證碼後，再複製一次 Access Token 連線」。其他情況照舊。仍然只清除失敗的那個帳號。
+- `extension/README.md` 的連線步驟補上這一點。
+
+### 沒做什麼
+
+- 擴充沒有自己的登入流程，token 仍由使用者從網站複製。
+
+### 驗證
+
+- `node --test extension/tests/*.test.js` 63 passed（新增兩步驟驗證、一般過期與沒有內容的 401／403 測試）
+- `scripts/check_docs.py` 通過
