@@ -378,7 +378,7 @@ TODO 的「遷移完成後執行 Supabase database advisors」一直標著「需
 
 - `scripts/check_docs.py` 通過
 
-## 階段三二七：部署後煙霧測試多檢查 robots.txt（PR_TBD，2026-12-23）
+## 階段三二七：部署後煙霧測試多檢查 robots.txt（PR #389，2026-12-23）
 
 ### 為什麼
 
