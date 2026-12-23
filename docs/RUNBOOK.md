@@ -381,7 +381,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不讀也不寫這個欄位，有預設值，可以直接回滾應用程式。
 
-## 搜尋不分繁簡（PR 待定）
+## 搜尋不分繁簡（PR #360）
 
 `20261223130000_cjk_fold_search.sql` 由 API 的 migration runner 套用：新增 `driftread.cjk_fold()`、以相同簽章 `CREATE OR REPLACE` `search_document()`，再照 `20261222130000_search_title_weight` 的作法 drop 並加回 `articles`／`feeds` 的 `search_vector`、重建 GIN index 與 `article_publications` view。這會重寫兩張表：2026-12-23 正式庫只有 1 個來源、6 篇文章，幾乎不花時間；資料量大時在離峰套用。套用期間搜尋 RPC 會短暫等鎖。沒有新的環境變數或 Dashboard 設定。
 
