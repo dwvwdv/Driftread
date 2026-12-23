@@ -83,4 +83,17 @@ describe('subscriptionHealth', () => {
       subscriptionHealth(feed({ article_count: 0, last_ok_at: null, last_fetch_result: null }), NOW),
     ).toBeNull();
   });
+
+  it('says what the site answered when the failure was an HTTP status', () => {
+    const failing = (status: number | undefined, lastOk: string | null = daysAgo(5)) =>
+      subscriptionHealth(
+        feed({ last_ok_at: lastOk, last_fetch_result: { outcome: 'http_error', at: daysAgo(0.1), http_status: status } }),
+        NOW,
+      )?.detail;
+    expect(failing(404)).toBe('已有 5 天抓不到這個來源：網站回應這個 feed 網址已不存在（404）。');
+    expect(failing(403, null)).toBe('這個來源一直抓取失敗：網站拒絕讓 Driftread 抓取（403）。');
+    expect(failing(503)).toContain('網站伺服器出錯（503）');
+    expect(failing(418)).toBe('已有 5 天抓不到這個來源，可能網址已失效或網站暫時無法連線。');
+    expect(failing(undefined, null)).toBe('這個來源一直抓取失敗，可能網址已失效。');
+  });
 });
