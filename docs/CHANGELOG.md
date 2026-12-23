@@ -314,3 +314,20 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2136 passed、4 skipped；`scripts/check_docs.py` 通過
+
+## 階段二六六：信息源頁說明來源已停止更新或抓取失敗（PR #328，2026-12-23）
+
+### 為什麼
+
+我的訂閱的卡片會標出已封存、持續抓取失敗或近期沒有文章的來源，但從文章、搜尋或猜你喜歡點進信息源頁時沒有任何說明，只看到文章停在很久以前
+
+### 做了什麼
+
+- `feed-detail` 用既有的 `subscriptionHealth()`（`GET /feeds/{id}` 已回傳 `archived_at`、`last_fetch_result`、`last_ok_at`）在標題下方顯示 warning 提示
+- 已封存的來源對沒訂閱的人只說不會再有新文章，對訂閱者沿用我的訂閱的說明（建議取消訂閱或改訂其他網址）
+- spec 覆蓋健康的來源不顯示、封存來源對兩種人的說明；FEATURES 的 `/feeds/:id` 補上
+
+### 驗證
+
+- 前端 `ng test`（970 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

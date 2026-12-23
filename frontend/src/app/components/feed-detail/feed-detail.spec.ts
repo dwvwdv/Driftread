@@ -77,7 +77,7 @@ describe('FeedDetail subscribe action', () => {
     session = { user: { id: 'user-1' } };
   });
 
-  function setup() {
+  function setup(served: FeedWithArticles = feed) {
     subs = {
       subscribed: new Set<string>(),
       subscribeCalls: [],
@@ -98,7 +98,7 @@ describe('FeedDetail subscribe action', () => {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: 'feed-1' }) } },
         },
-        { provide: FeedService, useValue: { getFeed: () => of(feed) } },
+        { provide: FeedService, useValue: { getFeed: () => of(served) } },
         { provide: ArticleService, useValue: { ...noMemory, getArticles: () => of(noArticles) } },
         { provide: MeService, useValue: {} },
         { provide: RecommendationService, useValue: { liked: () => [], disliked: () => [] } },
@@ -198,6 +198,25 @@ describe('FeedDetail subscribe action', () => {
       .map((a) => a.getAttribute('href'))
       .filter((href): href is string => !!href && href.startsWith('/?'));
     expect(hrefs).toEqual(expect.arrayContaining(['/?category=Tech', '/?language=en', '/?tag=rust']));
+  });
+
+  it('says when a source has stopped updating, and says nothing for a healthy one', () => {
+    setup();
+    expect(lastFixture.nativeElement.querySelector('ob-callout.health')).toBeNull();
+
+    setup({ ...feed, archived_at: '2026-02-01T00:00:00Z' });
+    const note = lastFixture.nativeElement.querySelector('ob-callout.health') as HTMLElement;
+    expect(note.textContent).toContain('已停止更新');
+    expect(note.textContent).toContain('這個來源已停止抓取，不會再有新文章。');
+    expect(note.textContent).not.toContain('取消訂閱');
+  });
+
+  it('suggests unsubscribing from a stopped source only to a subscriber', () => {
+    setup({ ...feed, archived_at: '2026-02-01T00:00:00Z' });
+    subs.subscribed.add('feed-1');
+    lastFixture = TestBed.createComponent(FeedDetail);
+    lastFixture.detectChanges();
+    expect(lastFixture.nativeElement.querySelector('ob-callout.health').textContent).toContain('取消訂閱');
   });
 
   it('names the tab after the feed', () => {

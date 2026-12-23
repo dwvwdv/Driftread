@@ -24,6 +24,8 @@ import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
 import { PlainTextPipe } from '../../shared/plain-text';
 import { isWebUrl } from '../../shared/html';
+import { subscriptionHealth } from '../../shared/subscription-health';
+import { ObCallout } from '../../ui/callout/callout';
 
 const ARTICLES_PAGE_SIZE = 20;
 
@@ -32,7 +34,7 @@ const ARTICLES_PAGE_SIZE = 20;
 @Component({
   selector: 'app-feed-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PlainTextPipe, ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
+  imports: [ObCallout, PlainTextPipe, ShortcutHelp, ReadProgressChip, ListKeys, RouterLink, DatePipe, ObIcon, ObListRow, ObLoading, ObError, ObEmpty],
   templateUrl: './feed-detail.html',
   styleUrl: './feed-detail.scss',
 })
@@ -62,6 +64,13 @@ export class FeedDetail implements OnInit {
   readonly canGoBack = ((this.location.getState() as { navigationId?: number } | null)?.navigationId ?? 1) > 1;
 
   /** A plain click goes back; modified or middle clicks still open the catalogue. */
+  /** Why this source may show no new articles (archived, failing, quiet),
+   * the same judgement 我的訂閱 shows on its cards. */
+  protected readonly health = computed(() => {
+    const f = this.feed();
+    return f ? subscriptionHealth(f) : null;
+  });
+
   /** The feed's own address is what another RSS reader needs. */
   protected readonly feedUrl = computed(() => {
     const url = this.feed()?.url ?? '';
