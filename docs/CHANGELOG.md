@@ -364,7 +364,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2153 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 JSON Feed podcast
 
-## 階段二八九：podcast 連結附上這一集大約多長（PR_TBD，2026-12-23）
+## 階段二八九：podcast 連結附上這一集大約多長（PR #351，2026-12-23）
 
 ### 為什麼
 
