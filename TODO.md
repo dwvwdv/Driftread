@@ -48,8 +48,8 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
 
 ## 後台存取與註冊
 
-- [x] 移除 Driftread 自助註冊，後台改 `/manage` 帳密 + 本人 Telegram OTP：`backend/services/manage_auth.py`、`frontend/src/app/services/manage-session.ts`。
-- [ ] 部署設定管理員 UUID，確認 Telegram 收件、錯誤／過期／登出驗收；見 [RUNBOOK](docs/RUNBOOK.md#後台-telegram-兩步驟驗證)。
+- [x] 移除 Driftread 自助註冊，後台改 `/manage` 帳密 + 本人 Telegram OTP：`backend/services/manage_auth.py`、`frontend/src/app/services/manage-session.ts`。（2026-12-23 起 Telegram OTP 由帳號自己的驗證器代碼取代，PR #366／#367；管理員名單 PR #368）
+- [ ] 部署後驗收管理員帳號以驗證器代碼進後台、錯碼／登出、從前台「後台」入口切入與管理員名單；見 [RUNBOOK](docs/RUNBOOK.md#後台改用帳號自己的兩步驟驗證pr-367)。
 
 ## issue #63：非 AI 導入
 
