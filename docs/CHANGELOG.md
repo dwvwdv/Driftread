@@ -321,7 +321,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2174 passed、5 skipped；`scripts/check_docs.py` 通過
 
-## 階段二九五：全域設定頁提示哪些探測方向的起始網站還沒加入佇列（PR_TBD，2026-12-23）
+## 階段二九五：全域設定頁提示哪些探測方向的起始網站還沒加入佇列（PR #357，2026-12-23）
 
 ### 為什麼
 
