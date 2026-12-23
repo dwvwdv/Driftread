@@ -5,14 +5,15 @@
 
 > 註：`master` 是本專案的預設分支（CI 同時接受 `main` / `master`）。
 
-> **本檔只保留最近兩個十位段的階段（目前為階段二八一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
-> 跨入新的十位段時（例如寫下第一個「階段三〇一」），把最舊的那一段（屆時為二八一～二九〇）整段搬到
+> **本檔只保留最近兩個十位段的階段（目前為階段二九一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
+> 跨入新的十位段時（例如寫下第一個「階段三〇一」），把最舊的那一段（屆時為二九一～三〇〇）整段搬到
 > `changelog-archive/stages-NN-NN.md` 並更新下方索引——**只搬不改**，歸檔內容就是當時的紀錄（相對連結補上 `../`）。
 > 彙整某段期間的變更時若跨過本檔最舊的階段，要連同對應的歸檔檔一起讀。
 > 撰寫規則（一個 PR 一個條目、review 修復併入同一條目）見 [AGENTS.md](../AGENTS.md) 的「Changelog 維護」。
 
 ## 歸檔索引
 
+- [階段二八一～二九〇（CHANGELOG 歸檔、依最近有新文章排序、近期沒有新文章標示、最新一篇日期、搜尋來源狀態、MCP 訂閱最新時間、podcast 與 JSON Feed 附件連結、集數長度、標籤合併重複，2026-12-23）](changelog-archive/stages-281-290.md)
 - [階段二七一～二八〇（抓取失敗的說明、到發現頁找新 feed、一次取消停止更新的訂閱、猜你喜歡排後失敗來源、最新一篇日期、部署煙霧測試、空庫第一批來源、空目錄的下一步、env.js 註解，2026-12-23）](changelog-archive/stages-271-280.md)
 - [階段二六一～二七〇（CHANGELOG 歸檔、複製 feed 網址、描述存成純文字、擴充請伺服器探測、清理第三方標題與網址、來源健康提示、猜你喜歡排後沒有文章的來源、訂閱篩選寫進網址、抓取失敗標示，2026-12-23）](changelog-archive/stages-261-270.md)
 - [階段二五一～二六〇（CHANGELOG 歸檔、嵌入影片改成連結、沒寫時區的日期、RSS 混編帶分類與作者、沒有標題的來源、Untitled 來源補名稱、補描述與網站網址、描述純文字、發現頁最近標題，2026-12-22）](changelog-archive/stages-251-260.md)
@@ -43,191 +44,6 @@
 - [階段一～十（PR #1–#24，2026-05-07 ~ 07-30）](changelog-archive/stages-01-10.md)
 
 ---
-
-## 階段二八一：CHANGELOG 歸檔階段二五一～二七〇（PR #343，2026-12-23）
-
-### 為什麼
-
-開頭的規則是只保留最近兩個十位段；寫下「二七一」時就該歸檔二五一～二六〇，當時漏了，現在寫下「二八一」，二五一～二七〇兩段都要歸檔
-
-### 做了什麼
-
-- 二五一～二六〇、二六一～二七〇原文分別搬到 `changelog-archive/stages-251-260.md`、`stages-261-270.md`，只把相對連結補上 `../`
-- 開頭改為「目前為階段二七一起」、下一次的例子改成二九一（屆時歸檔二七一～二八〇），歸檔索引最上方加兩行
-
-### 驗證
-
-- 兩份歸檔與 master 上的原文 diff 只差相對連結與結尾空行；`scripts/check_docs.py` 通過
-
-## 階段二八二：信息源目錄可以依最近有新文章排序（PR #344，2026-12-23）
-
-### 為什麼
-
-階段二一四加目錄排序時沒做「最近有新文章」，因為 `feeds` 沒有最新文章時間的欄位；正式環境已部署到最新版，可以再加 migration。挑來源時「還有沒有在更新」比收錄時間更有用
-
-### 做了什麼
-
-- migration `20261223100000_feed_latest_article.sql`：`feeds.latest_article_at`，由既有的 statement-level insert trigger 在更新 `article_count` 的同一個 UPDATE 裡寫入收到的最新 `timeline_at`（只往後移，刪文章不改），並回填既有資料；不多一次列寫入
-- `GET /feeds` 回傳 `latest_article_at`，`sort=updated` 依它由新到舊、沒有文章的排最後
-- 前端目錄排序多「最近有新文章」，卡片在文章數旁顯示最新一篇的日期；信息源頁改用這個欄位，舊 API 時退回列表第一篇
-- 測試：真 PostgreSQL 驗證 trigger 寫入、較舊文章不會往回移、刪除不改且計數仍精確；API 排序與欄位；前端卡片與信息源頁
-- FEATURES、RUNBOOK 補上
-
-### 部署
-
-- 新增 1 支 migration，正式環境下次部署由 API 開機自動套用；只加可為 NULL 的欄位，不重寫表
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2147 passed、5 skipped；前端 `ng test`（982 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：正式環境套用
-
-## 階段二八三：三個月沒有新文章的來源標為近期沒有新文章（PR #345，2026-12-23）
-
-### 為什麼
-
-「近期沒有新文章」原本只在來源一篇文章都沒有時出現；抓取正常、但最新一篇停在半年前的來源看起來和活躍的一樣，猜你喜歡也照常推薦。階段二八二有了 `latest_article_at`，可以直接判斷
-
-### 做了什麼
-
-- `subscriptionHealth()`：抓取沒有失敗、但 `latest_article_at` 超過 90 天時回傳「近期沒有新文章」，說明寫出最新一篇是幾天前；抓取失敗的判斷仍優先。我的訂閱、信息源頁、目錄與猜你喜歡共用
-- `routers/recommendations.py` 的 `_held_back()` 同樣把最新一篇超過 90 天的來源只用來補足名額；時間解析抽成 `_parse_at()`
-- 前端與後端各補測試；FEATURES 補上
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2148 passed、5 skipped；前端 `ng test`（983 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：正式環境套用（需要先部署階段二八二的 migration，沒有這個欄位時行為與之前相同）
-
-## 階段二八四：猜你喜歡與我的訂閱顯示最新一篇的日期，我的訂閱的描述改成純文字（PR #346，2026-12-23）
-
-### 為什麼
-
-階段二八二讓目錄與信息源頁顯示最新一篇的日期，猜你喜歡與我的訂閱的卡片還沒有；另外階段二五九把描述改成純文字時漏了我的訂閱，含 HTML 的舊描述在那裡仍顯示 `<p>`、`&amp;`
-
-### 做了什麼
-
-- `recommendations` 與 `my-feeds` 卡片的文章數旁顯示「最新 YYYY-MM-DD」（`latest_article_at`，沒有時不顯示；抽樣函式回傳整列 `feeds`，不需要改 SQL）
-- `my-feeds` 的描述套用 `plainText` pipe
-- spec 覆蓋兩處的日期與我的訂閱的純文字描述；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（985 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二八五：搜尋的來源結果顯示最新一篇與抓取狀態（PR #347，2026-12-23）
-
-### 為什麼
-
-目錄、信息源頁、猜你喜歡與我的訂閱都會顯示最新一篇的日期與「抓取失敗」「近期沒有新文章」，搜尋頁的來源結果是另一個訂閱入口，卻什麼都看不到：`search_feeds()` 的回傳欄位是固定的，沒有這些資料
-
-### 做了什麼
-
-- `routers/search.py`：取得一頁來源結果後，以一次 `feeds` 的 `.in_("id", …)` 查詢補上 `latest_article_at`、`last_ok_at`、`last_fetch_result`（一頁最多 100 筆）；查詢失敗時照常回傳結果，只是沒有這三個欄位
-- 前端搜尋頁的來源結果顯示「最新 YYYY-MM-DD」與既有的 warning chip；`subscriptionHealth()` 的參數改成只要求它讀的欄位（`HealthInput`），搜尋結果沒有 `archived_at` 也能用
-- 測試：API 補上欄位、查詢失敗時仍回應；前端日期與標示；FEATURES 補上
-
-### 沒做的事
-
-- 沒有改 `search_feeds()` 的回傳型別：改了之後，ledger 清空重跑時較舊的 migration 以 `CREATE OR REPLACE` 定義原本的型別會失敗（`backend/tests` 的重跑測試擋下），而舊 migration 不能修改，所以改成多一次有界查詢
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；前端 `ng test`（986 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二八六：唯讀 MCP 的訂閱清單帶上最新一篇的時間（PR #348，2026-12-23）
-
-### 為什麼
-
-透過唯讀 MCP 讓助理整理訂閱時，常見的問題是「哪些來源已經很久沒更新」；`subscriptions` 工具只回名稱與網址，助理得對每個來源再讀文章才知道。階段二八二已有 `feeds.latest_article_at`
-
-### 做了什麼
-
-- `services/mcp_server.py` 的 `subscriptions` 多回 `latest_article_at`（還沒有文章時為 null），工具說明一併更新；仍只讀呼叫者自己未靜音且 normal 的訂閱
-- `tests/test_mcp.py` 的官方 SDK 互通測試確認欄位與查詢；CONSUMPTION_SURFACES 補上
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；`scripts/check_docs.py` 通過
-- 未驗證：實際 MCP 用戶端（ChatGPT／Claude）呼叫
-
-## 階段二八七：podcast 的音檔附件在文章頁變成可以點的連結（PR #349，2026-12-23）
-
-### 為什麼
-
-podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說明，文章頁看得到說明卻沒有地方聽。階段二四五補了 iTunes 摘要，音檔仍然缺席。正式環境剛重新開站、資料很少，現在改正文規則幾乎不會造成既有文章大量產生新版本
-
-### 做了什麼
-
-- `rss_parser.py` 新增 `_enclosure_link()`／`_with_enclosure()`：RSS `<enclosure>` 與 Atom `<link rel="enclosure">` 是 http(s) 的音檔或影片時（依宣告的類型，沒有類型時依副檔名），在正文最後加上「收聽這一集的音檔」或「觀看這一集的影片」連結；網址經過屬性轉義，非 http(s)、圖片與文件都略過
-- 只有純文字說明的項目，說明先轉義成段落再接連結，文章頁才會顯示；正文已經連到同一個網址時不重複加
-- 文章內容仍經 Angular sanitizer 呈現，連結由既有的 `decorate()` 改成新分頁開啟；`.enclosure` 沿用嵌入連結的虛線框樣式
-- 測試覆蓋 RSS 與 Atom、已有連結、圖片、`javascript:` 網址與依副檔名判斷；CRAWLER_OPERATIONS 補上
-
-### 沒做的事
-
-- 不內嵌播放器：`<audio>` 需要放寬 sanitizer 白名單，與嵌入影片的取捨相同（階段二五二）
-- 既有的 podcast 文章在下次抓取時正文會多出連結，各產生一次新版本（依 CONTENT_MODEL 的版本規則）
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2152 passed、5 skipped；前端 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際 podcast feed 與瀏覽器畫面
-
-## 階段二八八：JSON Feed 的音檔附件也變成文章頁連結（PR #350，2026-12-23）
-
-### 為什麼
-
-階段二八七處理了 RSS 與 Atom 的附件；JSON Feed 的 podcast 把音檔放在 `attachments`，同樣沒有地方聽
-
-### 做了什麼
-
-- `rss_parser.py` 的 JSON Feed 分支讀 `attachments`（只看前 10 筆、逐筆檢查型別），第一個 http(s) 音檔或影片用 `_enclosure_link()`／`_with_enclosure()` 接在正文最後，規則與 RSS 相同；圖片附件略過，`attachments` 不是陣列時忽略
-- 測試覆蓋跳過圖片、接上音檔與不合法的 `attachments`；CRAWLER_OPERATIONS 補上
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2153 passed、5 skipped；`scripts/check_docs.py` 通過
-- 未驗證：實際 JSON Feed podcast
-
-## 階段二八九：podcast 連結附上這一集大約多長（PR #351，2026-12-23）
-
-### 為什麼
-
-階段二八七的「收聽這一集的音檔」看不出長度，讀者點下去前不知道要花多少時間；podcast feed 幾乎都有 `itunes:duration`
-
-### 做了什麼
-
-- `rss_parser.py` 新增 `_duration_minutes()`：接受秒數或 `[HH:]MM:SS`，換成四捨五入的分鐘（至少 1 分鐘），格式不對、0 或超過 24 小時就不顯示；RSS 分支把它傳給 `_enclosure_link()`，連結變成「收聽這一集的音檔（約 45 分鐘）」
-- Atom 與 JSON Feed 沒有對應欄位，不動；測試涵蓋三種格式與不合法的值
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2159 passed、5 skipped；`scripts/check_docs.py` 通過
-- 未驗證：實際 podcast feed
-
-## 階段二九〇：來源標籤寫入時合併只差大小寫或全半形的重複（PR #352，2026-12-23）
-
-### 為什麼
-
-目錄的標籤篩選是精確比對，後台匯入同一批來源時寫成 `AI` 與 `ai` 就會變成兩個篩選、各自只找到一半的來源；JSON 匯入的標籤也沒有經過核准路徑那套文字清理
-
-### 做了什麼
-
-- `services/discovery_candidates.py` 新增 `normalize_tags()`：每個標籤用 `sanitize_text()` 清理（上限 100 字），去掉空白，NFKC + casefold 後相同的只留第一個寫法；候選核准與自動入庫改用它
-- `FeedCreate` 的 `tags` 驗證器呼叫同一個函式，`POST /admin/feeds/import` 匯入的標籤一樣被清理與去重
-- FEATURES 補上規則；TODO 的受控 vocabulary 項目註明大小寫部分已處理，同義詞與多語仍未做
-
-### 沒做什麼
-
-- 不改既有資料：已存的重複標籤要等來源下次被匯入或核准；正式環境目前只有一個來源，不值得為此寫 backfill migration
-- 篩選仍是精確比對；寫入端統一後就足夠，不在查詢端做不分大小寫的比對
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2161 passed、5 skipped；`scripts/check_docs.py` 通過
 
 ## 階段二九一：待審核候選到達上限時自動停止探測（PR #353，2026-12-23）
 
@@ -445,3 +261,27 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2211 passed、5 skipped；前端 `ng test` 1000 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境 worker 實際讀到後台覆寫（部署由使用者決定）
+
+## 階段三〇一：後台側邊欄分組，儲存與清理工具搬到獨立頁面（PR #363，2026-12-23）
+
+### 為什麼
+
+使用者回饋後台「太過於雜亂」，希望重新設計得更順手。盤點後兩個問題最明顯：側邊欄是 11 個沒有分組的平鋪項目，每個階段加一頁就往下接一項；「總覽」一頁疊了探索開關、統計、排程器、儲存快照、容量趨勢、來源入庫量、文章上限、到期刪除、資料庫維護、手動觸發與健康度警示，要捲很久才看得到健康度。這是後台重新設計的第一個 PR，先處理資訊架構。
+
+### 改了什麼
+
+- 側邊欄依用途分成四組：「狀態」（總覽、儲存與容量）、「信息源」（候選審核、信息源管理、匯入、批量清理）、「探索」（待探索來源、探測與目錄）、「設定」（全域設定、執行設定、MCP 連線）。每組是 `role="group"` 並帶組名；768–1023px 的圖示窄欄放不下組名，改用分隔線區分。各項目換成能分辨的圖示（原本有三項共用放大鏡）。
+- 新頁 `/manage/storage`「儲存與容量」：文章儲存量、每日容量趨勢、來源入庫量與各表用量、每來源文章上限、文章到期刪除、資料庫容量與維護從總覽搬過來，有自己的重新整理按鈕。
+- 總覽只留自動探索開關、發現統計、排程器狀態、手動觸發與健康度警示。排程器狀態裡「正文縮減未啟用」的說明改指向「執行設定」，不再要使用者改 `ARTICLE_RETENTION_ENABLED`。
+- CHANGELOG 歸檔階段二八一～二九〇。
+
+### 沒做什麼
+
+- 各頁內容本身沒有重排；全域設定、候選審核與信息源管理的版面整理留給後續 PR。
+- 沒有改任何 API、資料表或設定；舊的 `/manage/dashboard` 網址照常可用。
+
+### 驗證
+
+- 前端 `ng test` 1003 passed（總覽的儲存相關測試搬到新頁的 spec，另補新頁失敗狀態與側邊欄分組測試）、`ng build` 通過
+- `scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器上的窄欄與抽屜樣式（沙箱沒有瀏覽器 session 可登入後台）

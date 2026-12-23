@@ -15,6 +15,11 @@ interface AdminNavItem {
   icon: IconName;
 }
 
+interface AdminNavGroup {
+  label: string;
+  items: readonly AdminNavItem[];
+}
+
 /**
  * Shell for the operator console.
  *
@@ -45,17 +50,43 @@ export class AdminLayout {
 
   protected drawerOpen = signal(false);
 
-  protected items: readonly AdminNavItem[] = [
-    { path: 'dashboard', label: '總覽', icon: 'monitor' },
-    { path: 'candidates', label: '候選審核', icon: 'check' },
-    { path: 'feeds', label: '信息源管理', icon: 'archive' },
-    { path: 'cleanup', label: '批量清理', icon: 'archive' },
-    { path: 'pending-sources', label: '待探索來源', icon: 'search' },
-    { path: 'frontier', label: '探測與目錄', icon: 'search' },
-    { path: 'settings', label: '全域設定', icon: 'search' },
-    { path: 'runtime', label: '執行設定', icon: 'monitor' },
-    { path: 'import', label: '匯入', icon: 'upload' },
-    { path: 'mcp-connections', label: 'MCP 連線', icon: 'check' },
+  /**
+   * Grouped by what the operator is doing: checking status, deciding about
+   * sources, steering discovery, or changing how the service runs. A flat list
+   * of ten-plus entries was hard to scan once every phase added a page.
+   */
+  protected groups: readonly AdminNavGroup[] = [
+    {
+      label: '狀態',
+      items: [
+        { path: 'dashboard', label: '總覽', icon: 'monitor' },
+        { path: 'storage', label: '儲存與容量', icon: 'archive' },
+      ],
+    },
+    {
+      label: '信息源',
+      items: [
+        { path: 'candidates', label: '候選審核', icon: 'check' },
+        { path: 'feeds', label: '信息源管理', icon: 'star' },
+        { path: 'import', label: '匯入', icon: 'upload' },
+        { path: 'cleanup', label: '批量清理', icon: 'block' },
+      ],
+    },
+    {
+      label: '探索',
+      items: [
+        { path: 'pending-sources', label: '待探索來源', icon: 'search' },
+        { path: 'frontier', label: '探測與目錄', icon: 'external' },
+      ],
+    },
+    {
+      label: '設定',
+      items: [
+        { path: 'settings', label: '全域設定', icon: 'info' },
+        { path: 'runtime', label: '執行設定', icon: 'refresh' },
+        { path: 'mcp-connections', label: 'MCP 連線', icon: 'lock' },
+      ],
+    },
   ];
 
   constructor() {

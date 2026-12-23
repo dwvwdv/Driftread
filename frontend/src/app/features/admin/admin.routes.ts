@@ -37,6 +37,11 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./dashboard/admin-dashboard').then((m) => m.AdminDashboard),
   },
   {
+    path: 'storage',
+    title: '儲存與容量 — Driftread 後台',
+    loadComponent: () => import('./storage/admin-storage').then((m) => m.AdminStorage),
+  },
+  {
     path: 'candidates',
     title: '候選審核 — Driftread 後台',
     loadComponent: () => import('./candidates/admin-candidates').then((m) => m.AdminCandidates),

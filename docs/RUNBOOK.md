@@ -132,7 +132,7 @@ PostgREST 的每一次查詢都會是空的 exposed-schema 錯誤，而不是慢
 **部署**：不要直接 `docker compose pull && docker compose up -d`，那會讓新 worker 立刻開始刪除。依序：
 
 1. `docker compose up -d api`，確認 healthy 與 ledger 有 `20261022120000_article_cap.sql`。舊版 worker 不認得 `article_cap`，不會刪任何東西。
-2. 若想先停用或改上限，這時用 API 設定（舊版前端沒有這張卡片）：`PUT /api/admin/settings/article.cap`，body `{"value":{"enabled":false,"max_per_feed":1000},"expected_version":0}`。想用後台卡片的話，先 `docker compose up -d frontend`，在「總覽 → 每來源文章上限」儲存。
+2. 若想先停用或改上限，這時用 API 設定（舊版前端沒有這張卡片）：`PUT /api/admin/settings/article.cap`，body `{"value":{"enabled":false,"max_per_feed":1000},"expected_version":0}`。想用後台卡片的話，先 `docker compose up -d frontend`，在「儲存與容量 → 每來源文章上限」儲存。
 3. `docker compose up -d worker frontend`。
 
 **部署後**
@@ -151,7 +151,7 @@ PostgREST 的每一次查詢都會是空的 exposed-schema 錯誤，而不是慢
 
 1. 確認備份可還原並記錄基準：存活文章數、到期量、每表 heap／TOAST／index、estimated dead tuples、last_autovacuum 與 DB 總量。完整文章、版本、來源證據與已讀紀錄的刪除無法自行還原。
 2. 停止舊 worker，先更新 API，確認 healthy 與 ledger 有上述 migration，再更新 frontend。新版後台應顯示 TTL 停用；如果已有設定列，以 `GET /api/admin/settings` 回傳值與版本為準，migration 不覆寫管理員設定。
-3. 在「總覽 → 文章到期刪除」填保存天數、按預覽，或呼叫 `POST /api/admin/retention/article-ttl/run?days=14&limit=500`。不帶 `dry_run` 就是唯讀預覽；先核對 `expired`／`protected`、本批 `eligible` 及 `reads_affected`。**訂閱與已讀不保護文章**，收藏／稍後讀、人工引用及後台暫存才保護。今天才收到的舊日期文章也可能已到期。
+3. 在「儲存與容量 → 文章到期刪除」填保存天數、按預覽，或呼叫 `POST /api/admin/retention/article-ttl/run?days=14&limit=500`。不帶 `dry_run` 就是唯讀預覽；先核對 `expired`／`protected`、本批 `eligible` 及 `reads_affected`。**訂閱與已讀不保護文章**，收藏／稍後讀、人工引用及後台暫存才保護。今天才收到的舊日期文章也可能已到期。
 4. 更新並啟動 worker，仍維持 TTL 關閉。確定保存政策後在後台開啟、確認並儲存；或 `PUT /api/admin/settings/article.ttl`，body 為 `{"value":{"enabled":true,"days":14},"expected_version":<目前版本>}`。不存在設定列的版本為 0。第一個 queued 批次到期時即可執行，之後每小時一批、每批最多 500 篇；不要假定儲存後還有一小時緩衝。
 5. 若要排程外執行，後台先預覽再確認「確認並刪除這一批」，或明確呼叫 `POST /api/admin/retention/article-ttl/run?days=14&limit=500&dry_run=false`。手動執行不受排程開關限制，但仍有相同保護與批次限制。預覽不凍結候選，執行時會重查並行收藏等條件。
 
@@ -179,7 +179,7 @@ DELETE FROM driftread.article_ttl_reingest_guard WHERE feed_id = '<feed id>'::uu
 
 1. 記錄基準（下方 SQL），確認備份可還原。
 2. 停止舊 worker，更新 API，確認 healthy 與 ledger 有這支 migration；再更新 worker 與 frontend。worker 先於 migration 啟動時，`database_capacity()` 不存在，容量探測失敗視為沒有壓力，只是不追趕。
-3. 後台「總覽 → 資料庫容量與維護」應顯示容量等級、兩張表「已調整 Autovacuum」與觸發門檻。`DATABASE_QUOTA_MB` 要同時進 api 與 worker 容器（compose 兩個區塊都有）；方案配額不是 500 MB 時兩邊一起改。
+3. 後台「儲存與容量 → 資料庫容量與維護」應顯示容量等級、兩張表「已調整 Autovacuum」與觸發門檻。`DATABASE_QUOTA_MB` 要同時進 api 與 worker 容器（compose 兩個區塊都有）；方案配額不是 500 MB 時兩邊一起改。
 4. 要量測可重用空間時，先在 Supabase Dashboard → Database → Extensions 啟用 `pgstattuple`（migration 不自動安裝擴充），再按「量測可重用空間」。若回報沒有權限，代表 `DATABASE_URL` 的角色不能執行 `pgstattuple_approx`，FULL 會一直維持不可執行，這是預期的安全結果。
 
 **7–14 天前後對照**：部署前記錄一次、之後每天同時段記錄一次，存成表格比較。不要只比 `pg_database_size()`：
@@ -416,7 +416,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 1. `python3 scripts/smoke_check.py https://你的網址` 全部 OK（見「一般部署」第 5 步）。
 1. `docker compose config | grep -E 'DRIFTREAD_STORAGE_LIMIT_MB|DATABASE_QUOTA_MB|FEED_REFRESH_CONCURRENCY|ARTICLE_RETENTION_'` 確認 `api` 與 `worker` 一致。
 2. worker log 沒有 `Feed refresh paused`。
-3. 後台「總覽」：每來源文章上限已啟用、文章到期刪除預設停用（沒有設定列時不會自行刪除）、「資料庫容量與維護」顯示兩張表已調整 Autovacuum。
+3. 後台「儲存與容量」：每來源文章上限已啟用、文章到期刪除預設停用（沒有設定列時不會自行刪除）、「資料庫容量與維護」顯示兩張表已調整 Autovacuum。
 4. Supabase Dashboard → Database → Advisors 跑一次，確認沒有新的公開存取或缺 grant。
 5. 精簡管線重新開站後 `driftread` 是空的（2026-12-23 查正式庫：0 個來源、0 篇文章），目錄與猜你喜歡會是空白。用倉庫裡的種子補上第一批來源（細節見 [CRAWLER_OPERATIONS](CRAWLER_OPERATIONS.md#中文內容)），`ADMIN_API_KEY` 取自 `.env`：
 
