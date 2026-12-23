@@ -964,6 +964,28 @@ describe('MyFeeds stale-response handling', () => {
       expect(link.getAttribute('href')).toBe('/discover?url=https:%2F%2Fb.example%2F');
     });
 
+    it('unsubscribes every stopped source at once after confirming, with one summary', async () => {
+      const removed: string[] = [];
+      const page = setup({
+        listSubscriptions: () => of([{ ...feed('a'), article_count: 5, last_ok_at: new Date().toISOString() }, broken('b'), broken('c')]),
+        unsubscribe: () => of(undefined),
+      });
+      const me = TestBed.inject(MeService) as unknown as { unsubscribe: (id: string) => ReturnType<MeService['unsubscribe']> };
+      const original = me.unsubscribe;
+      me.unsubscribe = (id: string) => {
+        removed.push(id);
+        return id === 'c' ? throwError(() => new Error('x')) : original(id);
+      };
+      detect();
+      expect(page.stoppedFeeds().map((f) => f.id)).toEqual(['b', 'c']);
+      await page.unsubscribeStopped();
+      expect(removed).toEqual(['b', 'c']);
+      expect(page.feeds().map((f) => f.id)).toEqual(['a', 'c']);
+      expect(subs.markUnsubscribedCalls).toEqual(['b']);
+      expect(toastDanger).toEqual(['取消訂閱了 1 個，1 個失敗，可以再試一次']);
+      expect(toastInfo).toEqual([]);
+    });
+
     it('drops the filter once no source needs attention', () => {
       const page = setup({ listSubscriptions: () => of([broken('b')]) });
       page.toggleAttentionOnly();

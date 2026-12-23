@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MeService } from '../../services/me';
 import { AuthService } from '../../services/auth';
@@ -441,6 +442,43 @@ export class MyFeeds {
         if (this.feeds().length > 0) this.toast.danger(message);
         else this.loadError.set(message);
       },
+    });
+  }
+
+  /** Archived sources: they will never get another article. */
+  stoppedFeeds = computed(() => this.feeds().filter((f) => this.health().get(f.id)?.kind === 'stopped'));
+  unsubscribingStopped = signal(false);
+
+  /** Cleans out every subscription to an archived source at once, after a
+   * confirmation; one summary toast instead of one per source. */
+  async unsubscribeStopped(): Promise<void> {
+    const stopped = this.stoppedFeeds();
+    if (!stopped.length || this.unsubscribingStopped()) return;
+    const ok = await this.confirm.ask({
+      heading: `取消訂閱 ${stopped.length} 個已停止更新的來源？`,
+      body: '這些來源已停止抓取，不會再有新文章。已讀、收藏與稍後讀的文章不受影響。',
+      confirmLabel: '取消訂閱',
+      danger: true,
+    });
+    if (!ok || this.unsubscribingStopped()) return;
+    const requestedFor = this.auth.session()?.user?.id ?? null;
+    this.unsubscribingStopped.set(true);
+    forkJoin(
+      stopped.map((feed) =>
+        this.me.unsubscribe(feed.id).pipe(
+          map(() => feed.id),
+          catchError(() => of(null)),
+        ),
+      ),
+    ).subscribe((results) => {
+      this.unsubscribingStopped.set(false);
+      if (!requestedFor || (this.auth.session()?.user?.id ?? null) !== requestedFor) return;
+      const done = new Set(results.filter((id): id is string => id !== null));
+      this.feeds.update((list) => list.filter((f) => !done.has(f.id)));
+      for (const id of done) this.subs.markUnsubscribed(id);
+      const failed = stopped.length - done.size;
+      if (failed) this.toast.danger(`取消訂閱了 ${done.size} 個，${failed} 個失敗，可以再試一次`);
+      else this.toast.info(`已取消訂閱 ${done.size} 個已停止更新的來源`);
     });
   }
 
