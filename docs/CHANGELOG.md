@@ -361,7 +361,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2178 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式環境的阮一峰來源要等下次有新文章的抓取才會更正（部署由使用者決定）
 
-## 階段二九七：語言代碼改顯示中文名稱（PR_TBD，2026-12-23）
+## 階段二九七：語言代碼改顯示中文名稱（PR #359，2026-12-23）
 
 ### 為什麼
 
