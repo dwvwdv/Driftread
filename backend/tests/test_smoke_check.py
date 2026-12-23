@@ -25,6 +25,7 @@ def _site(overrides=None):
         "/api/feeds?page=1&page_size=1": smoke.Response(200, json.dumps({"items": [], "total": 0, "page": 1, "page_size": 1})),
         "/api/recommendations?limit=1": smoke.Response(200, "[]"),
         "/robots.txt": smoke.Response(200, "User-agent: *\nDisallow: /api/\n"),
+        "/api/rss/personal/" + "A" * 43: smoke.Response(404, json.dumps({"detail": "Not found"})),
     }
     pages.update(overrides or {})
     seen = []
@@ -87,3 +88,14 @@ def test_robots_served_as_the_spa_is_reported():
     fetcher, _ = _site({"/robots.txt": smoke.Response(200, "<html><app-root></app-root></html>")})
     assert "舊的前端映像" in dict(smoke.run("https://d.example", fetcher))["robots.txt"]
 
+
+
+def test_personal_rss_that_reaches_the_spa_or_an_old_api_is_reported():
+    path = "/api/rss/personal/" + "A" * 43
+    for response, expected in [
+        (smoke.Response(200, "<html><app-root></app-root></html>"), "nginx"),
+        (smoke.Response(404, json.dumps({"detail": "Not Found"})), "舊的後端"),
+        (smoke.Response(500, ""), "HTTP 500"),
+    ]:
+        fetcher, _ = _site({path: response})
+        assert expected in dict(smoke.run("https://d.example", fetcher))["私人 RSS 轉送"]

@@ -34,7 +34,7 @@
 4. `docker compose logs -f api` 確認 `Applying migration: ...` / `Applied: ...`
    （若這次沒有新 migration 則不會出現）且沒有例外往外拋、健康檢查轉綠。
 
-5. `python3 scripts/smoke_check.py https://driftread.lazyrhythm.com`（正式環境；其他部署換成自己的網址）：對首頁、`env.js`、`/api/health`、信息源目錄、猜你喜歡與 `robots.txt` 各發一個 GET（`robots.txt` 回成首頁表示前端映像還是舊的），任何一項失敗就以非零結束；只讀公開頁面與端點、不需要金鑰、不印出回應內容，只用 Python 標準函式庫，主機上不必另外安裝。`env.js` 帶有伺服器金鑰時會直接標出
+5. `python3 scripts/smoke_check.py https://driftread.lazyrhythm.com`（正式環境；其他部署換成自己的網址）：對首頁、`env.js`、`/api/health`、信息源目錄、猜你喜歡、`robots.txt` 與一個不存在的私人 RSS 網址各發一個 GET（`robots.txt` 回成首頁表示前端映像還是舊的；私人 RSS 回成首頁表示 nginx 沒把它轉到 API，回 FastAPI 預設的 `Not Found` 表示後端映像還是舊的），任何一項失敗就以非零結束；只讀公開頁面與端點、不需要金鑰、不印出回應內容，只用 Python 標準函式庫，主機上不必另外安裝。`env.js` 帶有伺服器金鑰時會直接標出
 
 日常沒有 schema 變動時，這五步就是全部流程。
 
@@ -452,7 +452,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 4. 想讓其他帳號也能進後台，到「設定 → 管理員」以 Email 加入，對方開了兩步驟驗證後就能進入。
 5. 目錄還很空時，後台「概覽」會出現「匯入起始來源」，按下並確認即可加入內建的中文來源與待探測網站（等同「精簡管線」第 5 步的兩支 curl）。
 6. 瀏覽器擴充（0.3.0）：重新載入未封裝的 `extension/`，在設定頁用 Email、密碼與驗證碼連線一次，確認 popup 能同步；這個登入流程只在測試裡驗證過，沒在真 Chrome 跑過。
-7. 個人 RSS 私人網址：在「每日閱讀」頁下方產生網址，用瀏覽器或閱讀器開一次，確認回的是 RSS；再到 `docker compose logs api` 確認那次請求的路徑顯示成 `/api/rss/personal/[redacted]`。frontend 容器要能正常啟動（這版的 nginx 設定多了一個 location，沒在沙箱跑過 `nginx -t`）。
+7. 個人 RSS 私人網址：在「每日閱讀」頁下方產生網址，用瀏覽器或閱讀器開一次，確認回的是 RSS；再到 `docker compose logs api` 確認那次請求的路徑顯示成 `/api/rss/personal/[redacted]`。這版 nginx 多了一個 location：設定已在 CI 以 image 跑過 `nginx -t`（#399），`smoke_check.py` 也會確認這個路徑轉到 API。
 
 **回滾**：五支 migration 都只新增欄位、函式或表，可以只回退 image；但 `20261223130000_cjk_fold_search` 之後回退會讓繁體查詢找不到繁體內容（見「搜尋不分繁簡」），回退後台登入則會恢復 Telegram 驗證碼（見「後台改用帳號自己的兩步驟驗證」）。
 

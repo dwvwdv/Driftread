@@ -37,7 +37,7 @@ def fetch(url: str) -> Response:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as resp:  # noqa: S310 - operator-supplied URL
             return Response(resp.status, resp.read(1_000_000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
-        return Response(exc.code, "")
+        return Response(exc.code, exc.read(100_000).decode("utf-8", "replace"))
 
 
 def _json(body: str):
@@ -93,6 +93,26 @@ def check_robots(r: Response) -> str | None:
     return None
 
 
+# 43 characters of base64url, the shape of a real token, so the request gets
+# past the endpoint's format check; no link is ever issued with this value.
+_UNUSED_RSS_TOKEN = "A" * 43
+
+
+def check_personal_rss(r: Response) -> str | None:
+    # nginx has its own location for this path (it keeps the token out of the
+    # access log); a mistake there falls through to index.html with a 200.
+    if "<app-root" in r.body:
+        return "請求沒有轉到 API（檢查前端映像的 nginx 設定）"
+    if r.status != 404:
+        return f"HTTP {r.status}"
+    data = _json(r.body)
+    # The endpoint answers an unknown token with "Not found"; FastAPI's own
+    # answer for a path with no route is "Not Found".
+    if isinstance(data, dict) and data.get("detail") == "Not Found":
+        return "API 沒有私人 RSS 端點（可能是舊的後端映像）"
+    return None if isinstance(data, dict) else "回應格式不對"
+
+
 CHECKS: list[tuple[str, str, Callable[[Response], str | None]]] = [
     ("首頁", "/", check_frontend),
     ("前端設定 env.js", "/env.js", check_env),
@@ -100,6 +120,7 @@ CHECKS: list[tuple[str, str, Callable[[Response], str | None]]] = [
     ("信息源目錄", "/api/feeds?page=1&page_size=1", check_feeds),
     ("猜你喜歡", "/api/recommendations?limit=1", check_recommendations),
     ("robots.txt", "/robots.txt", check_robots),
+    ("私人 RSS 轉送", f"/api/rss/personal/{_UNUSED_RSS_TOKEN}", check_personal_rss),
 ]
 
 
