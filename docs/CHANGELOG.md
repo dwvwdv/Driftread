@@ -426,7 +426,7 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - `tests/test_smoke_check.py` 7 passed（新增 1 個）
 - `scripts/check_docs.py` 通過
 
-## 階段三四〇：前端開發工具依賴更新，正式 bundle 的套件弱點歸零（PR_TBD，2026-12-23）
+## 階段三四〇：前端開發工具依賴更新，正式 bundle 的套件弱點歸零（PR #402，2026-12-23）
 
 ### 為什麼
 
