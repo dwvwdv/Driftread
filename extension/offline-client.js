@@ -1,3 +1,5 @@
+// The API's answer for a password-only token of an account with two-step verification.
+const MFA_REQUIRED_DETAIL = '這個帳號已開啟兩步驟驗證，請先完成驗證';
 // Tokens stay in extension session storage, never sync across Chrome accounts.
 async function connection() {
   return chrome.storage.session.get(['apiUrl', 'accessToken', 'account', 'connectionId']);
@@ -26,8 +28,14 @@ async function personalRequest(path, options = {}, expected = null, { candidate 
     throw new Error('無法連線到 Driftread，請確認網路與 API 網址');
   }
   if (response.status === 401 || response.status === 403) {
+    // Read before clearing: the API says when the token is fine but the account
+    // has two-step verification on and this token came from before the code.
+    const reason = await readableDetail(response);
     // Only erase the failing account; a new account may have connected in flight.
     if (!candidate) await clearConnection(cfg);
+    if (reason === MFA_REQUIRED_DETAIL) {
+      throw new Error('這個帳號已開啟兩步驟驗證：請在 Driftread 輸入驗證碼後，再複製一次 Access Token 連線');
+    }
     throw new Error('登入已失效，請重新連線');
   }
   if (!response.ok) {

@@ -32,3 +32,12 @@ test('a proxy page or a validation array leaves just the status', async () => {
   const invalid = client(async () => ({ status: 422, ok: false, json: async () => ({ detail: [{ msg: 'Field required' }] }) }));
   await assert.rejects(invalid('/discover/import'), { message: '請求失敗 (422)' });
 });
+
+test('a token from before the two-step code says so instead of a generic expiry', async () => {
+  const mfa = client(async () => ({ status: 401, ok: false, json: async () => ({ detail: '這個帳號已開啟兩步驟驗證，請先完成驗證' }) }));
+  await assert.rejects(mfa('/me/sync'), { message: /已開啟兩步驟驗證.*再複製一次 Access Token/ });
+  const expired = client(async () => ({ status: 401, ok: false, json: async () => ({ detail: 'Invalid token: Signature has expired' }) }));
+  await assert.rejects(expired('/me/sync'), { message: '登入已失效，請重新連線' });
+  const noBody = client(async () => ({ status: 403, ok: false, json: async () => { throw new SyntaxError('x'); } }));
+  await assert.rejects(noBody('/me/sync'), { message: '登入已失效，請重新連線' });
+});
