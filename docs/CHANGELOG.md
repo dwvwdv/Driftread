@@ -219,7 +219,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 - backend `pytest`（含真 PostgreSQL）2130 passed、4 skipped；前端 `ng test`（967 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面與真實網站的探測
 
-## 階段二六一：CHANGELOG 歸檔階段二四一～二五〇（PR_TBD，2026-12-23）
+## 階段二六一：CHANGELOG 歸檔階段二四一～二五〇（PR #323，2026-12-23）
 
 ### 為什麼
 
