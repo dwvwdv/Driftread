@@ -245,6 +245,20 @@ export class AdminCandidates implements OnInit {
     );
   }
 
+  /**
+   * Reviews on this page that an external agent has not picked up for over an
+   * hour. Nothing picks them up unless an agent is connected through the admin
+   * MCP, which is easy to miss when source review is switched on with that engine.
+   */
+  protected waitingForAgent = computed(() => {
+    const cutoff = Date.now() - 60 * 60 * 1000;
+    return Object.values(this.sourceReviews()).filter((review) => {
+      if (!review || review.engine !== 'external_agent' || review.status !== 'ready') return false;
+      const since = Date.parse(review.updated_at || review.created_at || '');
+      return Number.isFinite(since) && since < cutoff;
+    }).length;
+  });
+
   protected canManual(candidate: FeedCandidate): boolean {
     if (this.reviewErrors().has(candidate.id)) return false;
     const review = this.sourceReviews()[candidate.id];

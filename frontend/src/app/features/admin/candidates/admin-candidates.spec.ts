@@ -1041,6 +1041,24 @@ describe('AdminCandidates source review', () => {
     },
   );
 
+  it('points out reviews that no external agent has picked up for over an hour', () => {
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    const recent = new Date().toISOString();
+    const waiting = setup({
+      latestSourceReviews: () => of({ items: [{ ...task('ready'), created_at: old }] }),
+    });
+    waiting.fixture.detectChanges();
+    expect(waiting.fixture.nativeElement.querySelector('[data-agent-wait]')?.textContent).toContain(
+      '1 筆評審等外部 Agent 領取超過一小時',
+    );
+    TestBed.resetTestingModule();
+    const fresh = setup({
+      latestSourceReviews: () => of({ items: [{ ...task('ready'), created_at: recent }] }),
+    });
+    fresh.fixture.detectChanges();
+    expect(fresh.fixture.nativeElement.querySelector('[data-agent-wait]')).toBeNull();
+  });
+
   it.each(['failed', 'deferred'] as const)(
     'allows manual fallback when %s has no AI result',
     (status) => {

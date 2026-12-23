@@ -173,6 +173,12 @@
   </section>
 }
 <p role="status" aria-live="polite">{{ batchNotice() }}</p>
+@if (waitingForAgent() > 0) {
+  <p class="agent-wait" data-agent-wait>
+    這一頁有 {{ waitingForAgent() }} 筆評審等外部 Agent 領取超過一小時。沒有透過管理 MCP
+    接上 Agent 時不會有人領，可以直接手動審核，或到「AI 來源評審」改用 Jev。
+  </p>
+}
 <div class="queue">
   @if (loading()) {
     <ob-loading label="讀取候選中" />
