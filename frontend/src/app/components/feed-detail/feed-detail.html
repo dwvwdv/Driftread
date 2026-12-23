@@ -121,6 +121,12 @@
     </div>
   </header>
 
+  @if (health(); as h) {
+    <ob-callout tone="warning" class="health" [heading]="h.label">
+      <p>{{ h.kind === 'stopped' && !isSubscribed ? '這個來源已停止抓取，不會再有新文章。' : h.detail }}</p>
+    </ob-callout>
+  }
+
   <section aria-labelledby="articles-heading">
     <div class="section-head">
       <h2 id="articles-heading" class="ob-label section">文章</h2>
