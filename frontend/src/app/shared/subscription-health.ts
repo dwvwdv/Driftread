@@ -33,6 +33,15 @@ function httpReason(status: number | undefined): string {
   return '';
 }
 
+/** The part of a failure worth telling the reader; '' when the record says
+ * nothing more specific than "it failed". */
+function failureReason(outcome: string, status: number | undefined): string {
+  if (outcome === 'http_error') return httpReason(status);
+  if (outcome === 'parse_failed') return '網站回應的內容已經不是 feed，可能改了網址或改版。';
+  if (outcome === 'fetch_timeout') return '網站一直沒有在時限內回應。';
+  return '';
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** One failed fetch is usually a hiccup; only a failure that has lasted this
  * long is worth the reader's attention. */
@@ -71,7 +80,7 @@ export function subscriptionHealth(feed: Feed, now: number = Date.now()): Subscr
   if (outcome && FAILED_OUTCOMES.has(outcome)) {
     const sinceOk = age(feed.last_ok_at, now);
     if (sinceOk === null || sinceOk >= FAILING_AFTER_DAYS * DAY_MS) {
-      const reason = outcome === 'http_error' ? httpReason(feed.last_fetch_result?.http_status) : '';
+      const reason = failureReason(outcome, feed.last_fetch_result?.http_status);
       return {
         kind: 'failing',
         label: '抓取失敗',

@@ -96,4 +96,12 @@ describe('subscriptionHealth', () => {
     expect(failing(418)).toBe('已有 5 天抓不到這個來源，可能網址已失效或網站暫時無法連線。');
     expect(failing(undefined, null)).toBe('這個來源一直抓取失敗，可能網址已失效。');
   });
+
+  it('says when the site answers with something that is no longer a feed, or never answers', () => {
+    const failing = (outcome: string) =>
+      subscriptionHealth(feed({ last_ok_at: daysAgo(3), last_fetch_result: { outcome, at: daysAgo(0.1) } }), NOW)?.detail;
+    expect(failing('parse_failed')).toBe('已有 3 天抓不到這個來源：網站回應的內容已經不是 feed，可能改了網址或改版。');
+    expect(failing('fetch_timeout')).toBe('已有 3 天抓不到這個來源：網站一直沒有在時限內回應。');
+    expect(failing('fetch_failed')).toBe('已有 3 天抓不到這個來源，可能網址已失效或網站暫時無法連線。');
+  });
 });
