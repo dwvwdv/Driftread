@@ -37,7 +37,7 @@ describe('AdminLayout navigation', () => {
     const links = Array.from(element.querySelectorAll('.items a')).map((a) =>
       a.getAttribute('href'),
     );
-    expect(links.length).toBe(11);
-    expect(new Set(links).size).toBe(11);
+    expect(links.length).toBe(12);
+    expect(new Set(links).size).toBe(12);
   });
 });

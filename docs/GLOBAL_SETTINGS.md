@@ -22,7 +22,7 @@
 
 升級先停止舊 worker，由 API 套用 `20261018034910_discovery_control.sql`，再啟動新版 worker／frontend；舊 worker 沒有輪詢取消機制。migration 不會把已有暫停改回啟用。沒有新增部署環境變數。
 
-後台的 **全域設定**（`/manage/settings`）提供共用設定入口。第一個區塊是「探測方向」，可以新增、編輯、暫停與移除多組語言／分類設定，按「儲存全域設定」後下一輪探測生效，不需重啟 worker。
+後台的 **探測方向**（`/manage/discovery-profiles`，側邊欄「探索」組）可以新增、編輯、暫停與移除多組語言／分類設定，按「儲存探測方向」後下一輪探測生效，不需重啟 worker。來源評審設定在 **AI 來源評審**（`/manage/source-review`，側邊欄「信息源」組）；兩頁讀同一份設定回應，各自保存版本與草稿。舊網址 `/manage/settings` 轉到探測方向。
 
 每組方向包含名稱、目標語言（例如 `zh-tw`、`en`）、分類、啟用狀態、每輪保留名額與網站種子。預設有繁體中文的科技、商業、科學、社會、文化、環境、生活七組，涵蓋九個網站；可自行新增其他語言與領域。
 
@@ -49,7 +49,7 @@
 
 `article.ttl` 為獨立的文章到期刪除設定：`{ "enabled": false, "days": 14 }`，缺少設定列時仍為停用；`days` 接受 1–3650 的整數。後台「儲存與容量」的到期刪除卡片共用版本化設定 API，儲存失敗或 409 時重新載入資料庫目前值、保留草稿。worker 每批前重新讀取，與 `article.cap`、正文縮減環境變數、Refresh、Discovery、來源評審及 skip 政策互不改寫。每小時 500 篇的批次與間隔目前為程式碼常數，不放入設定 JSON；新增未知欄位會被拒絕。日期、保護與防回填契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
 
-設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`runtime.overrides`（執行設定，見上方）、`discovery.backlog`（待審核上限，見上方）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「儲存與容量」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。設定頁的兩張設定卡分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
+設定存於 `driftread.app_settings`，以 `key` 對應型別化 JSON `value`，並有 `version` 與 `updated_at`。目前註冊 `discovery.control`（自動探索開關）、`runtime.overrides`（執行設定，見上方）、`discovery.backlog`（待審核上限，見上方）、`discovery.profiles`（value 為 `{ "profiles": [...] }`）、`source.review`（來源評審引擎、政策、門檻及可選人工覆核，見 [來源評審](SOURCE_REVIEW.md)）與 `article.cap`（`{ "enabled": true, "max_per_feed": 1000 }`，每來源文章上限；資料庫沒有這一列時就是這個預設，所以新部署預設啟用；`max_per_feed` 100–100000，來源可用 `feeds.article_cap` 覆寫，worker 每批前重新讀取，見 [每來源文章上限](CRAWLER_OPERATIONS.md#每來源文章上限)），以及上述 `article.ttl`。`article.cap` 的卡片在後台「儲存與容量」，儲存失敗時顯示資料庫目前的值與版本、保留本地修改。探測方向與 AI 來源評審兩頁分別保存版本與草稿，衝突不丟棄尚未儲存的修改。加入新設定類型只需擴充 `SETTING_DEFINITIONS` 與對應表單，不必新增儲存表或 CRUD API。
 
 | API | 用途 |
 |---|---|
@@ -64,6 +64,6 @@
 
 ## 升級
 
-`20261008034852_global_settings.sql` 建立表與初始設定，不在 migration 中自動入列種子。第一次使用時可直接按「套用目前設定」，不必先修改預設方向，即可新增缺少的啟用網站；讀取頁面不會自行寫入。設定頁會讀 `GET /api/admin/settings/discovery-profile-seeds`（`{enabled_hosts,queued,missing}`，只比對資料庫目前儲存的啟用方向與 `discovery_targets.host`，不查 DNS、不寫入），有起始網站還沒加入待探測佇列、且沒有未儲存的變更時，在儲存按鈕上方列出這些網站並提示按「套用目前設定」；儲存成功後重新讀取。重複套用沿用版本檢查，保留既有目標狀態。既有啟用 discovery 的部署仍受主開關約束，設定不會覆蓋 `FEED_DISCOVERY_ENABLED`。
+`20261008034852_global_settings.sql` 建立表與初始設定，不在 migration 中自動入列種子。第一次使用時可直接按「套用目前設定」，不必先修改預設方向，即可新增缺少的啟用網站；讀取頁面不會自行寫入。探測方向頁會讀 `GET /api/admin/settings/discovery-profile-seeds`（`{enabled_hosts,queued,missing}`，只比對資料庫目前儲存的啟用方向與 `discovery_targets.host`，不查 DNS、不寫入），有起始網站還沒加入待探測佇列、且沒有未儲存的變更時，在儲存按鈕上方列出這些網站並提示按「套用目前設定」；儲存成功後重新讀取。重複套用沿用版本檢查，保留既有目標狀態。既有啟用 discovery 的部署仍受主開關約束，設定不會覆蓋 `FEED_DISCOVERY_ENABLED`。
 
 原先的 `FEED_DISCOVERY_CHINESE_SEED_QUOTA` 與 `FEED_DISCOVERY_CHINESE_SEED_HOSTS` 已移除；若有自訂清單，升級前記錄並在後台建立相應探測方向。其他部署環境變數維持既有管理方式。API migration 必須先完成，worker 才能啟動。

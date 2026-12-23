@@ -67,7 +67,8 @@ export class AdminLayout {
       label: '信息源',
       items: [
         { path: 'candidates', label: '候選審核', icon: 'check' },
-        { path: 'feeds', label: '信息源管理', icon: 'star' },
+        { path: 'source-review', label: 'AI 來源評審', icon: 'info' },
+        { path: 'feeds', label: '信息源管理', icon: 'bookmark' },
         { path: 'import', label: '匯入', icon: 'upload' },
         { path: 'cleanup', label: '批量清理', icon: 'block' },
       ],
@@ -75,6 +76,7 @@ export class AdminLayout {
     {
       label: '探索',
       items: [
+        { path: 'discovery-profiles', label: '探測方向', icon: 'star' },
         { path: 'pending-sources', label: '待探索來源', icon: 'search' },
         { path: 'frontier', label: '探測與目錄', icon: 'external' },
       ],
@@ -82,7 +84,6 @@ export class AdminLayout {
     {
       label: '設定',
       items: [
-        { path: 'settings', label: '全域設定', icon: 'info' },
         { path: 'runtime', label: '執行設定', icon: 'refresh' },
         { path: 'mcp-connections', label: 'MCP 連線', icon: 'lock' },
       ],

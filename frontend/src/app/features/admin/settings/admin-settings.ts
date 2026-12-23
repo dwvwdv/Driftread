@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import {
   DiscoveryProfile,
   DiscoveryProfilesValue,
@@ -24,6 +25,8 @@ import { ToastService } from '../../../ui/toast/toast';
 
 const REVIEW_KEY = 'source.review';
 const PROFILE_KEY = 'discovery.profiles';
+type SettingsSection = 'profiles' | 'review';
+
 function emptyDraft() {
   return { name: '', language: 'zh', category: '', enabled: true, quota: 1 };
 }
@@ -36,6 +39,15 @@ function emptyDraft() {
   styleUrl: './admin-settings.scss',
 })
 export class AdminSettings implements OnInit {
+  /**
+   * The two shared settings live on separate pages: discovery profiles under
+   * 探索 and source review under 信息源. Both read the same settings response
+   * and keep their own version and draft, so the split is only which form shows.
+   */
+  protected readonly section: SettingsSection =
+    inject(ActivatedRoute, { optional: true })?.snapshot.data['section'] === 'review'
+      ? 'review'
+      : 'profiles';
   private destroyRef = inject(DestroyRef);
   private loadSeq = 0;
   private reviewVersion = 0;
@@ -62,7 +74,7 @@ export class AdminSettings implements OnInit {
 
   ngOnInit(): void {
     this.fetchSettings();
-    this.fetchSeedStatus();
+    if (this.section === 'profiles') this.fetchSeedStatus();
   }
 
   private fetchSeedStatus(): void {
@@ -268,7 +280,7 @@ export class AdminSettings implements OnInit {
           this.dirty.set(false);
           this.conflict.set(false);
           this.saving.set(false);
-          this.toast.success('全域設定已儲存');
+          this.toast.success('探測方向已儲存');
           this.fetchSeedStatus();
         },
         error: (error: unknown) => {

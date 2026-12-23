@@ -56,9 +56,18 @@ export const ADMIN_ROUTES: Routes = [
     title: '探測與目錄 — Driftread 後台',
     loadComponent: () => import('./frontier/admin-frontier').then((m) => m.AdminFrontier),
   },
+  // The old combined settings page; its two forms now have their own pages.
+  { path: 'settings', pathMatch: 'full', redirectTo: 'discovery-profiles' },
   {
-    path: 'settings',
-    title: '全域設定 — Driftread 後台',
+    path: 'discovery-profiles',
+    title: '探測方向 — Driftread 後台',
+    data: { section: 'profiles' },
+    loadComponent: () => import('./settings/admin-settings').then((m) => m.AdminSettings),
+  },
+  {
+    path: 'source-review',
+    title: 'AI 來源評審 — Driftread 後台',
+    data: { section: 'review' },
     loadComponent: () => import('./settings/admin-settings').then((m) => m.AdminSettings),
   },
   {

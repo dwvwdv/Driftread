@@ -271,7 +271,7 @@ Free plan 的資料庫上限是 500 MB，超額可能進入唯讀。先區分存
 
 1. 套用 `20261013040000_source_review.sql`、`20261013040010_source_review_queue.sql`、`20261013040020_ai_receipts.sql`，保留原 migration ledger；最後 DDL 後 reload PostgREST schema。
 2. API 設定獨立的 `SOURCE_REVIEW_MCP_KEY`（不能與 `ADMIN_API_KEY` 相同）；Jev 引擎需要 `JEV_API_KEY`，compose 只傳給 backend api／worker。前端不接收這兩個 key。
-3. 預設 `source.review.enabled=false`，升級不會自動付費或新啟動爬取。來源採樣另受 `FEED_DISCOVERY_ENABLED` 約束；確認主開關與 robots 政策後才從 `/manage/settings` 啟用評審。
+3. 預設 `source.review.enabled=false`，升級不會自動付費或新啟動爬取。來源採樣另受 `FEED_DISCOVERY_ENABLED` 約束；確認主開關與 robots 政策後才從 `/manage/source-review` 啟用評審。
 4. 先在人工覆核模式驗證候選樣本、租約、結果與人工覆寫，再依實際評測結果開啟「跳過人工覆核」。既有待覆核任務仍需明確處理。
 5. 用標準 MCP client 的專用 key 測試 request／claim／packet／submit；確認普通管理 key、個人 token 無法使用管理 MCP，原個人唯讀 MCP 仍正常。
 6. 驗證 Jev receipt／用量、未知請求暫停與預算，確認 disabled 時不再發付費請求；正式模型回應、中文品質、代理連線及成本需實際部署另驗收。
