@@ -271,7 +271,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend `pytest`（含真 PostgreSQL）2148 passed、5 skipped；前端 `ng test`（983 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用（需要先部署階段二八二的 migration，沒有這個欄位時行為與之前相同）
 
-## 階段二八四：猜你喜歡與我的訂閱顯示最新一篇的日期，我的訂閱的描述改成純文字（PR_TBD，2026-12-23）
+## 階段二八四：猜你喜歡與我的訂閱顯示最新一篇的日期，我的訂閱的描述改成純文字（PR #346，2026-12-23）
 
 ### 為什麼
 
