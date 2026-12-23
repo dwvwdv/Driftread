@@ -15,7 +15,7 @@ import {
   GlobalSetting,
   SourceReviewSettings,
 } from '../../../models';
-import { AdminService } from '../../../services/admin';
+import { AdminService, ProfileSeedStatus } from '../../../services/admin';
 import { ObCard } from '../../../ui/card/card';
 import { ObLoading, ObEmpty } from '../../../ui/state/state';
 import { ObPageHeader } from '../../../ui/page-header/page-header';
@@ -55,10 +55,29 @@ export class AdminSettings implements OnInit {
   protected editingId: string | null = null;
   protected draft = emptyDraft();
   protected seedUrls = '';
+  /** Stored enabled seeds that are not in the frontier; null until read. */
+  protected seedStatus = signal<ProfileSeedStatus | null>(null);
   private version = 0;
+  private seedSeq = 0;
 
   ngOnInit(): void {
     this.fetchSettings();
+    this.fetchSeedStatus();
+  }
+
+  private fetchSeedStatus(): void {
+    const seq = ++this.seedSeq;
+    this.admin
+      .profileSeedStatus()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (status) => {
+          if (seq === this.seedSeq) this.seedStatus.set(status);
+        },
+        error: () => {
+          if (seq === this.seedSeq) this.seedStatus.set(null);
+        },
+      });
   }
 
   private fetchSettings(): void {
@@ -250,6 +269,7 @@ export class AdminSettings implements OnInit {
           this.conflict.set(false);
           this.saving.set(false);
           this.toast.success('全域設定已儲存');
+          this.fetchSeedStatus();
         },
         error: (error: unknown) => {
           this.saving.set(false);

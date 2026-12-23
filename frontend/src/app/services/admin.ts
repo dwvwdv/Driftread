@@ -69,6 +69,11 @@ export interface DiscoveryBacklog {
   /** Version of the `discovery.backlog` setting, for saving it. */
   version: number;
 }
+export interface ProfileSeedStatus {
+  enabled_hosts: number;
+  queued: number;
+  missing: string[];
+}
 export interface DiscoveryControl {
   enabled: boolean;
   effective_enabled: boolean;
@@ -395,6 +400,11 @@ export class AdminService {
 
   globalSettings(): Observable<GlobalSettingsResponse> {
     return this.get<GlobalSettingsResponse>('/admin/settings', '讀取全域設定失敗');
+  }
+
+  /** Enabled direction seeds not queued yet (saving the profiles queues them). */
+  profileSeedStatus(): Observable<ProfileSeedStatus> {
+    return this.get('/admin/settings/discovery-profile-seeds', '讀取探測方向的起始網站狀態失敗');
   }
 
   saveGlobalSetting<T>(

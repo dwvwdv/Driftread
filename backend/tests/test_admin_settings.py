@@ -121,3 +121,29 @@ async def test_corrupt_database_response_is_server_error_not_input_error(setting
         response = await client.put(f"{BASE}/{DISCOVERY_PROFILES_KEY}", headers=KEY,
                                     json={"value": {"profiles": []}, "expected_version": 0})
     assert response.status_code == 500
+
+
+def test_profile_seed_status_lists_enabled_seeds_not_yet_queued():
+    from services.settings import profile_seed_status
+    from tests.discovery_fakes import FakeDB
+
+    profiles = {"profiles": [
+        {"id": "tech", "name": "科技", "language": "zh-tw", "category": None, "enabled": True,
+         "quota": 1, "seed_urls": ["https://technews.tw/", "https://www.inside.com.tw/"]},
+        {"id": "off", "name": "停用", "language": "zh-tw", "category": None, "enabled": False,
+         "quota": 1, "seed_urls": ["https://disabled.example/"]},
+    ]}
+    db = FakeDB(
+        app_settings=[{"key": DISCOVERY_PROFILES_KEY, "value": profiles, "version": 2}],
+        discovery_targets=[{"id": "t1", "url": "https://www.inside.com.tw/", "host": "inside.com.tw",
+                            "source": "seed", "status": "done"}],
+    )
+    assert profile_seed_status(db) == {"enabled_hosts": 2, "queued": 1, "missing": ["technews.tw"]}
+
+
+@pytest.mark.asyncio
+async def test_profile_seed_status_requires_admin(settings_app):
+    app, db = settings_app
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get(f"{BASE}/discovery-profile-seeds")).status_code == 422
+    db.table.assert_not_called()

@@ -282,6 +282,27 @@ def load_discovery_profiles(db) -> list[DiscoveryProfile]:
     ).profiles
 
 
+def profile_seed_status(db) -> dict:
+    """Which enabled direction seed hosts are not in the frontier yet.
+
+    Saving the profiles queues missing seeds; nothing else does, so a deployment
+    that never saved them has directions that are not being probed. Read-only:
+    no DNS, no writes. Hosts come from validated settings, not third-party text.
+    """
+    hosts = list(dict.fromkeys(
+        host
+        for profile in load_discovery_profiles(db) if profile.enabled
+        for raw in profile.seed_urls
+        if (host := normalize_host(raw)) and not is_denied_host(host)
+    ))
+    queued: set[str] = set()
+    if hosts:
+        result = db.table("discovery_targets").select("host").in_("host", hosts).execute()
+        queued = {row["host"] for row in (getattr(result, "data", None) or [])}
+    return {"enabled_hosts": len(hosts), "queued": len(queued & set(hosts)),
+            "missing": [host for host in hosts if host not in queued]}
+
+
 def load_source_review_settings(db) -> SourceReviewValue:
     """Read on each operation so disabling review takes effect without restart."""
     return SourceReviewValue.model_validate(get_setting(db, SOURCE_REVIEW_KEY).value)

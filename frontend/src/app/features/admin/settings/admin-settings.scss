@@ -57,6 +57,11 @@ fieldset {
   gap: var(--sp-3);
   margin-bottom: var(--sp-5);
 }
+.seed-status {
+  padding: var(--sp-3);
+  border: var(--border-width) solid var(--warning);
+  margin-bottom: var(--sp-3);
+}
 .conflict {
   padding: var(--sp-3);
   border: var(--border-width) solid var(--warning);
