@@ -32,7 +32,7 @@
 | 功能 | 入口與文件 |
 |---|---|
 | PostgreSQL 工作佇列、租約重試、停機與 API watchdog | 管理首頁觀測；[BACKGROUND_JOBS.md](BACKGROUND_JOBS.md) |
-| 獨立可選的文章到期刪除（TTL） | 後台總覽設定、預覽／確認執行，預設停用、14 天；[文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
+| 獨立可選的文章到期刪除（TTL） | 後台「儲存與容量」設定、預覽／確認執行，預設停用、14 天；[文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120) |
 | 資料庫容量與維護 | 高 churn 表的 Autovacuum 調參、容量等級／預估、容量逼近時 TTL／cap 追趕、後台量測可重用空間與人工 VACUUM，有條件 VACUUM FULL 預設關閉；[Autovacuum 調參與資料庫維護](CRAWLER_OPERATIONS.md#autovacuum-調參與資料庫維護120) |
 | 文章版本、來源證據、發佈／發現／backfill | [CONTENT_MODEL.md](CONTENT_MODEL.md) |
 | normal／signal_only／private 來源與正文政策 | 管理來源表單；[SOURCE_MODEL.md](SOURCE_MODEL.md) |
@@ -454,17 +454,22 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 
 ### 後台（`AdminLayout`，`canMatch: [adminGuard]`）
 
+側邊欄依用途分成「狀態」「信息源」「探索」「設定」四組；寬度 768–1023px 改成只有圖示的窄欄，組與組之間以分隔線區分。
+
 | 路徑 | 元件 | 內容 |
 |------|------|------|
 | `/manage/login` | `admin-unlock` | 管理員 Email／密碼登入後輸入 Telegram OTP；獨立於後台 guard |
 | `/manage` | → `/manage/dashboard` | |
-| `/manage/dashboard` | `admin-dashboard` | 十個發現統計、手動觸發一輪、健康度警示、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、最近 24 小時 TTL 刪除與平均延遲、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
+| `/manage/dashboard` | `admin-dashboard` | 自動探索開關、發現統計、排程器狀態（含最近 24 小時 TTL 刪除與平均延遲）、手動觸發一輪、健康度警示 |
+| `/manage/storage` | `admin-storage` | 文章儲存量、每日容量趨勢、來源入庫量與各表用量、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
 | `/manage/candidates` | `admin-candidates` | 候選審核 |
 | `/manage/feeds` | `admin-feeds` | 使用中 / 已封存 / 健康度偏低；使用中分頁上方可依名稱或網址搜尋（按搜尋或 Enter 從第 1 頁重讀，Esc／清除回到全部） |
 | `/manage/cleanup` | `admin-cleanup` | 相似來源／文章分組與批量暫存、還原、刪除 |
 | `/manage/pending-sources` | `admin-pending-sources` | 待探索來源、重試時間與單筆／批次移除 |
 | `/manage/frontier` | `admin-frontier` | 種子網址、待探測佇列與封鎖、目錄來源 |
 | `/manage/import` | `admin-import` | 單一網址匯入、JSON 批次匯入 |
+| `/manage/settings` | `admin-settings` | 全域設定：探測方向、目前擷取方向與 AI 來源評審 |
+| `/manage/runtime` | `admin-runtime` | 執行設定：可在後台覆寫的執行期設定，留空沿用 `.env`，見 [執行設定](GLOBAL_SETTINGS.md#執行設定) |
 | `/manage/mcp-authorize` | `admin-mcp-authorize` | 管理員確認 ChatGPT 來源評審 OAuth 授權；登入回跳保留 request |
 | `/manage/mcp-connections` | `admin-mcp-connections` | 授權期限、使用狀態與撤銷 |
 

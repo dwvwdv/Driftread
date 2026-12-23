@@ -42,7 +42,7 @@
 .items {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--sp-4);
 
   a {
     @include focus-ring;
@@ -72,6 +72,17 @@
       color: var(--accent);
     }
   }
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group-label {
+  padding: 0 var(--sp-2) var(--sp-1);
+  color: var(--text-dim);
 }
 
 .foot {
@@ -189,6 +200,16 @@ main {
   // (where the same toggle lives in the header) is one click away.
   .foot-row {
     display: none;
+  }
+
+  // Group names do not fit the rail; a rule between groups keeps the grouping.
+  .group-label {
+    display: none;
+  }
+
+  .group + .group {
+    padding-top: var(--sp-3);
+    border-top: var(--border-width-thin) solid var(--border);
   }
 
   .items a {

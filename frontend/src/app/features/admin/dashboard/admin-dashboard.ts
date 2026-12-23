@@ -1,22 +1,8 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  OnInit,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AdminService } from '../../../services/admin';
-import { formatMiB, formatSignedMiB } from '../../../shared/bytes';
-import {
-  ArticleStorageStats,
-  StorageHistory,
-  OperationsStatus,
-  DiscoveryStats,
-  FeedHealthSummary,
-} from '../../../models';
+import { OperationsStatus, DiscoveryStats, FeedHealthSummary } from '../../../models';
 import { ObCard } from '../../../ui/card/card';
 import { ObIcon } from '../../../ui/icon/icon';
 import { ObLoading, ObEmpty } from '../../../ui/state/state';
@@ -24,14 +10,11 @@ import { ObPageHeader } from '../../../ui/page-header/page-header';
 import { ObStat } from '../../../ui/stat/stat';
 import { ToastService } from '../../../ui/toast/toast';
 import { DiscoveryControlPanel } from '../discovery-control/discovery-control';
-import { StorageInsights } from '../storage-insights/storage-insights';
-import { ArticleCapControl } from '../article-cap/article-cap-control';
-import { ArticleTtlControl } from '../article-ttl/article-ttl-control';
-import { DbMaintenance } from '../db-maintenance/db-maintenance';
 
 /**
- * Console overview: the ten discovery counters, the two on-demand pipeline
- * actions, and a health warning list.
+ * Console overview: discovery switch and counters, scheduler status, the two
+ * on-demand pipeline actions, and a health warning list. Storage figures and the
+ * cleanup tools live on their own page (AdminStorage) so this one stays short.
  *
  * Everything loads in ngOnInit. The old admin page could not do that — it held the
  * key in a non-persisted signal, so any request fired before the operator typed it
@@ -53,10 +36,6 @@ import { DbMaintenance } from '../db-maintenance/db-maintenance';
     ObPageHeader,
     ObStat,
     DiscoveryControlPanel,
-    StorageInsights,
-    ArticleCapControl,
-    ArticleTtlControl,
-    DbMaintenance,
   ],
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.scss',
@@ -74,23 +53,10 @@ export class AdminDashboard implements OnInit {
   protected discoveryAllowed = signal(false);
   protected refreshing = signal(false);
   protected operations = signal<OperationsStatus | null>(null);
-  protected storage = signal<ArticleStorageStats | null>(null);
   protected operationsLoading = signal(true);
-  protected storageLoading = signal(true);
-  protected history = signal<StorageHistory | null>(null);
-  protected historyLoading = signal(true);
   private snapshotRequest = 0;
-  private insights = viewChild(StorageInsights);
   /** Kinds whose latest run stays visible even when refresh fills the recent list. */
   protected readonly latestKinds = ['retention', 'article_cap', 'article_ttl', 'storage'];
-
-  protected bytes(value: number): string {
-    return formatMiB(value);
-  }
-
-  protected dailyBytes(value: number): string {
-    return formatSignedMiB(value);
-  }
 
   protected runStatus(status: string): string {
     return (
@@ -110,28 +76,12 @@ export class AdminDashboard implements OnInit {
   }
 
   ngOnInit(): void {
-    // The insights panel loads itself on init; only later refreshes reach it.
-    this.load(false);
+    this.load();
   }
 
-  protected load(reloadInsights = true): void {
+  protected load(): void {
     const request = ++this.snapshotRequest;
-    if (reloadInsights) this.insights()?.load();
     this.operationsLoading.set(true);
-    this.storageLoading.set(true);
-    this.historyLoading.set(true);
-    this.admin.storageHistory().subscribe({
-      next: (history) => {
-        if (request !== this.snapshotRequest) return;
-        this.history.set(history);
-        this.historyLoading.set(false);
-      },
-      error: () => {
-        if (request !== this.snapshotRequest) return;
-        this.history.set(null);
-        this.historyLoading.set(false);
-      },
-    });
     this.admin.operations().subscribe({
       next: (snapshot) => {
         if (request !== this.snapshotRequest) return;
@@ -142,18 +92,6 @@ export class AdminDashboard implements OnInit {
         if (request !== this.snapshotRequest) return;
         this.operations.set(null);
         this.operationsLoading.set(false);
-      },
-    });
-    this.admin.storageStats().subscribe({
-      next: (snapshot) => {
-        if (request !== this.snapshotRequest) return;
-        this.storage.set(snapshot);
-        this.storageLoading.set(false);
-      },
-      error: () => {
-        if (request !== this.snapshotRequest) return;
-        this.storage.set(null);
-        this.storageLoading.set(false);
       },
     });
     this.loading.set(true);

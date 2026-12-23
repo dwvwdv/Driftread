@@ -40,11 +40,16 @@
   </div>
 
   <div class="items">
-    @for (item of items; track item.path) {
-      <a [routerLink]="item.path" routerLinkActive="is-active" ariaCurrentWhenActive="page" [title]="item.label">
-        <ob-icon [name]="item.icon" [size]="16" />
-        <span class="text">{{ item.label }}</span>
-      </a>
+    @for (group of groups; track group.label) {
+      <div class="group" role="group" [attr.aria-label]="group.label">
+        <span class="ob-label group-label" aria-hidden="true">{{ group.label }}</span>
+        @for (item of group.items; track item.path) {
+          <a [routerLink]="item.path" routerLinkActive="is-active" ariaCurrentWhenActive="page" [title]="item.label">
+            <ob-icon [name]="item.icon" [size]="16" />
+            <span class="text">{{ item.label }}</span>
+          </a>
+        }
+      </div>
     }
   </div>
 
