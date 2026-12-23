@@ -66,6 +66,7 @@ async def discover(
             feed_url=c.feed_url,
             title=c.title,
             website_url=c.website_url,
+            sample_titles=list(c.sample_titles),
             already_exists=c.feed_url in existing,
             existing_feed_id=UUID(existing[c.feed_url]) if c.feed_url in existing else None,
         )

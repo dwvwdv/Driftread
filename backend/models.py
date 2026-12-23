@@ -446,6 +446,8 @@ class DiscoveredFeed(BaseModel):
     feed_url: str
     title: str | None = None
     website_url: str | None = None
+    # Newest item titles seen while validating the feed (at most 3).
+    sample_titles: list[str] = []
     already_exists: bool = False
     existing_feed_id: UUID | None = None
 

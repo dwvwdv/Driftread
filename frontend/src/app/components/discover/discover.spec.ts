@@ -219,4 +219,22 @@ describe('Discover prefill and import links', () => {
     );
     expect(hrefs).toEqual(['/me/stream?feed=feed-1', '/feeds/feed-1']);
   });
+
+  it('lists the newest titles of a found feed before it is imported', () => {
+    const candidate = {
+      feed_url: feed.url,
+      title: 'Blog',
+      website_url: null,
+      sample_titles: ['Latest post', 'Older post'],
+      already_exists: false,
+      existing_feed_id: null,
+    };
+    const { fixture, page } = setup({}, vi.fn(() => of({ source_url: 'x', candidates: [candidate] })));
+    page.url = 'https://example.com';
+    page.run();
+    fixture.detectChanges();
+    const list = fixture.nativeElement.querySelector('ul.samples') as HTMLElement;
+    expect(list.getAttribute('aria-label')).toBe('「Blog」最近的文章');
+    expect(Array.from(list.querySelectorAll('li')).map((li) => li.textContent?.trim())).toEqual(['Latest post', 'Older post']);
+  });
 });

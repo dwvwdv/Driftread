@@ -241,6 +241,8 @@ export interface DiscoveredFeed {
   feed_url: string;
   title: string | null;
   website_url: string | null;
+  /** Newest item titles seen while validating the feed (at most 3); absent from older APIs. */
+  sample_titles?: string[];
   already_exists: boolean;
   existing_feed_id: string | null;
 }
