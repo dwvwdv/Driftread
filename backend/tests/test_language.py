@@ -73,3 +73,22 @@ def test_resolution_prefers_existing_manual_value():
 def test_resolution_prefers_publisher_metadata_before_detection():
     feed = _feed("This is deliberately English text and long enough for detection. " * 5, "ja-JP")
     assert resolve_feed_language(feed) == "ja"
+
+
+_CHINESE = "科技爱好者周刊：这一期讨论仓库、密码学与人工智能的最新发展，以及开发者如何看待这些变化。" * 3
+
+
+def test_chinese_text_overrides_a_platform_default_english_tag():
+    # FeedBurner and WordPress ship `en`/`en-US`; the blog never changed it.
+    assert resolve_feed_language(_feed(_CHINESE, "en")) == "zh"
+    # A stored value that only repeats that metadata is corrected too.
+    assert resolve_feed_language(_feed(_CHINESE, "en-US"), existing="en") == "zh"
+
+
+def test_contradiction_needs_mostly_cjk_text_and_never_touches_other_choices():
+    mixed = "A short English post about tools, with one Chinese phrase: 程式碼品質. " * 4
+    assert resolve_feed_language(_feed(mixed, "en")) == "en"
+    # An administrator's choice that differs from the metadata is kept.
+    assert resolve_feed_language(_feed(_CHINESE, "en"), existing="fr") == "fr"
+    # Declared CJK languages are not second-guessed by script.
+    assert resolve_feed_language(_feed(_CHINESE, "ja")) == "ja"

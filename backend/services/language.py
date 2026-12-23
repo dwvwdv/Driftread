@@ -144,10 +144,43 @@ def detect_feed_language(feed: "ParsedFeed") -> str | None:
     return normalize_language_code(candidates[0].lang)
 
 
+_CJK = frozenset({"zh", "ja", "ko"})
+_CONTRADICTION_RATIO = 0.5
+
+
+def _script_contradiction(feed: "ParsedFeed", declared: str | None) -> str | None:
+    """The CJK language a feed is plainly written in when its metadata says a
+    non-CJK one, else None.
+
+    Platforms ship a default (WordPress's `en-US`, FeedBurner's `en`) that many
+    Chinese and Japanese blogs never change. Script is deterministic, unlike the
+    statistical detector, so this only overrides metadata when at least half of
+    the sampled letters are CJK. Declared zh/ja/ko are never second-guessed:
+    Han-heavy Japanese is exactly where script alone could be wrong.
+    """
+    if not declared or declared in _CJK:
+        return None
+    sample = _sample_text(feed)
+    letter_count = len(_LETTER_RE.findall(sample))
+    if letter_count < _MIN_LETTER_CHARS:
+        return None
+    cjk = (len(_HAN_RE.findall(sample)) + len(_KANA_RE.findall(sample))
+           + len(_HANGUL_RE.findall(sample)))
+    if cjk / letter_count < _CONTRADICTION_RATIO:
+        return None
+    return _script_language(sample, letter_count)
+
+
 def resolve_feed_language(feed: "ParsedFeed", existing: str | None = None) -> str | None:
-    """Resolve the value Driftread should persist for a parsed feed."""
-    return (
-        normalize_language_code(existing)
-        or normalize_language_code(feed.language)
-        or detect_feed_language(feed)
-    )
+    """Resolve the value Driftread should persist for a parsed feed.
+
+    A stored value wins, except one that only repeats metadata the feed's own
+    text plainly contradicts (see `_script_contradiction`): that value came
+    from the metadata, so it is corrected rather than kept forever.
+    """
+    stored = normalize_language_code(existing)
+    declared = normalize_language_code(feed.language)
+    corrected = _script_contradiction(feed, declared)
+    if stored and not (corrected and stored == declared):
+        return stored
+    return corrected or declared or detect_feed_language(feed)

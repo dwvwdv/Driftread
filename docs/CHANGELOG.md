@@ -342,3 +342,21 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2176 passed、5 skipped；前端 `ng test` 992 passed、`ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段二九六：宣告成英文的中文部落格改標成中文（PR_TBD，2026-12-23）
+
+### 為什麼
+
+正式環境唯一的來源「阮一峰的网络日志」在目錄與猜你喜歡標成 `en`：它經 FeedBurner 發布，feed 宣告 `<language>en</language>`，語言規則「先信宣告」就照單全收，選中文篩選時反而找不到。WordPress 預設的 `en-US` 也是同一種情況，中文部落格很常沒改
+
+### 做了什麼
+
+- `services/language.py` 新增 `_script_contradiction()`：宣告是非中日韓語言、且取樣文字（標題、描述、前 12 篇標題與摘要）至少一半的字母是漢字、假名或諺文時，回傳文字的語言（沿用既有的 `_script_language()`）。用文字所屬的 Unicode 區段判斷，不用統計偵測器
+- `resolve_feed_language()`：有矛盾時用文字的語言；既有值只是重複宣告（`existing == declared`）時也更正，這樣已經存成 `en` 的來源在下次有新文章的排程抓取時改成 `zh`
+- 不動的情況：與宣告不同的既有值（視為人工設定）、宣告成中日韓語言的（漢字很多的日文正是只看文字會判錯的地方）、中日韓文字不到一半的混合內容
+- FEATURES 補上例外
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2178 passed、5 skipped；`scripts/check_docs.py` 通過
+- 未驗證：正式環境的阮一峰來源要等下次有新文章的抓取才會更正（部署由使用者決定）
