@@ -1,5 +1,5 @@
 import { Feed } from '../models';
-import { subscriptionHealth } from './subscription-health';
+import { replacementSearchSite, subscriptionHealth } from './subscription-health';
 
 const NOW = Date.parse('2026-12-11T00:00:00Z');
 const daysAgo = (n: number) => new Date(NOW - n * 24 * 60 * 60 * 1000).toISOString();
@@ -103,5 +103,15 @@ describe('subscriptionHealth', () => {
     expect(failing('parse_failed')).toBe('已有 3 天抓不到這個來源：網站回應的內容已經不是 feed，可能改了網址或改版。');
     expect(failing('fetch_timeout')).toBe('已有 3 天抓不到這個來源：網站一直沒有在時限內回應。');
     expect(failing('fetch_failed')).toBe('已有 3 天抓不到這個來源，可能網址已失效或網站暫時無法連線。');
+  });
+
+  it('offers the site to look for a new feed on only for failing or stopped sources', () => {
+    const stopped = feed({ archived_at: daysAgo(3), website_url: 'https://a.example/' });
+    expect(replacementSearchSite(stopped, subscriptionHealth(stopped, NOW))).toBe('https://a.example/');
+    const quiet = feed({ article_count: 0, website_url: 'https://a.example/' });
+    expect(replacementSearchSite(quiet, subscriptionHealth(quiet, NOW))).toBeNull();
+    const noSite = feed({ archived_at: daysAgo(3), website_url: 'javascript:alert(1)' });
+    expect(replacementSearchSite(noSite, subscriptionHealth(noSite, NOW))).toBeNull();
+    expect(replacementSearchSite(feed(), null)).toBeNull();
   });
 });

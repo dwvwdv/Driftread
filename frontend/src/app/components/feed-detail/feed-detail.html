@@ -124,6 +124,9 @@
   @if (health(); as h) {
     <ob-callout tone="warning" class="health" [heading]="h.label">
       <p>{{ h.kind === 'stopped' && !isSubscribed ? '這個來源已停止抓取，不會再有新文章。' : h.detail }}</p>
+      @if (findSite(); as site) {
+        <p><a routerLink="/discover" [queryParams]="{ url: site }">到發現頁找這個網站的新 feed</a></p>
+      }
     </ob-callout>
   }
 

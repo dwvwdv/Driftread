@@ -23,7 +23,7 @@ import { ObLoading, ObEmpty, ObError } from '../../ui/state/state';
 import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ToastService } from '../../ui/toast/toast';
 import { ConfirmService } from '../../ui/confirm/confirm';
-import { SubscriptionHealth, subscriptionHealth } from '../../shared/subscription-health';
+import { SubscriptionHealth, replacementSearchSite, subscriptionHealth } from '../../shared/subscription-health';
 
 /** One line on a card: another subscription that carries the same posts. */
 export interface DuplicateNote {
@@ -94,6 +94,11 @@ export class MyFeeds {
   );
 
   /** The name the reader sees on the card: their own, else the catalog title. */
+  /** Site to search for a failing or stopped source's new feed, if any. */
+  findSiteFor(feed: SubscribedFeed, health: SubscriptionHealth): string | null {
+    return replacementSearchSite(feed, health);
+  }
+
   feedName(feed: SubscribedFeed): string {
     return feed.custom_title || feed.title;
   }

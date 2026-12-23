@@ -339,6 +339,9 @@
       @if (health().get(feed.id); as h) {
         <span [class]="'ob-label health health--' + h.kind">{{ h.label }}</span>
         <p class="health-detail">{{ h.detail }}</p>
+        @if (findSiteFor(feed, h); as site) {
+          <a class="health-detail find-new" routerLink="/discover" [queryParams]="{ url: site }">到發現頁找這個網站的新 feed</a>
+        }
       }
       @if (duplicates().get(feed.id); as notes) {
         <span class="ob-label duplicate">內容重複</span>
