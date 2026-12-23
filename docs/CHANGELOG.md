@@ -385,7 +385,7 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - workflow YAML 可解析；CI 上的新步驟本身就是這個 PR 的驗證
 - `scripts/check_docs.py` 通過
 
-## 階段三三八：後端 CI 先在 image 內 import 各進入點再推（PR_TBD，2026-12-23）
+## 階段三三八：後端 CI 先在 image 內 import 各進入點再推（PR #400，2026-12-23）
 
 ### 為什麼
 
