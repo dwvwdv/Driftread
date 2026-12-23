@@ -420,7 +420,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2188 passed、5 skipped；前端 `ng test` 995 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 
-## 階段三〇〇：執行期設定可以在後台直接修改，不用改 .env（PR_TBD，2026-12-23）
+## 階段三〇〇：執行期設定可以在後台直接修改，不用改 .env（PR #362，2026-12-23）
 
 ### 為什麼
 
