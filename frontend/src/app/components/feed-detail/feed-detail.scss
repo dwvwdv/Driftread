@@ -175,3 +175,18 @@ a.count,
 .health {
   margin-bottom: var(--sp-6);
 }
+
+// On a phone the actions wrap below the title; right-aligning them there left
+// buttons of different widths floating at odd offsets.
+@media (max-width: 640px) {
+  .actions {
+    flex: 1 1 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .votes {
+    flex: 1 1 100%;
+  }
+}
