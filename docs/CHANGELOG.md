@@ -280,3 +280,23 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 - `ng test` 1036 passed、`ng build` 無 warning（initial 418.95 → 423.26 kB）
 - `npm audit --omit=dev` 從 9 個（6 高）降到 1 個（`parse5`，建置期）
 - `scripts/check_docs.py` 通過
+
+## 階段三二二：候選審核的收錄分類欄位提示目錄已有的分類（PR #384，2026-12-23）
+
+### 為什麼
+
+手動收錄時分類是自由輸入，「技術」「科技」「Technology」很容易各打一種，目錄的分類篩選就會出現同一個主題的好幾個選項。TODO 的「受控 vocabulary」還沒做，先讓輸入時看得到現有的分類。
+
+### 改了什麼
+
+- `AdminService.catalogCategories()` 讀公開的 `GET /feeds/categories`，失敗時回空陣列、不跳錯誤。
+- 候選審核「手動審核設定」的收錄分類欄位接上 `<datalist>`，輸入時列出目錄已有的分類；仍可輸入新的分類。
+
+### 沒做什麼
+
+- 沒有同義詞合併或強制只能選既有分類（受控 vocabulary 仍在 TODO）。
+
+### 驗證
+
+- `ng test` 1037 passed（新增分類提示測試）、`ng build` 無 warning
+- `scripts/check_docs.py` 通過

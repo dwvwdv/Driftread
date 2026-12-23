@@ -58,6 +58,7 @@ describe('AdminCandidates queue paging', () => {
       },
       approveCandidate: () => of({ id: 'feed-1', title: '已入庫' } as Feed),
       rejectCandidate: () => of(candidate(99)),
+      catalogCategories: () => of(['技術', '生活']),
     };
 
     TestBed.resetTestingModule();
@@ -89,6 +90,15 @@ describe('AdminCandidates queue paging', () => {
     if (page !== 1) reader.onPage(page);
     return { fixture, reader };
   }
+
+  it('suggests the categories the catalog already uses', () => {
+    const { fixture } = setup({ items: [candidate(1)], total: 1, page: 1, page_size: 20 });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const input = el.querySelector<HTMLInputElement>('input[name="category"]')!;
+    const list = el.querySelector<HTMLDataListElement>('#' + input.getAttribute('list'))!;
+    expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual(['技術', '生活']);
+  });
 
   it('lists the newest item titles the probe saw, as text', () => {
     const withSamples = { ...candidate(1), sample_titles: ['第一篇', '<b>不是標記</b>'] };
@@ -306,6 +316,7 @@ describe('AdminCandidates source review', () => {
         calls.resolve.push(assessment + (decision ? ':' + decision : ''));
         return of(task('deferred'));
       },
+      catalogCategories: () => of([]),
       ...overrides,
     };
     TestBed.configureTestingModule({
@@ -1286,6 +1297,7 @@ describe('AdminCandidates manual decision conflicts', () => {
             provide: AdminService,
             useValue: {
               reviewQueue: () => of(null),
+              catalogCategories: () => of([]),
               listCandidates: () =>
                 of({
                   items: ++reads === 1 ? [candidate(1)] : [],
@@ -1348,6 +1360,7 @@ describe('AdminCandidates manual decision conflicts', () => {
           provide: AdminService,
           useValue: {
             reviewQueue: () => of({ pending: 44, awaiting: 3, held: 5 }),
+            catalogCategories: () => of([]),
             listCandidates: () => of({ items: [candidate(1)], total: 1, page: 1, page_size: 20 }),
             latestSourceReviews: () => of({ items: [{ ...review, candidate_id: candidate(1).id }] }),
             recentAdmissions: () => of({ items: [], limit: 10 }),

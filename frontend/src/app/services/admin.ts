@@ -315,6 +315,14 @@ export class AdminService {
    * a hint, and the page the operator is on reports its own errors.
    * awaiting_human is a subset of pending, so the two are not added together.
    */
+  /**
+   * Categories the catalog already uses, offered while approving a source so
+   * the same topic isn't typed three ways. Quiet on failure: an empty list.
+   */
+  catalogCategories(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.base}/feeds/categories`).pipe(catchError(() => of([])));
+  }
+
   reviewQueue(): Observable<ReviewQueueCounts | null> {
     const headers = this.headers();
     return forkJoin({
