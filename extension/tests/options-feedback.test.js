@@ -10,7 +10,7 @@ function optionsHarness({ granted = true, request, status = 200, initialSession 
   const html = fs.readFileSync(require.resolve('../options.html'), 'utf8');
   const handlers = {};
   // Read actual initial visibility from the template so text-only updates cannot pass.
-  const elements = Object.fromEntries(['apiUrl', 'email', 'password', 'code', 'accessToken', 'saved', 'disconnect', 'save'].map(id => {
+  const elements = Object.fromEntries(['apiUrl', 'email', 'password', 'code', 'accessToken', 'saved', 'disconnect', 'save', 'current'].map(id => {
     const tag = html.match(new RegExp(`<[^>]+\\bid="${id}"[^>]*>`))[0];
     const display = tag.match(/style="[^"]*display\s*:\s*([^;"\s]+)/)?.[1] || '';
     return [id, { value: '', textContent: '', hidden: /\shidden(?:\s|>|=)/.test(tag),
@@ -365,5 +365,16 @@ test('email without a password asks for it before any request', async () => {
   await h.handlers.save();
   assert.equal(h.visibleMessage(), '請輸入密碼');
   assert.equal(h.requests.length, 0);
+});
+
+test('the options page names the connected account and forgets it on disconnect', async () => {
+  const payload = Buffer.from(JSON.stringify({ sub: 'a', email: 'token-user@example.test' })).toString('base64url');
+  const h = optionsHarness();
+  h.elements.accessToken.value = `x.${payload}.y`;
+  await h.handlers.save();
+  assert.equal(h.elements.current.textContent, '目前連線：token-user@example.test');
+  assert.equal(h.session.accountLabel, 'token-user@example.test');
+  await h.handlers.disconnect();
+  assert.equal(h.elements.current.textContent, '目前沒有連線帳號');
 });
 

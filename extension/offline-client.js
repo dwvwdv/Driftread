@@ -1,7 +1,7 @@
 // The API's answer for a password-only token of an account with two-step verification.
 const MFA_REQUIRED_DETAIL = '這個帳號已開啟兩步驟驗證，請先完成驗證';
 // Tokens stay in extension session storage, never sync across Chrome accounts.
-const AUTH_KEYS = ['refreshToken', 'expiresAt', 'authUrl', 'anonKey'];
+const AUTH_KEYS = ['refreshToken', 'expiresAt', 'authUrl', 'anonKey', 'accountLabel'];
 async function connection() {
   return chrome.storage.session.get(['apiUrl', 'accessToken', 'account', 'connectionId', ...AUTH_KEYS]);
 }

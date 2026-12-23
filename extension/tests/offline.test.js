@@ -189,3 +189,12 @@ test('recognises Supabase server keys pasted as an account token', () => {
   assert.equal(Offline.serverKeyKind('a.!!!.c'), null);
   assert.equal(Offline.serverKeyKind(''), null);
 });
+
+test('tokenEmail reads only the email claim and tolerates garbage', () => {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  assert.equal(Offline.tokenEmail(`h.${encode({ email: '讀者@example.test' })}.s`), '讀者@example.test');
+  assert.equal(Offline.tokenEmail(`h.${encode({ sub: 'x' })}.s`), '');
+  assert.equal(Offline.tokenEmail('not-a-jwt'), '');
+  assert.equal(Offline.tokenEmail('a.%%%.b'), '');
+});
+

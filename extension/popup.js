@@ -120,6 +120,8 @@ function render(feeds, cfgOk, pageUrl = null) {
 async function renderReading(state) {
   const target = document.getElementById('reading'); target.replaceChildren();
   const cfg = await connection();
+  const accountEl = document.getElementById('account');
+  if (accountEl) accountEl.textContent = cfg.account ? (cfg.accountLabel || '') : '';
   if (!DriftreadOffline.usable(state, cfg.account)) {
     if (state && cfg.account && state.account !== cfg.account) await storageMutation('prune', { connectionId: cfg.connectionId });
     document.getElementById('status').textContent = '請連線並同步閱讀（離線保存最多 24 小時）'; return;
