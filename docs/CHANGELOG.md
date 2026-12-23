@@ -403,7 +403,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2186 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用 migration（部署由使用者決定）
 
-## 階段二九九：繁體查詢也在簡體標題上標出命中的詞（PR_TBD，2026-12-23）
+## 階段二九九：繁體查詢也在簡體標題上標出命中的詞（PR #361，2026-12-23）
 
 ### 為什麼
 
