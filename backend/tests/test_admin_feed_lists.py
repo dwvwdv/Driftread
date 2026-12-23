@@ -239,3 +239,37 @@ def test_import_from_url_empty_upsert_is_500(client):
 
     assert resp.status_code == 500
     assert resp.json() == {"detail": "Failed to upsert feed"}
+
+
+def test_update_source_metadata_cleans_descriptive_fields(client):
+    c, mock_db = client
+    row = _feed_row(title="阮一峰", language="zh")
+    mock_db.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[row])
+
+    resp = c.patch(
+        f"/api/admin/feeds/{row['id']}/source",
+        json={"title": "  阮一峰\u200b的網絡日誌 ", "category": "  ", "tags": ["AI", "ai", " 技術 "], "language": "zh-TW"},
+        headers=_headers(),
+    )
+
+    assert resp.status_code == 200
+    mock_db.table.return_value.update.assert_called_once_with(
+        {"title": "阮一峰的網絡日誌", "category": None, "tags": ["AI", "技術"], "language": "zh"}
+    )
+
+
+def test_update_source_metadata_language_null_clears_it(client):
+    c, mock_db = client
+    row = _feed_row()
+    mock_db.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[row])
+
+    assert c.patch(f"/api/admin/feeds/{row['id']}/source", json={"language": None}, headers=_headers()).status_code == 200
+    mock_db.table.return_value.update.assert_called_once_with({"language": None})
+
+
+@pytest.mark.parametrize("body", [{"title": None}, {"title": "\u200b "}, {"tags": None}, {"language": "中文"}])
+def test_update_source_metadata_rejects_bad_descriptive_fields(client, body):
+    c, mock_db = client
+    resp = c.patch(f"/api/admin/feeds/{uuid4()}/source", json=body, headers=_headers())
+    assert resp.status_code == 422
+    mock_db.table.return_value.update.assert_not_called()

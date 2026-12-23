@@ -99,7 +99,23 @@ def update_source_metadata(
     body: SourceMetadataUpdate,
     db: Client = Depends(get_client),
 ) -> AdminFeed:
+    from services.discovery_candidates import normalize_tags, sanitize_text
+    from services.language import normalize_language_code
+
     updates = body.model_dump(exclude_unset=True)
+    if "title" in updates:
+        updates["title"] = sanitize_text(updates["title"])
+        if not updates["title"]:
+            raise HTTPException(status_code=422, detail="Title cannot be empty")
+    if "category" in updates:
+        updates["category"] = sanitize_text(updates["category"], 100)
+    if "tags" in updates:
+        updates["tags"] = normalize_tags(updates["tags"])
+    if "language" in updates and updates["language"] is not None:
+        language = normalize_language_code(updates["language"])
+        if not language:
+            raise HTTPException(status_code=422, detail="Language must be a code like zh or en")
+        updates["language"] = language
     query = db.table("feeds")
     result = (query.update(updates) if updates else query.select("*")).eq("id", str(feed_id)).execute()
     if not result or not result.data:

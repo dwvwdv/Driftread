@@ -277,6 +277,11 @@ export class AdminService {
   updateSourceMetadata(
     id: string,
     body: {
+      title?: string;
+      category?: string | null;
+      tags?: string[];
+      /** A code like zh or en; null clears it. */
+      language?: string | null;
       participation_mode: 'normal' | 'signal_only' | 'private';
       fulltext_policy: 'rss' | 'summary_only';
       signal_group: string | null;

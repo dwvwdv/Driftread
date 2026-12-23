@@ -23,6 +23,14 @@ class SourceMetadata(BaseModel):
 
 
 class SourceMetadataUpdate(BaseModel):
+    # Descriptive fields an admin corrects by hand: a mislabeled language, a
+    # category typed differently from the rest of the catalogue. Refreshes only
+    # fill these when empty, so an edit stays. Cleaned in the router like other
+    # stored text.
+    title: str | None = Field(default=None, max_length=500)
+    category: str | None = Field(default=None, max_length=100)
+    tags: list[Annotated[str, StringConstraints(max_length=100)]] | None = Field(default=None, max_length=30)
+    language: str | None = Field(default=None, max_length=20)
     first_party: bool | None = None
     participation_mode: ParticipationMode | None = None
     signal_group: str | None = Field(default=None, max_length=100)
@@ -30,7 +38,7 @@ class SourceMetadataUpdate(BaseModel):
     # Explicit null clears the override and falls back to the article.cap setting.
     article_cap: int | None = Field(default=None, ge=100, le=100000)
 
-    @field_validator("first_party", "participation_mode", "fulltext_policy")
+    @field_validator("title", "tags", "first_party", "participation_mode", "fulltext_policy")
     @classmethod
     def reject_explicit_null(cls, value):
         if value is None:

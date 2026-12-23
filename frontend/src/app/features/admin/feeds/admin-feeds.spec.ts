@@ -63,6 +63,7 @@ describe('AdminFeeds active paging', () => {
       archive: () => of(undefined),
       unarchive: () => of(undefined),
       refreshFeed: () => of({ new_articles: 0, inserted: 0 }),
+      catalogCategories: () => of(['技術', '生活']),
       updateSourceMetadata: (id: string, body: unknown) => {
         sourceCalls.push({ id, body });
         return sourceFailure ? throwError(() => new Error('unavailable')) : of(feed(1));
@@ -100,6 +101,11 @@ describe('AdminFeeds active paging', () => {
       sourceRole: string;
       signalGroup: string;
       articleCap: number | null;
+      title: string;
+      category: string;
+      tagsText: string;
+      language: string;
+      categoryOptions: () => string[];
     };
     fixture.detectChanges();
     Object.assign(fixture.componentInstance, { pageSize: () => pageSize });
@@ -178,11 +184,39 @@ describe('AdminFeeds active paging', () => {
     sourceFailure = false;
     reader.saveSource();
     expect(sourceCalls.at(-1)).toEqual({ id: 'feed-1', body: {
+      title: '信息源 1', category: null, tags: [], language: null,
       participation_mode: 'signal_only', fulltext_policy: 'rss', signal_group: 'shared-source', first_party: false,
       article_cap: null,
     } });
     expect(reader.editing()).toBeNull();
     expect(requests).toEqual([1, 1]);
+  });
+
+  it('edits the name, category, tags and language with the rest', async () => {
+    const { reader } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    reader.editSource({ ...feed(1), category: '科技', tags: ['AI', '開發'], language: 'en' });
+    expect(reader.tagsText).toBe('AI, 開發');
+    expect(reader.categoryOptions()).toEqual(['技術', '生活']);
+    reader.title = ' 阮一峰的網絡日誌 ';
+    reader.category = '技術';
+    reader.tagsText = 'AI，開發、 週刊,';
+    reader.language = 'ZH';
+    await reader.saveSource();
+    expect(sourceCalls.at(-1)?.body).toMatchObject({
+      title: '阮一峰的網絡日誌', category: '技術', tags: ['AI', '開發', '週刊'], language: 'zh',
+    });
+  });
+
+  it('keeps the form open on an empty name or a language that is not a code', async () => {
+    const { reader } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    reader.editSource(feed(1));
+    reader.title = '  ';
+    await reader.saveSource();
+    reader.title = '名稱';
+    reader.language = '中文';
+    await reader.saveSource();
+    expect(sourceCalls).toEqual([]);
+    expect(reader.editing()?.id).toBe('feed-1');
   });
 
   it('sends a per-source article cap and rejects one outside 100–100000', async () => {
@@ -288,7 +322,7 @@ describe('AdminFeeds active paging', () => {
     fixture.detectChanges();
     const form: HTMLElement = fixture.nativeElement.querySelector('form.source-form');
     const labels = [...form.querySelectorAll('.field > .ob-label')].map((l) => l.textContent?.trim());
-    expect(labels).toEqual(['來源角色', '閱讀內容', '訊號群組', '文章上限（篇）']);
+    expect(labels).toEqual(['名稱', '分類', '標籤', '語言', '來源角色', '閱讀內容', '訊號群組', '文章上限（篇）']);
     expect(form.querySelector('.field select[name="role"]')).not.toBeNull();
     expect(form.textContent).toContain('避免重複計算熱度');
   });

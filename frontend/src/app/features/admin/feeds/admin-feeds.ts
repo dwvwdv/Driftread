@@ -77,6 +77,14 @@ export class AdminFeeds implements OnInit {
   protected busy = signal<ReadonlySet<string>>(new Set());
   protected editing = signal<Feed | null>(null);
   protected savingSource = signal(false);
+  protected title = '';
+  protected category = '';
+  /** Comma-separated in the form; split on save. */
+  protected tagsText = '';
+  protected language = '';
+  /** Existing category spellings, offered while typing so a new one matches. */
+  protected categoryOptions = signal<string[]>([]);
+  private categoriesLoaded = false;
   protected sourceRole: 'normal' | 'signal_only' | 'private' = 'normal';
   protected fulltextPolicy: 'rss' | 'summary_only' = 'rss';
   protected signalGroup = '';
@@ -90,6 +98,14 @@ export class AdminFeeds implements OnInit {
   protected editSource(feed: Feed): void {
     this.editing.set(feed);
     this.focusAfterRender('#source-form-heading', true);
+    this.title = feed.title;
+    this.category = feed.category ?? '';
+    this.tagsText = (feed.tags ?? []).join(', ');
+    this.language = feed.language ?? '';
+    if (!this.categoriesLoaded) {
+      this.categoriesLoaded = true;
+      this.admin.catalogCategories().subscribe((list) => this.categoryOptions.set(list));
+    }
     this.sourceRole = feed.participation_mode ?? 'normal';
     this.fulltextPolicy = feed.fulltext_policy ?? 'rss';
     this.signalGroup = feed.signal_group ?? '';
@@ -119,6 +135,16 @@ export class AdminFeeds implements OnInit {
     if (!feed || this.savingSource()) return;
     // Angular's number accessor maps an emptied input to null.
     const cap = this.articleCap ?? null;
+    const title = this.title.trim();
+    if (!title) {
+      this.toast.warning('名稱不能留空');
+      return;
+    }
+    const language = this.language.trim().toLowerCase();
+    if (language && !/^[a-z]{2,3}([-_][a-z0-9]+)*$/.test(language)) {
+      this.toast.warning('語言請填代碼，例如 zh、en、ja，或留空');
+      return;
+    }
     if (cap !== null && (!Number.isInteger(cap) || cap < 100 || cap > 100000)) {
       this.toast.warning('文章上限須為 100–100000 的整數，或留空使用全域設定');
       return;
@@ -139,6 +165,13 @@ export class AdminFeeds implements OnInit {
     }
     this.savingSource.set(true);
     this.admin.updateSourceMetadata(feed.id, {
+      title,
+      category: this.category.trim() || null,
+      tags: this.tagsText
+        .split(/[,，、]/)
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+      language: language || null,
       participation_mode: this.sourceRole,
       fulltext_policy: this.fulltextPolicy,
       signal_group: this.signalGroup.trim() || null,
