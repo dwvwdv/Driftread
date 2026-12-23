@@ -448,7 +448,7 @@
 - `node --test extension/tests/*.test.js` 72 passed（新增 `sign-in.test.js` 6 個、`options-feedback.test.js` 3 個）
 - `scripts/check_docs.py` 通過
 
-## 階段三一九：升級步驟補上起始來源按鈕與擴充登入的驗收（PR_TBD，2026-12-23）
+## 階段三一九：升級步驟補上起始來源按鈕與擴充登入的驗收（PR #381，2026-12-23）
 
 ### 為什麼
 
