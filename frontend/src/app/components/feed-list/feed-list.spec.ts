@@ -43,7 +43,7 @@ describe('FeedList quick-subscribe', () => {
     session = { user: { id: 'user-1' } };
   });
 
-  function setup() {
+  function setup(items: Feed[] = [feed('a')]) {
     subs = {
       subscribeCalls: [],
       isSubscribed: () => false,
@@ -51,7 +51,7 @@ describe('FeedList quick-subscribe', () => {
       subscribe: (id) => subs.subscribeCalls.push(id),
     };
 
-    const page: PaginatedFeeds = { items: [feed('a')], total: 1, page: 1, page_size: 20 };
+    const page: PaginatedFeeds = { items, total: items.length, page: 1, page_size: 20 };
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -97,6 +97,16 @@ describe('FeedList quick-subscribe', () => {
 
     expect(navCalls).toEqual([[['/login'], { queryParams: { redirect: '/', subscribeFeed: 'a' } }]]);
     expect(subs.subscribeCalls).toEqual([]);
+  });
+
+  it('flags a source that keeps failing to fetch, and leaves a healthy one alone', () => {
+    setup([
+      { ...feed('ok'), article_count: 3, last_ok_at: new Date().toISOString(), last_fetch_result: { outcome: 'ok', at: '2026-01-02T00:00:00Z' } },
+      { ...feed('bad'), article_count: 3, last_ok_at: null, last_fetch_result: { outcome: 'http_error', at: '2026-01-02T00:00:00Z' } },
+    ]);
+    const chips = Array.from(root.querySelectorAll('.card')).map((card) => card.querySelector('.health')?.textContent?.trim() ?? null);
+    expect(chips).toEqual([null, '抓取失敗']);
+    expect(root.querySelectorAll('.card')[1].querySelector('.health')?.getAttribute('title')).toContain('抓取失敗');
   });
 
   it('names the source on its subscribe button', () => {

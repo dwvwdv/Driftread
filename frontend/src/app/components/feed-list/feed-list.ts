@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -13,6 +13,7 @@ import { ObPageHeader } from '../../ui/page-header/page-header';
 import { ObPaginator } from '../../ui/paginator/paginator';
 import { ToastService } from '../../ui/toast/toast';
 import { PlainTextPipe } from '../../shared/plain-text';
+import { subscriptionHealth } from '../../shared/subscription-health';
 
 /** The feed catalogue. */
 @Component({
@@ -48,6 +49,9 @@ export class FeedList implements OnInit {
   private static readonly SORTS: readonly FeedSort[] = ['newest', 'articles', 'title'];
 
   feeds = signal<Feed[]>([]);
+  /** Sources failing to fetch, or fetching nothing, get a warning chip so a
+   * reader doesn't subscribe to one blind. Archived sources aren't listed. */
+  health = computed(() => new Map(this.feeds().map((f) => [f.id, subscriptionHealth(f)])));
   total = signal(0);
   loading = signal(false);
   error = signal('');
