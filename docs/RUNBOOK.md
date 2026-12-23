@@ -363,7 +363,7 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：舊版程式碼不呼叫新函式，可以直接回滾應用程式。
 
-## 來源的最新文章時間（PR 待補）
+## 來源的最新文章時間（PR #344）
 
 `20261223100000_feed_latest_article.sql` 由 API 的 migration runner 套用：`feeds` 新增可為 NULL 的 `latest_article_at`，以相同簽章 `CREATE OR REPLACE` 既有的 `count_feed_articles()` trigger 函式（insert 時在原本更新 `article_count` 的同一個 UPDATE 裡一併寫入），並以既有文章回填一次。加欄位不重寫表；回填只更新有文章的來源，2026-12-23 正式庫為空時幾乎不花時間。沒有新的環境變數或 Dashboard 設定。
 
