@@ -153,6 +153,7 @@ export interface AdminAccount {
 export interface ReviewQueueCounts {
   pending: number;
   awaiting: number;
+  held: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -306,9 +307,7 @@ export class AdminService {
   reviewQueue(): Observable<ReviewQueueCounts | null> {
     const headers = this.headers();
     return forkJoin({
-      pending: this.http
-        .get<DiscoveryStats>(`${this.base}/admin/discovery/stats`, { headers })
-        .pipe(map((stats) => stats.candidates_pending)),
+      stats: this.http.get<DiscoveryStats>(`${this.base}/admin/discovery/stats`, { headers }),
       awaiting: this.http
         .get<PaginatedFeedCandidates>(`${this.base}/admin/discovery/candidates`, {
           headers,
@@ -318,7 +317,14 @@ export class AdminService {
             .set('page_size', 1),
         })
         .pipe(map((page) => page.total)),
-    }).pipe(catchError(() => of(null)));
+    }).pipe(
+      map(({ stats, awaiting }) => ({
+        pending: stats.candidates_pending,
+        awaiting,
+        held: stats.candidates_held,
+      })),
+      catchError(() => of(null)),
+    );
   }
 
   /** Accounts that may enter the console; the owner comes from MANAGE_OWNER_USER_ID. */

@@ -11,7 +11,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable, Subscription, catchError, from, map, mergeMap, of } from 'rxjs';
-import { AdminService } from '../../../services/admin';
+import { AdminService, ReviewQueueCounts } from '../../../services/admin';
 import { FeedCandidate, SourceReview, SourceReviewBatchResult } from '../../../models';
 import { ObIcon } from '../../../ui/icon/icon';
 import { ObLoading, ObEmpty, ObError } from '../../../ui/state/state';
@@ -77,6 +77,8 @@ export class AdminCandidates implements OnInit {
   /** The queue didn't load (AdminService already toasted why). */
   protected loadFailed = signal(false);
   protected admissionsVersion = signal(0);
+  /** Per-status totals for the tabs; null until read or when they cannot be. */
+  protected counts = signal<ReviewQueueCounts | null>(null);
 
   /** Applied to whichever candidate is approved next. */
   protected category = '';
@@ -107,6 +109,13 @@ export class AdminCandidates implements OnInit {
   protected load(quiet = false, keepSelected = new Set<string>()): void {
     const seq = ++this.loadSeq;
     this.reviewRead?.unsubscribe();
+    // Decisions move rows between tabs, so the totals are read with every list.
+    this.admin
+      .reviewQueue()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((counts) => {
+        if (seq === this.loadSeq) this.counts.set(counts);
+      });
     if (!quiet) this.loading.set(true);
     if (!quiet) this.loadFailed.set(false);
 
@@ -525,6 +534,12 @@ export class AdminCandidates implements OnInit {
       informative: '具資訊價值',
     };
     return labels[code] ?? code;
+  }
+
+  /** A tab's label with its total when known, e.g. 待審核（44）. */
+  protected tabLabel(label: string, key: keyof ReviewQueueCounts): string {
+    const counts = this.counts();
+    return counts ? `${label}（${counts[key]}）` : label;
   }
 
   protected percent(value: number): number {

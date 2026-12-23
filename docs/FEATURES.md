@@ -464,7 +464,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | `/manage` | → `/manage/dashboard` | |
 | `/manage/dashboard` | `admin-dashboard` | 自動探索開關、發現統計、排程器狀態（含最近 24 小時 TTL 刪除與平均延遲）、手動觸發一輪、健康度警示 |
 | `/manage/storage` | `admin-storage` | 文章儲存量、每日容量趨勢、來源入庫量與各表用量、每來源文章上限設定與預覽、TTL 開關／天數／預覽與確認刪除、資料庫容量等級／預估、各表 Autovacuum 狀態、量測可重用空間與人工 VACUUM |
-| `/manage/candidates` | `admin-candidates` | 候選審核 |
+| `/manage/candidates` | `admin-candidates` | 候選審核：待審核／待複審／已保留分頁標出各自總數（待複審是待審核的一部分）；每張卡片先顯示 AI 建議與理由，信心、品質等指標與判斷依據收在「評審指標與依據」裡 |
 | `/manage/feeds` | `admin-feeds` | 使用中 / 已封存 / 健康度偏低；使用中分頁上方可依名稱或網址搜尋（按搜尋或 Enter 從第 1 頁重讀，Esc／清除回到全部） |
 | `/manage/cleanup` | `admin-cleanup` | 相似來源／文章分組與批量暫存、還原、刪除 |
 | `/manage/pending-sources` | `admin-pending-sources` | 待探索來源、重試時間與單筆／批次移除 |

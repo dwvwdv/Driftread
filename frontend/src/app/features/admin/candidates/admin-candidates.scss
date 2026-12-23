@@ -124,6 +124,18 @@ p {
   font-family: var(--font-mono);
   font-weight: 700;
 }
+.review-details {
+  summary {
+    cursor: pointer;
+    font-size: var(--text-sm);
+    color: var(--text-dim);
+  }
+
+  &[open] summary {
+    margin-bottom: var(--sp-2);
+  }
+}
+
 .rationale {
   overflow-wrap: anywhere;
   white-space: pre-line;
