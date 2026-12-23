@@ -982,7 +982,7 @@ describe('AdminCandidates source review', () => {
     expect(fixture.nativeElement.textContent).toContain('未通過服務端收錄門檻');
   });
 
-  it.each(['requested', 'preparing', 'ready', 'leased', 'stale'] as const)(
+  it.each(['leased', 'stale'] as const)(
     'prevents manual and AI judgments on %s tasks',
     async (status) => {
       const writes: string[] = [];
@@ -1012,6 +1012,32 @@ describe('AdminCandidates source review', () => {
       expect(component.eligibleCandidates('manual')).toHaveLength(0);
       expect(fixture.nativeElement.querySelector('.manual-actions')).toBeNull();
       if (status === 'stale') expect(fixture.nativeElement.textContent).toContain('歷史結果已失效');
+    },
+  );
+
+  it.each(['requested', 'preparing', 'ready'] as const)(
+    'lets the operator decide a candidate whose review is still waiting (%s)',
+    async (status) => {
+      const writes: string[] = [];
+      const { component, fixture, calls } = setup({
+        latestSourceReviews: () => of({ items: [{ ...task(status), result: null }] }),
+        approveCandidate: () => {
+          writes.push('approve');
+          return of({ id: 'feed-1', title: '已入庫' });
+        },
+      });
+      fixture.detectChanges();
+      expect(component.canManual(candidate(1))).toBe(true);
+      component.toggleGroup(component.candidates(), true);
+      expect(component.eligibleCandidates('manual')).toHaveLength(1);
+      expect(fixture.nativeElement.querySelector('.manual-actions')?.textContent).toContain(
+        'AI 還沒有決策',
+      );
+      component.approve(candidate(1));
+      expect(writes).toEqual(['approve']);
+      // Agreeing with a result that does not exist yet stays impossible.
+      await component.judgeReview(candidate(1), 'agree');
+      expect(calls.resolve).toEqual([]);
     },
   );
 
