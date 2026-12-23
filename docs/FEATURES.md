@@ -176,7 +176,9 @@ denylist（社群、影音、程式碼託管、百科、電商、短網址、CDN
 排序把證據放在時間之前是刻意的：探測預算是稀缺資源，永遠先花在最多不同來源背書的 host。
 
 順序：`validate_fetch_url()`（SSRF，最先跑，在任何網路請求與 DB 寫入之前）→ denylist 複驗
-→ robots.txt → 既有的 `discover_feeds()` 四階段掃描。
+→ robots.txt → 既有的 `discover_feeds()` 四階段掃描。同一個網站的重複候選在掃描時就合併（Auto-discover 共用）：
+頁面宣告的多個 feed 若頻道標題與最新幾篇標題都相同（同一份內容的 RSS 與 Atom 版），只留第一個；
+常見路徑（`/feed`、`/rss`…）是同一份主 feed 的不同網址，第一個可用的就停；連結標題只寫格式（`RSS`、`Atom 1.0`、`RSS Feed`）時改用頻道標題。
 
 robots.txt 依 RFC 9309：2xx 照解析、4xx 全允許（多數站根本沒有）、5xx 全拒絕但算可達、
 傳輸錯誤則不可達。`Crawl-delay` 尊重但夾在 30 秒，否則一句 `Crawl-delay: 86400` 就能釘住

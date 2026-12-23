@@ -12,6 +12,7 @@ import asyncio
 import concurrent.futures
 import ipaddress
 import os
+import re
 import socket
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -109,6 +110,31 @@ class DiscoveryCandidate:
 
 SAMPLE_TITLE_COUNT = 3
 _SAMPLE_TITLE_CHARS = 200
+
+
+# Link titles that only name the format ("RSS", "Atom 1.0", "RSS Feed"):
+# the feed's own channel title says more.
+_GENERIC_LINK_TITLE = re.compile(
+    r"(?:rss|atom|feed|xml|json)(?:[\s:/\-]*(?:rss|atom|feed|xml|json|\d+(?:\.\d+)?))*",
+    re.IGNORECASE,
+)
+
+
+def _candidate_title(link_title: str | None, parsed: ParsedFeed) -> str | None:
+    title = (link_title or "").strip()
+    if not title or _GENERIC_LINK_TITLE.fullmatch(title):
+        return parsed.title or title or None
+    return title
+
+
+def _same_feed_key(parsed: ParsedFeed) -> tuple | None:
+    """What two advertised alternates share when they are one feed in two
+    formats (feed.xml and feed.atom): the channel title and the newest item
+    titles. None when there are no items to compare."""
+    samples = _sample_titles(parsed)
+    if not samples:
+        return None
+    return (" ".join((parsed.title or "").split()).casefold(), samples)
 
 
 def _sample_titles(parsed: ParsedFeed) -> tuple[str, ...]:
@@ -735,16 +761,23 @@ async def discover_feeds(
         candidates = _extract_feed_links(text, safe_url)
 
         # 3. Validate each candidate; keep working ones with parsed metadata.
+        # A page that advertises one feed in two formats yields one candidate.
         validated: list[DiscoveryCandidate] = []
+        seen_feeds: set[tuple] = set()
         for c in candidates:
             parsed = await _validate_feed(
                 client, c.feed_url, delay_seconds, allow_article_feed
             )
             if parsed:
+                key = _same_feed_key(parsed)
+                if key is not None:
+                    if key in seen_feeds:
+                        continue
+                    seen_feeds.add(key)
                 validated.append(
                     DiscoveryCandidate(
                         feed_url=c.feed_url,
-                        title=c.title or parsed.title,
+                        title=_candidate_title(c.title, parsed),
                         website_url=parsed.website_url or safe_url,
                         sample_titles=_sample_titles(parsed),
                     )
@@ -752,7 +785,9 @@ async def discover_feeds(
         if validated:
             return validated
 
-        # 4. Fallback: try well-known paths.
+        # 4. Fallback: try well-known paths. They are alternate addresses for
+        #    the site's main feed (/feed and /rss usually serve the same items),
+        #    so the first one that works is the answer.
         parsed_url = urlparse(safe_url)
         root = f"{parsed_url.scheme}://{parsed_url.netloc}"
         for path in FALLBACK_PATHS:
@@ -761,12 +796,12 @@ async def discover_feeds(
                 client, candidate_url, delay_seconds, allow_article_feed
             )
             if parsed:
-                validated.append(
+                return [
                     DiscoveryCandidate(
                         feed_url=candidate_url,
                         title=parsed.title,
                         website_url=parsed.website_url or root,
                         sample_titles=_sample_titles(parsed),
                     )
-                )
+                ]
         return validated

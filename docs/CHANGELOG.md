@@ -254,3 +254,25 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2170 passed、5 skipped；前端 `ng test` 989 passed、`ng build` 通過（414.54 kB）；`scripts/check_docs.py` 通過
 - 未驗證：正式環境 worker 實際跳過探測（需部署後觀察 `worker_runs` 的 `backlog_paused`）
+
+## 階段二九二：探測不再把同一個網站的同一份 feed 收成好幾個候選（PR #354，2026-12-23）
+
+### 為什麼
+
+正式環境的 44 個待審核候選裡，有 6 組是同一個網站的同一份 feed：`/rss` 與 `/feed`、`feed.xml` 與 `feed.atom`、`atom.xml` 與 `rss.xml`。審核的人要拒絕重複的那一個，待審核上限（階段二九一）也被它們佔掉名額。另外有幾個候選的標題只寫「RSS」「Atom 1.0」「RSS: XML Feed」，看不出是哪個網站
+
+### 做了什麼
+
+- `services/feed_discovery.py` 的常見路徑 fallback 找到第一個可用的就停（`/feed`、`/rss` 通常是同一份），順帶少發幾個請求
+- 頁面宣告的多個 feed 驗證後，以「頻道標題 + 最新三篇標題」判斷是否為同一份內容，相同的只留第一個；沒有文章可比時不合併。不同語言版本、筆記與文章這類標題不同的 feed 照樣分開
+- 連結標題只寫格式時（`_GENERIC_LINK_TITLE`）改用 feed 自己的頻道標題
+- 探測與使用者的 Auto-discover 共用這段，兩邊都受益；FEATURES 補上規則
+
+### 沒做什麼
+
+- 不清理已經在佇列裡的重複候選，交給審核
+- 留言 feed 仍依網址判斷：`is_comment_feed()` 刻意不看標題關鍵字（見它的 docstring），標題含「Comments Feed」的候選照舊進審核，由收錄前的內容檢查處理
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2172 passed、5 skipped；`scripts/check_docs.py` 通過
