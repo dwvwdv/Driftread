@@ -426,6 +426,33 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 
 **回滾**：回到上一版 API 與 frontend 會恢復 Telegram 驗證碼（Vault 設定沒有動）。`admin_users` 表留著不影響舊版。`manage_login_state` 從這一版起不再使用，表先保留。
 
+## 從 2026-12-23 上午的版本升級
+
+2026-12-23 09:37 部署後，正式資料庫的 ledger 停在 `20261222150000_search_feed.sql`。下一次部署會依序套用四支 migration，細節在上方各段：`20261223100000_feed_latest_article`、`20261223120000_candidate_sample_titles`、`20261223130000_cjk_fold_search`（重寫 `articles`／`feeds` 的搜尋欄位，資料少時很快）、`20261223140000_admin_accounts`。這次有兩件事會影響登入，要先做。
+
+**部署前**
+
+1. Supabase Dashboard → Authentication → Multi-Factor：確認 TOTP 的 Enroll 與 Verify 都開著（見「兩步驟驗證改成依帳號」）。
+2. 後台不再用 Telegram 驗證碼。部署後，管理員帳號要先在前台「帳號安全」開啟兩步驟驗證才能進後台；沒開也不會被鎖在外面，`/manage/login` 會帶過去開。
+3. 環境變數不用改。`.env` 裡原本的抓取、探索、正文縮減設定照常生效，之後可以改到後台「執行設定」覆寫。
+
+**部署**
+
+1. `git pull`
+2. `docker compose stop worker api`
+3. `docker compose pull`
+4. `docker compose up -d api`，`docker compose logs -f api` 看到四支 `Applied:` 且健康檢查轉綠
+5. `docker compose up -d worker frontend`（frontend 要一起更新：舊版會呼叫已移除的 Telegram 端點）
+
+**部署後**
+
+1. `python3 scripts/smoke_check.py https://你的網址` 全部 OK。
+2. 以管理員帳號登入前台 → 帳號選單「帳號安全」開啟兩步驟驗證 → 帳號選單出現「後台」→ 輸入驗證器代碼進入總覽。
+3. 後台「執行設定」列出的 `.env` 值與預期相同；「探測方向」若有起始網站還沒加入待探測佇列，按「套用目前設定」。
+4. 想讓其他帳號也能進後台，到「設定 → 管理員」以 Email 加入，對方開了兩步驟驗證後就能進入。
+
+**回滾**：四支 migration 都只新增欄位、函式或表，可以只回退 image；但 `20261223130000_cjk_fold_search` 之後回退會讓繁體查詢找不到繁體內容（見「搜尋不分繁簡」），回退後台登入則會恢復 Telegram 驗證碼（見「後台改用帳號自己的兩步驟驗證」）。
+
 ## 從 2026-10 版一次升級到 2026-12 版
 
 正式資料庫的 ledger 停在 `20261022120000_article_cap.sql` 時，一次部署會依序套用十六支 migration：`20261030010000_article_ttl` 到 `20261222150000_search_feed`。各支的細節在上方對應段落；這裡只列一次升級的順序。
