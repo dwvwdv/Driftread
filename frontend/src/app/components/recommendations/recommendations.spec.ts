@@ -62,7 +62,9 @@ describe('Recommendations subscribe action', () => {
     session = { user: { id: 'user-1' } };
   });
 
-  function setup() {
+  let lastRoot: HTMLElement;
+
+  function setup(served: RecommendedFeed = item) {
     rec = {
       liked: () => [],
       disliked: () => [],
@@ -73,7 +75,7 @@ describe('Recommendations subscribe action', () => {
       skip: () => {},
       feedbackOf: () => null,
       restore: () => {},
-      getRecommendations: () => of([item]),
+      getRecommendations: () => of([served]),
       rememberDeck: () => {},
       restoreDeck: () => null,
     };
@@ -105,6 +107,7 @@ describe('Recommendations subscribe action', () => {
 
     const fixture = TestBed.createComponent(Recommendations);
     fixture.detectChanges();
+    lastRoot = fixture.nativeElement;
 
     navCalls = [];
     const router = TestBed.inject(Router);
@@ -115,6 +118,16 @@ describe('Recommendations subscribe action', () => {
 
     return fixture.componentInstance;
   }
+
+  it('warns about a recommended source that keeps failing to fetch', () => {
+    setup();
+    expect(lastRoot.querySelector('.health')).toBeNull();
+    setup({
+      feed: { ...feed, article_count: 4, last_ok_at: null, last_fetch_result: { outcome: 'fetch_failed', at: '2026-01-02T00:00:00Z' } },
+      reason: null,
+    });
+    expect(lastRoot.querySelector('.health')?.textContent?.trim()).toBe('抓取失敗');
+  });
 
   it('sends a signed-out reader to log in with the feed to subscribe on return', () => {
     session = null;
