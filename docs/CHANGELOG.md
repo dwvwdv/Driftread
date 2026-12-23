@@ -363,3 +363,24 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - backend `pytest` 通過（`tests/test_admin_feed_lists.py` 新增 3 組）
 - `ng test` 1044 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三三七：前端 CI 先確認容器能啟動再推 image（PR_TBD，2026-12-23）
+
+### 為什麼
+
+`frontend/nginx.conf` 與 `env.js` 的產生腳本只在容器啟動時才執行，`npm test` 與 `npm run build` 都碰不到。#393 改了 nginx 設定，當時沙箱沒有 nginx 能驗證；設定寫錯的話，正式環境更新後前端容器會起不來，CI 卻是綠的。
+
+### 改了什麼
+
+- `.github/workflows/frontend.yml`：先建 image（不推），用 image 自己的 entrypoint 跑 `nginx -t`（會先執行 `15-render-driftread-env.sh`），再確認把 `sb_secret_` key 當成 anon key 時容器拒絕啟動，兩項都過才推到 GHCR。
+- nginx 在啟動時就會解析 `proxy_pass http://api:8000`，檢查時以 `--add-host api:127.0.0.1` 代替 compose 裡的 api 容器。
+- 本機用 nginx 1.x 對目前的 `nginx.conf` 跑過 `nginx -t`，語法通過（補上 #393 當時沒做到的驗證）。
+
+### 沒做什麼
+
+- 沒有真的對 api 發請求；`/api/rss/personal/` 不寫存取紀錄這件事仍要在部署後照 RUNBOOK 升級驗收第 7 步確認。
+
+### 驗證
+
+- workflow YAML 可解析；CI 上的新步驟本身就是這個 PR 的驗證
+- `scripts/check_docs.py` 通過

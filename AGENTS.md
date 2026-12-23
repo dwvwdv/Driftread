@@ -126,7 +126,7 @@ python3 scripts/check_docs.py
 | Workflow | 觸發路徑 | 內容 |
 |----------|----------|------|
 | `.github/workflows/backend.yml` | `backend/**`、`supabase/**` | pytest（含 PostgreSQL 17 service）→ `driftread-api` image |
-| `.github/workflows/frontend.yml` | `frontend/**` | `npm test` + `npm run build` → `driftread-frontend` image |
+| `.github/workflows/frontend.yml` | `frontend/**` | `npm test` + `npm run build` → 建 image、以 `nginx -t` 確認容器能啟動 → `driftread-frontend` image |
 | `.github/workflows/extension.yml` | `extension/**` | Node 離線快取、權限與帳號切換 lifecycle tests |
 | `.github/workflows/docs.yml` | 每次 PR／push（不設路徑篩選，改名或刪檔也可能讓文件連結失效） | `scripts/check_docs.py` |
 
