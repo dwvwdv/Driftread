@@ -396,3 +396,23 @@ TODO 的「遷移完成後執行 Supabase database advisors」一直標著「需
 
 - `pytest tests/test_smoke_check.py` 通過（新增 1 個測試）
 - `scripts/check_docs.py` 通過
+
+## 階段三二八：README 的功能說明跟上目前的登入與擴充（PR_TBD，2026-12-23）
+
+### 為什麼
+
+README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、個人 RSS 私人網址，`ADMIN_API_KEY` 也還說是給擴充用的；擴充從 #380 起改用帳號登入，早就不用這把金鑰。
+
+### 改了什麼
+
+- 「用戶系統」改成目前不開放註冊、可開兩步驟驗證。
+- 新增「個人閱讀出口」一行，連到 CONSUMPTION_SURFACES。
+- 擴充說明改成用帳號登入、可離線閱讀；`ADMIN_API_KEY` 說明拿掉擴充。
+
+### 沒做什麼
+
+- 只改 README，其餘文件已在各自的 PR 更新。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過
