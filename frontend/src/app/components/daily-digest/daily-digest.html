@@ -105,7 +105,9 @@
     }
     @if (rows().length === 0) {
       <ob-empty message="這一天沒有符合條件的文章。">
+        <p class="summary">每日閱讀只收你訂閱的來源；還沒有訂閱的話，這裡每天都會是空的。</p>
         <a class="ob-btn ob-btn--ghost" routerLink="/me/stream">前往我的閱讀</a>
+        <a class="ob-btn ob-btn--ghost" routerLink="/">去找些信息源訂閱</a>
       </ob-empty>
     } @else {
       @if (visibleRows().length === 0) {
