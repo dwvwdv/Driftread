@@ -234,6 +234,9 @@ describe('FeedDetail subscribe action', () => {
     lastFixture.componentInstance.articles.set([makeArticle({ published_at: '2026-12-20T10:00:00Z' }), makeArticle({ id: 'b' })]);
     lastFixture.detectChanges();
     expect(latest()).toBe('最新一篇 2026-12-20');
+
+    setup({ ...feed, latest_article_at: '2026-12-22T10:00:00Z' });
+    expect(latest()).toBe('最新一篇 2026-12-22');
   });
 
   it('names the tab after the feed', () => {

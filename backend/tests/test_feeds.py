@@ -161,6 +161,7 @@ def test_list_feeds_rejects_an_overlong_search(client):
     (None, ("created_at",)),
     ("articles", ("article_count",)),
     ("title", ("title",)),
+    ("updated", ("latest_article_at",)),
 ])
 def test_list_feeds_sort_orders_and_breaks_ties_on_id(client, sort, first):
     c, mock_db = client
@@ -175,3 +176,13 @@ def test_list_feeds_sort_orders_and_breaks_ties_on_id(client, sort, first):
 def test_list_feeds_rejects_an_unknown_sort(client):
     c, _ = client
     assert c.get("/api/feeds", params={"sort": "random"}).status_code == 422
+
+
+def test_list_feeds_by_recent_activity_puts_sources_without_articles_last(client):
+    c, mock_db = client
+    chain = mock_db.table.return_value.select.return_value.is_.return_value.eq.return_value
+    chain.order.return_value.order.return_value.range.return_value.execute.return_value = MagicMock(data=[], count=0)
+    assert c.get("/api/feeds", params={"sort": "updated"}).status_code == 200
+    assert chain.order.call_args.kwargs == {"desc": True, "nullsfirst": False}
+    assert "latest_article_at" in mock_db.table.return_value.select.call_args.args[0]
+

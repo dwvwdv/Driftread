@@ -43,6 +43,7 @@
     <select class="ob-select" name="sort" [(ngModel)]="sort" (change)="onSearch()">
       <option value="newest">最新收錄</option>
       <option value="articles">文章最多</option>
+      <option value="updated">最近有新文章</option>
       <option value="title">名稱</option>
     </select>
   </label>
@@ -142,6 +143,9 @@
 
         <p class="count">
           {{ feed.article_count }} 篇文章
+          @if (feed.latest_article_at) {
+            · 最新 {{ feed.latest_article_at | date: 'yyyy-MM-dd' }}
+          }
           @if (health().get(feed.id); as h) {
             <span class="ob-chip ob-chip--warning health" [title]="h.detail">{{ h.label }}</span>
           }

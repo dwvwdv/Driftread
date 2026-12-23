@@ -115,6 +115,12 @@ describe('FeedList quick-subscribe', () => {
     expect(root.querySelector('ob-empty a')?.getAttribute('href')).toBe('/discover');
   });
 
+  it('shows when a source last got an article, when known', () => {
+    setup([{ ...feed('a'), article_count: 3, latest_article_at: '2026-12-20T10:00:00Z' }, feed('b')]);
+    const counts = Array.from(root.querySelectorAll('.card .count')).map((p) => p.textContent?.replace(/\s+/g, ' ').trim());
+    expect(counts).toEqual(['3 篇文章 · 最新 2026-12-20', '0 篇文章']);
+  });
+
   it('names the source on its subscribe button', () => {
     setup();
     const button = root.querySelector<HTMLButtonElement>('.subscribe-btn')!;

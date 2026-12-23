@@ -50,6 +50,9 @@ class Feed(SourceMetadata):
     category: str | None = None
     tags: list[str] = []
     article_count: int = 0
+    # When the newest stored article landed (migration 20261223100000);
+    # None before that migration or for a source with no articles yet.
+    latest_article_at: datetime | None = None
     last_fetched_at: datetime | None = None
     last_fetch_at: datetime | None = None
     last_ok_at: datetime | None = None

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { DatePipe } from '@angular/common';
 import { FeedService, FeedSort } from '../../services/feed';
 import { SubscriptionService } from '../../services/subscription';
 import { AuthService } from '../../services/auth';
@@ -20,6 +21,7 @@ import { subscriptionHealth } from '../../shared/subscription-health';
   selector: 'app-feed-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DatePipe,
     PlainTextPipe,
     RouterLink,
     FormsModule,
@@ -46,7 +48,7 @@ export class FeedList implements OnInit {
    * the newer one's page (typing a search, then changing the category). */
   private generation = 0;
   private static readonly PAGE_SIZES = [10, 20, 50];
-  private static readonly SORTS: readonly FeedSort[] = ['newest', 'articles', 'title'];
+  private static readonly SORTS: readonly FeedSort[] = ['newest', 'articles', 'updated', 'title'];
 
   feeds = signal<Feed[]>([]);
   /** Sources failing to fetch, or fetching nothing, get a warning chip so a

@@ -8,6 +8,8 @@ export interface Feed {
   category: string | null;
   tags: string[];
   article_count: number;
+  /** When the newest stored article landed; absent from older APIs. */
+  latest_article_at?: string | null;
   last_fetched_at: string | null;
   archived_at: string | null;
   created_at: string;

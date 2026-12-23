@@ -21,7 +21,7 @@ _FEED_COLUMNS = (
     "id,title,url,description,website_url,language,category,tags,article_count,"
     "last_fetched_at,archived_at,created_at,updated_at,fetch_interval_minutes,"
     "next_fetch_at,etag,last_modified,first_party,participation_mode,signal_group,"
-    "last_fetch_at,last_ok_at,fulltext_policy,last_fetch_result,admitted_at"
+    "last_fetch_at,last_ok_at,fulltext_policy,last_fetch_result,admitted_at,latest_article_at"
 )
 
 
@@ -33,7 +33,7 @@ def list_feeds(
     language: str | None = None,
     tag: str | None = None,
     search: str | None = Query(default=None, max_length=200),
-    sort: Literal["newest", "articles", "title"] = "newest",
+    sort: Literal["newest", "articles", "title", "updated"] = "newest",
     db: Client = Depends(get_client),
 ) -> PaginatedFeeds:
     offset = (page - 1) * page_size
@@ -50,10 +50,13 @@ def list_feeds(
         pattern = escape_postgrest_literal(f"%{search}%")
         query = query.or_(f"title.ilike.{pattern},description.ilike.{pattern}")
 
-    # 最新收錄 (default), 文章最多 or 名稱. Each order ends on id so page N
+    # 最新收錄 (default), 文章最多, 最近有新文章 or 名稱. Each order ends on id so page N
     # and N+1 never share or skip a source that ties on the first column.
     if sort == "articles":
         query = query.order("article_count", desc=True)
+    elif sort == "updated":
+        # 最近有新文章: sources without any article yet go last.
+        query = query.order("latest_article_at", desc=True, nullsfirst=False)
     elif sort == "title":
         query = query.order("title")
     else:
