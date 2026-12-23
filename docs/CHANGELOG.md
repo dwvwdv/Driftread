@@ -377,3 +377,22 @@ TODO 的「遷移完成後執行 Supabase database advisors」一直標著「需
 ### 驗證
 
 - `scripts/check_docs.py` 通過
+
+## 階段三二七：部署後煙霧測試多檢查 robots.txt（PR_TBD，2026-12-23）
+
+### 為什麼
+
+#386 加的 `robots.txt` 只有在新的前端映像才會有；舊映像下 nginx 會用 `index.html` 回 200，看狀態碼分不出來。部署後跑 `scripts/smoke_check.py` 就能確認前端映像真的換了。
+
+### 改了什麼
+
+- `smoke_check.py` 新增「robots.txt」檢查：要 200、內容是規則（含 `Disallow: /api/`），回成網站首頁時說明可能是舊的前端映像。
+
+### 沒做什麼
+
+- 沒有替 #382 的私人 RSS 路由加檢查：新舊 API 對不存在的 token 都回 404，分不出來。
+
+### 驗證
+
+- `pytest tests/test_smoke_check.py` 通過（新增 1 個測試）
+- `scripts/check_docs.py` 通過

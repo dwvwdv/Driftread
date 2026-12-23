@@ -24,6 +24,7 @@ def _site(overrides=None):
         "/api/health": smoke.Response(200, json.dumps({"status": "ok"})),
         "/api/feeds?page=1&page_size=1": smoke.Response(200, json.dumps({"items": [], "total": 0, "page": 1, "page_size": 1})),
         "/api/recommendations?limit=1": smoke.Response(200, "[]"),
+        "/robots.txt": smoke.Response(200, "User-agent: *\nDisallow: /api/\n"),
     }
     pages.update(overrides or {})
     seen = []
@@ -80,3 +81,9 @@ def test_run_turns_a_refused_connection_into_a_problem():
 
     results = smoke.run("https://d.example", refuse)
     assert results[0] == ("首頁", "連不上（ConnectionRefusedError）")
+
+
+def test_robots_served_as_the_spa_is_reported():
+    fetcher, _ = _site({"/robots.txt": smoke.Response(200, "<html><app-root></app-root></html>")})
+    assert "舊的前端映像" in dict(smoke.run("https://d.example", fetcher))["robots.txt"]
+

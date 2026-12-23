@@ -83,12 +83,23 @@ def check_recommendations(r: Response) -> str | None:
     return None if r.status == 429 or isinstance(_json(r.body), list) else "回應格式不對"
 
 
+def check_robots(r: Response) -> str | None:
+    if r.status != 200:
+        return f"HTTP {r.status}"
+    # nginx answers unknown files with index.html, so an image without the file
+    # still says 200: what matters is that it is the rules, not the app.
+    if "<app-root" in r.body or "Disallow: /api/" not in r.body:
+        return "回應不是 robots.txt 的規則（可能是舊的前端映像）"
+    return None
+
+
 CHECKS: list[tuple[str, str, Callable[[Response], str | None]]] = [
     ("首頁", "/", check_frontend),
     ("前端設定 env.js", "/env.js", check_env),
     ("API 健康檢查", "/api/health", check_health),
     ("信息源目錄", "/api/feeds?page=1&page_size=1", check_feeds),
     ("猜你喜歡", "/api/recommendations?limit=1", check_recommendations),
+    ("robots.txt", "/robots.txt", check_robots),
 ]
 
 
