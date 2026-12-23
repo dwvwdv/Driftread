@@ -159,7 +159,7 @@ document.getElementById('sync').onclick = async () => {
 };
 chrome.storage.local.get('readingCache').then(result => renderReading(result.readingCache));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'session' && (changes.account || changes.accessToken)) {
+  if (area === 'session' && (changes.account || changes.connectionId)) {
     document.getElementById('reading').replaceChildren();
     chrome.storage.local.get('readingCache').then(result => renderReading(result.readingCache));
   }

@@ -435,6 +435,7 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       未登入時導向 `/login?redirect=/discover`，同既有 `subscribeExisting()` 的模式。見
       `docs/SECURITY.md` #30）
 - [ ] 瀏覽器擴充若提供一般使用者使用，改採 PKCE 登入與個人訂閱，不保存 Admin API Key。
+      （2026-12-23 已改成在設定頁用 Email、密碼與驗證碼建立擴充自己的 session 並自動續期，見 `docs/SECURITY.md` #45；目前只有密碼登入，沒有 OAuth 提供者，所以還沒有 PKCE）
 - [x] 檢查 public client 僅使用 publishable key，任何 frontend／extension 都不得含 `service_role` 或 secret key。
       （`frontend` 容器啟動時拒絕把 `sb_secret_`／`role=service_role` 的 key 寫進 `env.js`，
       `frontend/docker-entrypoint.d/15-render-driftread-env.sh`；擴充的設定頁拒絕把同樣的 key 當成帳號 token

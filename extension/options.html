@@ -18,10 +18,23 @@
     <input id="apiUrl" placeholder="https://your-driftread-host.example.com/api" />
     <div class="hint">後端 API 路徑，包含 /api。</div>
   </label>
-  <label>帳號 Access Token
-    <input id="accessToken" type="password" autocomplete="off" placeholder="登入帳號的 Bearer token" />
-    <div class="hint">只存在目前瀏覽器工作階段；過期後需重新連線。</div>
+  <label>Email
+    <input id="email" type="email" autocomplete="username" />
   </label>
+  <label>密碼
+    <input id="password" type="password" autocomplete="current-password" />
+  </label>
+  <label>驗證碼
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="開了兩步驟驗證才需要" />
+    <div class="hint">用 Driftread 的帳號登入，擴充會自己續期，關掉瀏覽器前不必重新連線。密碼不會被儲存。</div>
+  </label>
+  <details>
+    <summary class="hint">改貼 Access Token</summary>
+    <label>帳號 Access Token
+      <input id="accessToken" type="password" autocomplete="off" placeholder="登入帳號的 Bearer token" />
+      <div class="hint">Email 留空時才會使用。只存在目前瀏覽器工作階段；token 到期（約一小時）後需重新連線。</div>
+    </label>
+  </details>
   <button id="save">連線</button>
   <button id="disconnect">中斷連線並清除離線資料</button>
   <div id="saved" class="saved" role="status" aria-live="polite" hidden></div>

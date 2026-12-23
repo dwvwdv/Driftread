@@ -1,5 +1,14 @@
 const apiUrlEl = document.getElementById('apiUrl');
 const tokenEl = document.getElementById('accessToken');
+// Optional: older test harnesses and pages render only the token field.
+const emailEl = document.getElementById('email');
+const passwordEl = document.getElementById('password');
+const codeEl = document.getElementById('code');
+function clearSecrets() {
+  tokenEl.value = '';
+  if (passwordEl) passwordEl.value = '';
+  if (codeEl) codeEl.value = '';
+}
 const savedEl = document.getElementById('saved');
 let connectionGeneration = 0;
 let connectionMutations = Promise.resolve();
@@ -20,15 +29,20 @@ document.getElementById('disconnect').addEventListener('click', async () => {
   const intent = crypto.randomUUID();
   try {
     await storageMutation('intent', { intent });
-    await mutateConnection(generation, () => clearConnection(null, intent));
+    const previous = await connection();
+    const cleared = await mutateConnection(generation, () => clearConnection(null, intent));
+    if (cleared) await signOut(previous);
   } catch (error) { if (generation === connectionGeneration) showFeedback(error.message); return; }
   if (generation !== connectionGeneration) return;
-  tokenEl.value = ''; showFeedback('已中斷連線並清除離線資料');
+  clearSecrets(); showFeedback('已中斷連線並清除離線資料');
 });
 document.getElementById('save').addEventListener('click', async () => {
   const generation = ++connectionGeneration;
   const accessToken = tokenEl.value.trim();
-  if (DriftreadOffline.serverKeyKind(accessToken)) {
+  const email = emailEl?.value.trim() || '';
+  const password = passwordEl?.value || '';
+  if (email && !password) { showFeedback('請輸入密碼'); return; }
+  if (!email && DriftreadOffline.serverKeyKind(accessToken)) {
     // Never store or send it: this is a key that bypasses every account's RLS.
     tokenEl.value = '';
     showFeedback('這是 Supabase 的伺服器金鑰（service_role／secret），不能貼在這裡；請貼上登入帳號的 Access Token');
@@ -37,6 +51,9 @@ document.getElementById('save').addEventListener('click', async () => {
   const intent = crypto.randomUUID();
   const begun = storageMutation('intent', { intent });
   begun.catch(() => {}); // Permission validation may reject before this message finishes.
+  // A sign-in that does not become the connection is signed out again.
+  let auth = null;
+  let kept = false;
   try {
     const apiUrl = apiUrlEl.value.trim().replace(/\/$/, '');
     const url = new URL(apiUrl);
@@ -50,7 +67,12 @@ document.getElementById('save').addEventListener('click', async () => {
     if (generation !== connectionGeneration) return;
     const previous = await connection();
     const connectionId = crypto.randomUUID();
-    const cfg = { apiUrl, accessToken, connectionId };
+    // Every auth key is written, so a token connection never keeps a previous
+    // sign-in's refresh token.
+    auth = email ? await signIn({ apiUrl, email, password, code: codeEl?.value })
+      : { accessToken, refreshToken: '', expiresAt: 0, authUrl: '', anonKey: '' };
+    if (generation !== connectionGeneration) return;
+    const cfg = { apiUrl, connectionId, ...auth };
     const response = await personalRequest('/me/sync', {}, cfg, { candidate: true });
     if (generation !== connectionGeneration || (await connection()).connectionId !== previous.connectionId) return;
     if (!response || typeof response.account_id !== 'string' || !response.account_id ||
@@ -60,7 +82,12 @@ document.getElementById('save').addEventListener('click', async () => {
     const committed = await mutateConnection(generation, () => storageMutation('connect', {
       intent, connectionId: previous.connectionId, candidate: cfg, response,
     }));
-    if (!committed || generation !== connectionGeneration) return;
-    tokenEl.value = ''; showFeedback('帳號已連線');
+    if (!committed) return;
+    kept = true;
+    // The replaced sign-in's session is no longer used by anything.
+    if (previous.refreshToken && previous.refreshToken !== auth.refreshToken) await signOut(previous);
+    if (generation !== connectionGeneration) return;
+    clearSecrets(); showFeedback('帳號已連線');
   } catch (error) { if (generation === connectionGeneration) showFeedback(error.message); }
+  finally { if (auth && !kept) await signOut(auth); }
 });
