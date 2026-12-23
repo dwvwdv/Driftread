@@ -524,7 +524,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend `pytest`（含真 PostgreSQL）2144 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：對實際部署執行（正式環境尚未部署）
 
-## 階段二七八：升級清單補上空庫的第一批來源（PR_TBD，2026-12-23）
+## 階段二七八：升級清單補上空庫的第一批來源（PR #340，2026-12-23）
 
 ### 為什麼
 
