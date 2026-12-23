@@ -301,7 +301,7 @@ RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部
 - `ng test` 1037 passed（新增分類提示測試）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
 
-## 階段三二三：首頁加上連結預覽用的 Open Graph 標籤（PR_TBD，2026-12-23）
+## 階段三二三：首頁加上連結預覽用的 Open Graph 標籤（PR #385，2026-12-23）
 
 ### 為什麼
 
