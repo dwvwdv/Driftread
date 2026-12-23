@@ -348,7 +348,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2152 passed、5 skipped；前端 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際 podcast feed 與瀏覽器畫面
 
-## 階段二八八：JSON Feed 的音檔附件也變成文章頁連結（PR_TBD，2026-12-23）
+## 階段二八八：JSON Feed 的音檔附件也變成文章頁連結（PR #350，2026-12-23）
 
 ### 為什麼
 
