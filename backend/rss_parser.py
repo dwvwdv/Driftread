@@ -413,8 +413,14 @@ def _plain_text(markup: str | None) -> str | None:
     # Unescaped last either way, so a `&lt;p&gt;` that survived double-escaping
     # upstream becomes visible text rather than being re-parsed as a tag.
     text = html_lib.unescape(text)
+    text = _FORMAT_ERROR_RE.sub("", text)
     text = _WS_RE.sub(" ", text).strip()
     return text or None
+
+
+# What a site's Go template prints when a field is missing:
+# "Ryan Prior%!s(<nil>)%!s(<nil>)", "%!d(MISSING)", "%!(EXTRA string=x)".
+_FORMAT_ERROR_RE = re.compile(r"%!\w?\((?:<nil>|MISSING|NOVERB|BAD\w+|EXTRA [^()]{0,80})\)")
 
 
 # UTC offsets for feeds that write dates with no time zone at all

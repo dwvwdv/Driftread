@@ -51,7 +51,7 @@ RSS 2.0、Atom、JSON Feed 1.0／1.1（以 `{` 開頭的內容；`content_html` 
 項目的 `<link>`（Atom 的 link `href`）若是相對路徑（`/2024/05/post/`），`_absolute_link()` 以來源的網站網址（RSS 的 channel `<link>`、Atom 的 alternate link）補成絕對網址；只在網站網址是 http(s) 時處理，`<guid>`、Atom `<id>` 與已有 scheme 的網址不動。
 
 
-來源與項目的標題都經 `_title_text()` 轉成純文字：CDATA 裡被 HTML 轉義的標題（`Tom &amp; Jerry`）或 Atom `type="html"` 的標題，XML 解析後仍帶著轉義，現在與摘要相同處理——確定是 HTML 時才去掉標籤、解碼實體、空白收成一格；`Use <p> for paragraphs` 這類本來就是文字的標題不受影響。
+來源與項目的標題都經 `_title_text()` 轉成純文字：CDATA 裡被 HTML 轉義的標題（`Tom &amp; Jerry`）或 Atom `type="html"` 的標題，XML 解析後仍帶著轉義，現在與摘要相同處理——確定是 HTML 時才去掉標籤、解碼實體、空白收成一格；`Use <p> for paragraphs` 這類本來就是文字的標題不受影響。網站樣板缺欄位時印出的 Go 格式錯誤字樣（`%!s(<nil>)`、`%!d(MISSING)`、`%!(EXTRA …)`）在轉純文字時一併去掉，標題、摘要與來源描述都適用。
 
 
 Mastodon、Bluesky 橋接等微網誌型 feed 的項目常常刻意不給 `<title>`。`rss_parser.py` 的 `_fallback_title()` 改用該項目純文字摘要的開頭（空白收成一格，超過 80 字元截斷並加「…」）當標題；連摘要都沒有時才是 `Untitled`。已入庫的項目在下次重抓時由入庫 RPC 以新標題更新：標題改變照 [CONTENT_MODEL](CONTENT_MODEL.md) 的規則每篇新增一筆版本（一次性），正文雜湊不變所以不重做外連抽取。
