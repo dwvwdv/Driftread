@@ -412,6 +412,13 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 - **限制**：token 本身的驗證錯誤（過期、簽章不符）仍帶 PyJWT 的訊息，那段文字不含外連內容。
 - **測試**：`backend/tests/test_auth.py` 覆蓋金鑰端點連不上時回 503、回應與 log 都不含錯誤原文、不碰資料庫，以及未知 `kid` 的固定訊息；`backend/tests/test_mcp.py` 覆蓋 MCP 的 503 不附 Bearer challenge。
 
+### #41 — 匯入路徑把 feed 自己的標題與網站網址原樣寫進公開目錄（12-23）
+
+- **問題**：#5 讓候選審核的標題與網站網址先過 `sanitize_text()`／`sanitize_http_url()`，但使用者的 Auto-discover 匯入、OPML 匯入、後台從網址匯入，以及排程替 `Untitled` 來源補標題、補網站網址，都把 feed 自己給的值直接寫進公開的 `feeds` 表：標題可以帶 bidi override 與零寬字元，網站網址可以是 `javascript:`（OPML 還會退回檔案裡的 `htmlUrl`）。前端插值與 Angular 的 URL sanitizer 擋住了執行，但 API、MCP 與擴充的使用者拿到的是原值，也違反「改動時要注意的事」第 10 條
+- **修法**：`services/source_visibility.py::clean_fetched_metadata()` 對標題套 `sanitize_text()`（清空時退回 feed 網址）、網站網址套 `sanitize_http_url()`；`import_readable_source()` 送進 RPC 前一律經過它，後台從網址匯入也呼叫它；`feed_refresh` 補標題與網站網址改用同兩個函式
+- **限制**：已存進資料庫的舊值不回頭改；後台以 JSON 批次匯入（`POST /admin/feeds`）的欄位是管理者自己填的，不在此範圍
+- **測試**：`backend/tests/test_source_visibility_metadata.py` 覆蓋清理規則與 RPC 收到的值；`backend/tests/test_admin.py` 覆蓋後台從網址匯入寫入的標題與網站網址
+
 ## 目前的防線總覽
 
 文章 TTL 由預設停用的版本化 `article.ttl` 設定控制；預覽／刪除 API 沿用管理 session 或機器 key，不授權來源評審 MCP。SQL RPC 使用 `SECURITY INVOKER`，撤銷 PUBLIC／anon／authenticated EXECUTE，只允許 service_role；私有防回填 hash 快取開 RLS、零公開 policy、每來源最多 1000 個值。刪除前以來源／文章鎖與新快照重查任何人的收藏、人工引用及暫存保護，不以應用層先查後刪代替交易保護。停用後不開始新批次，已送入同步 DB 的一批仍可能完成；完整契約見 [文章到期刪除](CRAWLER_OPERATIONS.md#文章到期刪除ttl120)。
@@ -435,7 +442,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 | 自主爬取 | 總開關預設關；批次 / 並發 / per-host 延遲上限；robots 遵循；`POST /admin/discovery/run` 在停用時回 503 | `services/discovery_config.py`、`routers/admin_discovery.py` |
 | XML 解析 | 全數 `defusedxml`（feed、OPML 上傳、遠端 OPML 目錄三條路徑）；JSON Feed 用標準 `json.loads`（只產生純資料，主體已受 `fetch_with_cap` 大小上限，`RecursionError` 與解析錯誤都正規化成 `ValueError`，欄位逐一檢查型別） | `rss_parser.py`、`routers/opml.py`、`services/directory_sources.py` |
 | DB 查詢 | `escape_postgrest_literal()`（公開目錄與後台信息源的搜尋）、`.in_()` 取代手拼 filter、`.maybe_single()`；第三方字串一律不進 filter；id 類參數一律宣告 `UUID` 型別，格式錯誤在進 DB 呼叫前就回 422（見 #28） | `utils.py`、`routers/*`、`services/link_harvest.py::HostIndex` |
-| 第三方文字落庫 | `sanitize_text()`（控制字元 / 零寬 / bidi override）、`sanitize_http_url()`（強制 http(s)）| `services/discovery_candidates.py` |
+| 第三方文字落庫 | `sanitize_text()`（控制字元 / 零寬 / bidi override）、`sanitize_http_url()`（強制 http(s)）；候選審核、各匯入路徑（`clean_fetched_metadata()`）與排程補標題／網站網址都經過 | `services/discovery_candidates.py`、`services/source_visibility.py`、`services/feed_refresh.py` |
 | 認證 | Supabase JWT，依 token `alg` 分流：`HS256` 用 `SUPABASE_JWT_SECRET`、`ES256`／`RS256` 用 JWKS（`jwt.PyJWKClient`，見 #31）；永久帳號必須帶 `is_anonymous=false`；瀏覽器後台需管理員帳密登入 + Telegram OTP session；機器呼叫保留 `X-API-Key`；來源評審 MCP 另接受窄權限 OAuth | `auth.py`、`routers/admin.py`、`services/manage_auth.py`、`services/review_oauth.py` |
 | 資料存取 | 專屬 `driftread` schema + scoped client；五張使用者資料表 RLS permanent-user owner-only；公開 feeds 僅 normal、raw articles 禁止 anon/authenticated SELECT，backend 共用 publication；系統狀態表 RLS 零公開 policy | `database.py`、`migrations/002`、`010`、`019`、`20261009*`，見 #32 |
 | 錯誤訊息 | 不回傳原始外連例外文字 | `routers/discover.py`、`routers/admin.py` |

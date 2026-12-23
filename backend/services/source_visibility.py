@@ -1,6 +1,7 @@
 """Shared source guards for service-role reads and public import paths."""
 from fastapi import HTTPException
 
+from services.discovery_candidates import sanitize_http_url, sanitize_text
 from services.source_identity import is_comment_feed, new_source_rejection
 
 
@@ -13,11 +14,26 @@ def require_readable_source(db, feed_id: str) -> dict:
     return row.data
 
 
+def clean_fetched_metadata(metadata: dict) -> dict:
+    """Make a fetched feed's own title and site address safe to store.
+
+    Both come from a third-party document and land in the public `feeds`
+    table, so they get the same treatment as discovery candidates
+    (docs/SECURITY.md, 儲存不受信任的第三方標題 / URL): no control, invisible
+    or direction-override characters in the title, and only an http(s) site
+    address, never `javascript:` or the like.
+    """
+    cleaned = dict(metadata)
+    cleaned["title"] = sanitize_text(metadata.get("title")) or metadata.get("url")
+    cleaned["website_url"] = sanitize_http_url(metadata.get("website_url"))
+    return cleaned
+
+
 def import_readable_source(db, metadata: dict) -> dict | None:
     # The RPC inserts a new source but never overwrites an existing source.
     # In particular a supplied URL cannot reset an administrator's private
     # role or metadata via ON CONFLICT UPDATE.
-    rows = db.rpc("import_readable_source", {"p_metadata": metadata}).execute()
+    rows = db.rpc("import_readable_source", {"p_metadata": clean_fetched_metadata(metadata)}).execute()
     return rows.data[0] if rows and rows.data else None
 
 

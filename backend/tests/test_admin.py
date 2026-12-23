@@ -359,3 +359,33 @@ def test_admin_import_from_url_stores_the_resolved_language(client):
         )
     assert resp.status_code == 200
     assert mock_db.table.return_value.upsert.call_args[0][0]["language"] == "ja"
+
+
+def test_admin_import_from_url_stores_only_safe_title_and_site(client):
+    c, mock_db = client
+
+    async def fake_validate(url):
+        return url
+
+    async def fake_fetch(url):
+        return MagicMock(title="Blog\u202e moc.live", description=None,
+                         website_url="javascript:alert(1)", language=None, articles=[])
+
+    row = {"id": str(uuid4()), "title": "Blog moc.live", "url": "https://example.com/rss",
+           "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
+    mock_db.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[row])
+    with (
+        patch("routers.admin.validate_fetch_url", new=fake_validate),
+        patch("routers.admin.fetch_and_parse", new=fake_fetch),
+        patch("routers.admin.screen_new_source", return_value=None),
+        patch("routers.admin.resolve_feed_language", return_value=None),
+    ):
+        resp = c.post(
+            "/api/admin/feeds/from-url",
+            json={"feed_url": "https://example.com/rss"},
+            headers={"x-api-key": os.environ["ADMIN_API_KEY"]},
+        )
+    assert resp.status_code == 200
+    stored = mock_db.table.return_value.upsert.call_args[0][0]
+    assert stored["title"] == "Blog moc.live"
+    assert stored["website_url"] is None

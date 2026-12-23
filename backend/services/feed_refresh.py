@@ -15,7 +15,6 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Literal
-from urllib.parse import urlsplit
 
 import httpx
 
@@ -24,6 +23,7 @@ from rss_parser import fetch_and_parse_conditional
 from services.articles import IngestResult, ingest_articles, reconcile_article_count
 from services.feed_discovery import validate_fetch_url
 from services.language import resolve_feed_language
+from services.discovery_candidates import sanitize_http_url, sanitize_text
 from services.link_harvest import content_fingerprint
 from services.source_identity import (
     MIRROR_MIN_ITEMS,
@@ -156,7 +156,7 @@ def _name_untitled_feed(db: "Client", feed: dict, parsed) -> None:
     current = feed.get("title")
     if current != _UNTITLED or not getattr(parsed, "has_title", False):
         return
-    title = " ".join((parsed.title or "").split())[:200]
+    title = sanitize_text(parsed.title)
     if not title or title == _UNTITLED:
         return
     try:
@@ -179,9 +179,9 @@ def _fill_feed_metadata(db: "Client", feed: dict, parsed) -> None:
     if not feed.get("description") and description:
         # The parser has already turned it into plain text.
         changes["description"] = description[:1000]
-    website = (parsed.website_url or "").strip()
-    if not feed.get("website_url") and urlsplit(website).scheme in ("http", "https"):
-        changes["website_url"] = website[:2048]
+    website = sanitize_http_url(parsed.website_url)
+    if not feed.get("website_url") and website:
+        changes["website_url"] = website
     for column, value in changes.items():
         if not value:
             continue
