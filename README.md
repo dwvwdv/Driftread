@@ -18,14 +18,15 @@ RSS 推薦平台 — 挖掘你心儀的資訊源。
 - **信息源瀏覽**：分頁、分類 / tag 篩選、關鍵字搜尋
 - **全文閱讀**：文章全文快取在平台內，直接讀
 - **猜你喜歡**：依 category / tags / language 加權評分，推薦未訂閱的 feed
-- **用戶系統**：Supabase Auth 註冊 / 登入；訂閱、已讀、收藏、稍後讀
+- **用戶系統**：Supabase Auth 登入（目前不開放註冊），每個帳號可開啟驗證器 App 的兩步驟驗證；訂閱、已讀、收藏、稍後讀
 - **Auto-discover**：貼任意網址，自動找出 RSS、Atom、RSS 1.0 或 JSON Feed
 - **主動發現新的 RSS 源**：平台自己從文章外連、blogroll 與目錄頁挖出候選源，探測驗證後進後台審核佇列，核准即入庫。**預設關閉**，啟用前請先讀 [`docs/SECURITY.md`](docs/SECURITY.md)
 - **來源收錄評審**：外部 agent 管理 MCP 或 Jev 審核候選樣本，後台可開啟「跳過人工覆核」自動收錄；預設關閉，詳見 [`docs/SOURCE_REVIEW.md`](docs/SOURCE_REVIEW.md)
 - **OPML 匯入 / 匯出**：與 Feedly / Inoreader 互通
 - **自動定期抓取**：獨立 `worker` 容器輪詢到期佇列，抓取間隔依實際更新狀況自適應（有新文章就縮短、沒動靜就拉長），並以 ETag / Last-Modified 避免重複下載
 - **Feed 健康度監測**：連續失敗計數與原因，達 10 次自動封存
-- **瀏覽器擴充**：`extension/` 目錄，安裝後可在任何網站一鍵加入 feed
+- **個人閱讀出口**：每日閱讀、個人 RSS（可產生私人網址放進一般 RSS 閱讀器）、唯讀 MCP，見 [`docs/CONSUMPTION_SURFACES.md`](docs/CONSUMPTION_SURFACES.md)
+- **瀏覽器擴充**：`extension/` 目錄，用 Driftread 帳號登入後可在任何網站一鍵加入 feed，並離線閱讀最近的摘要
 - **開放 API**：`POST /api/admin/feeds/from-url` 供外部腳本匯入
 
 完整功能與 API 清單見 [`docs/FEATURES.md`](docs/FEATURES.md)。
@@ -142,7 +143,7 @@ docker compose down
 | `DATABASE_URL` | ✅ | 直連 PostgreSQL 連線字串，供 migration、兩步驟驗證查詢、後台管理員與 session、永久刪除與後台 VACUUM 維護使用（需 session 連線，port 5432）；需可讀取 Vault、可切換為 service_role（Dashboard → Settings → Database）|
 | `SUPABASE_JWT_SECRET` | ✅ | 驗證用戶 `Authorization: Bearer` token（Dashboard → Settings → API → JWT Settings）。仍為必填：專案尚未輪替到 JWT signing key 時送來的 HS256 token 靠它驗證 |
 | `SUPABASE_JWKS_URL` | | 覆寫預設的 JWKS 端點（`${SUPABASE_URL}/auth/v1/.well-known/jwks.json`）。多數部署不需要設定；用 ES256／RS256 JWT signing key 的專案送來的 token 會自動走這條路徑驗證，見 `docs/SECURITY.md` |
-| `ADMIN_API_KEY` | ✅ | 外部腳本／擴充的管理 API 金鑰，由 `gen_env.py` 自動產生；瀏覽器後台不再使用 |
+| `ADMIN_API_KEY` | ✅ | 外部腳本的管理 API 金鑰，由 `gen_env.py` 自動產生；瀏覽器後台與擴充都不使用 |
 | `SOURCE_REVIEW_MCP_KEY` | 機器評審 MCP 必填 | 獨立機器評審 key，由 `gen_env.py` 產生；不能與 `ADMIN_API_KEY` 相同，空白停用機器 key 認證 |
 | `SOURCE_REVIEW_OAUTH_BASE_URL` | ChatGPT Web MCP 必填 | 正式 HTTPS origin；空白停用 OAuth。沿用後台登入（管理員帳號＋驗證器代碼）授權；[設定方式](docs/SOURCE_REVIEW.md#chatgpt-web-oauth100) |
 | `JEV_API_KEY` | Jev 引擎必填 | 只在 backend api／worker 使用；外部 agent 模式不需要 |
