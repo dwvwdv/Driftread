@@ -485,7 +485,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2139 passed、4 skipped；`scripts/check_docs.py` 通過
 
-## 階段二七六：信息源頁顯示最新一篇的日期（PR_TBD，2026-12-23）
+## 階段二七六：信息源頁顯示最新一篇的日期（PR #338，2026-12-23）
 
 ### 為什麼
 
