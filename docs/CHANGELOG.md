@@ -379,3 +379,24 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2159 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 podcast feed
+
+## 階段二九〇：來源標籤寫入時合併只差大小寫或全半形的重複（PR #352，2026-12-23）
+
+### 為什麼
+
+目錄的標籤篩選是精確比對，後台匯入同一批來源時寫成 `AI` 與 `ai` 就會變成兩個篩選、各自只找到一半的來源；JSON 匯入的標籤也沒有經過核准路徑那套文字清理
+
+### 做了什麼
+
+- `services/discovery_candidates.py` 新增 `normalize_tags()`：每個標籤用 `sanitize_text()` 清理（上限 100 字），去掉空白，NFKC + casefold 後相同的只留第一個寫法；候選核准與自動入庫改用它
+- `FeedCreate` 的 `tags` 驗證器呼叫同一個函式，`POST /admin/feeds/import` 匯入的標籤一樣被清理與去重
+- FEATURES 補上規則；TODO 的受控 vocabulary 項目註明大小寫部分已處理，同義詞與多語仍未做
+
+### 沒做什麼
+
+- 不改既有資料：已存的重複標籤要等來源下次被匯入或核准；正式環境目前只有一個來源，不值得為此寫 backfill migration
+- 篩選仍是精確比對；寫入端統一後就足夠，不在查詢端做不分大小寫的比對
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2161 passed、5 skipped；`scripts/check_docs.py` 通過

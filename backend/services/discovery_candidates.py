@@ -70,6 +70,25 @@ def sanitize_text(value: str | None, max_len: int = MAX_TITLE_LEN) -> str | None
     return text[:max_len]
 
 
+def normalize_tags(tags: list[str] | None) -> list[str]:
+    """Tags as stored on `feeds`: each one cleaned like other third-party
+    text, blanks dropped, and repeats that differ only in letter case or
+    full/half width ("AI", "ai", "ＡＩ") dropped, keeping the first spelling.
+    The catalogue's tag filter matches exactly, so two spellings of one tag
+    would split its feeds between two chips."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in tags or []:
+        text = sanitize_text(item if isinstance(item, str) else None, 100)
+        if not text:
+            continue
+        key = unicodedata.normalize("NFKC", text).casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out
+
+
 def sanitize_http_url(value: str | None) -> str | None:
     """A URL we're willing to store, or None. Enforces an http(s) scheme so a
     `javascript:` URL can never reach the database, let alone an href."""
@@ -354,7 +373,7 @@ def promote_candidate(
     result = db.rpc("promote_discovery_candidate", {
         "p_candidate_id": str(candidate["id"]),
         "p_category": sanitize_text(category, 100) if category is not None else None,
-        "p_tags": [text for item in tags if (text := sanitize_text(item, 100))] if tags is not None else None,
+        "p_tags": normalize_tags(tags) if tags is not None else None,
         "p_manual": False,
     }).execute()
     row = getattr(result, "data", None)
@@ -393,7 +412,7 @@ def approve_candidate(
     result = db.rpc("promote_discovery_candidate", {
         "p_candidate_id": str(candidate_id),
         "p_category": sanitize_text(category, 100),
-        "p_tags": [text for item in (tags or []) if (text := sanitize_text(item, 100))],
+        "p_tags": normalize_tags(tags),
         "p_manual": True,
     }).execute()
     feed = getattr(result, "data", None)

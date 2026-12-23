@@ -228,6 +228,8 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       （`frontend/src/app/components/preferences`，`/me/preferences`；分類／語言選項各自來自
       `GET /feeds/categories`／新增的 `GET /feeds/languages`（migration 014），不是寫死清單）
 - [ ] 使用受控 category/tag vocabulary，處理同義詞、大小寫與多語標籤。
+      （大小寫與全半形重複已在寫入時合併：`services/discovery_candidates.py` 的 `normalize_tags()`；
+      同義詞與多語仍未處理）
 - [ ] 清楚區分來源標籤、使用者自訂資料夾與推薦偏好，避免三者混用。
 
 ### 推薦回饋持久化

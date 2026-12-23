@@ -262,7 +262,7 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 或由 OPML 匯入。此時入庫只把候選標成 `imported` 並指向既有列，不動它的標題、網站、分類與
 標籤 —— 否則一次無害的重複核准就會用抓來的值和空白預設覆蓋掉人工整理過的資料。
 
-核准時選的分類與標籤會一併寫進候選列（`approved_category` / `approved_tags`），與入庫同交易提交。來源 URL 衝突時使用 `INSERT ... ON CONFLICT DO NOTHING` 再讀既有列，避免並發核准覆寫人工整理資料。
+核准時選的分類與標籤會一併寫進候選列（`approved_category` / `approved_tags`），與入庫同交易提交。來源 URL 衝突時使用 `INSERT ... ON CONFLICT DO NOTHING` 再讀既有列，避免並發核准覆寫人工整理資料。核准與後台 JSON 匯入的標籤都經 `normalize_tags()`（`services/discovery_candidates.py`）：清理控制字元與方向字元、去掉空白，只差大小寫或全半形的重複（`AI`／`ai`／`ＡＩ`）只留第一個寫法，避免同一個標籤在目錄裡分成兩個篩選。
 
 第三方文字（`title` / `website_url`）寫入前過 `sanitize_text()` / `sanitize_http_url()`：
 移除控制字元、零寬字元與 bidi override，並強制 http(s) scheme。詳見 SECURITY.md。
