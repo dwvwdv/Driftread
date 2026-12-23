@@ -69,6 +69,27 @@ export interface DiscoveryBacklog {
   /** Version of the `discovery.backlog` setting, for saving it. */
   version: number;
 }
+/** One environment knob that the admin can override (services/runtime_config.py). */
+export interface RuntimeKnob {
+  name: string;
+  kind: 'int' | 'float' | 'bool' | 'str';
+  group: string;
+  group_label: string;
+  label: string;
+  help: string;
+  minimum: number | null;
+  maximum: number | null;
+  max_length: number | null;
+  default: number | boolean | string;
+  /** The API container's environment value, raw. */
+  environment: string | null;
+  override: number | boolean | string | null;
+  effective: number | boolean | string;
+}
+export interface RuntimeConfig {
+  version: number;
+  knobs: RuntimeKnob[];
+}
 export interface ProfileSeedStatus {
   enabled_hosts: number;
   queued: number;
@@ -400,6 +421,10 @@ export class AdminService {
 
   globalSettings(): Observable<GlobalSettingsResponse> {
     return this.get<GlobalSettingsResponse>('/admin/settings', '讀取全域設定失敗');
+  }
+
+  runtimeConfig(): Observable<RuntimeConfig> {
+    return this.get('/admin/settings/runtime', '讀取執行設定失敗');
   }
 
   /** Enabled direction seeds not queued yet (saving the profiles queues them). */

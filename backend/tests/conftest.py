@@ -110,3 +110,17 @@ def client(mock_db):
             yield c, mock_db
     finally:
         app.dependency_overrides.pop(get_client, None)
+
+
+@pytest.fixture(autouse=True)
+def _no_runtime_overrides(monkeypatch):
+    """Admin runtime overrides (services/runtime_config.py) are process-global
+    and loaded from the database by the worker and API loops. Tests start with
+    none, and `load` is a no-op so a loop under test never reaches the network;
+    tests of the loader call `runtime_config.read_overrides` directly."""
+    from services import runtime_config
+
+    runtime_config.set_overrides({})
+    monkeypatch.setattr(runtime_config, "load", lambda db: None)
+    yield
+    runtime_config.set_overrides({})

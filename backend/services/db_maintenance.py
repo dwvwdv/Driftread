@@ -22,6 +22,7 @@ import psycopg2
 from psycopg2 import sql
 from pydantic import BaseModel, Field
 
+from env_utils import env_opt_in
 from services.db_capacity import CapacityLevel, capacity_level, quota_bytes
 from services.storage_history import storage_history
 
@@ -132,7 +133,7 @@ class MaintenancePlan(BaseModel):
 
 def vacuum_full_enabled() -> bool:
     """Fail-closed: only an explicit true value enables the rewrite."""
-    return os.getenv("DB_VACUUM_FULL_ENABLED", "").strip().lower() in {"1", "true", "yes", "on"}
+    return env_opt_in("DB_VACUUM_FULL_ENABLED")
 
 
 def _dsn() -> str:

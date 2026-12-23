@@ -275,6 +275,7 @@ async def test_ttl_monitor_starts_independently_of_other_deployment_switches(mon
     storage.assert_awaited_once()
     review.assert_awaited_once()
     cap.assert_awaited_once()
-    refresh.assert_not_awaited()
+    # Refresh and retention gate themselves on their runtime switches.
+    refresh.assert_awaited_once()
     discovery.assert_not_awaited()
-    retention.assert_not_awaited()
+    retention.assert_awaited_once()

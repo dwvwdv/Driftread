@@ -419,3 +419,29 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2188 passed、5 skipped；前端 `ng test` 995 passed、`ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段三〇〇：執行期設定可以在後台直接修改，不用改 .env（PR #362，2026-12-23）
+
+### 為什麼
+
+使用者要求：「很多設定都應該在後台可以直接調整，而不是寫到.env，每次調整還要進Server」。抓取頻率、探索批次、正文縮減、容量上限這些都只能改 `.env` 再重建容器
+
+### 做了什麼
+
+- `services/runtime_config.py`：登記 30 個可在後台修改的設定（`KNOBS`：型別、預設值、範圍、分組與中文說明），每個程序快取後台覆寫；`load()` 讀不到時保留上一次的值
+- `env_utils`：`env_int`／`env_float`／`env_flag` 先查覆寫，新增 `env_opt_in`（會刪資料的開關，仍是 fail-closed）與 `env_str`；`retention`、`db_maintenance`、`feed_discovery` 原本直接讀 `os.getenv` 的三個開關改用它們。既有讀取點不用改，`.env` 照舊是後備
+- `services/settings.py`：註冊 `runtime.overrides`（`RuntimeOverridesValue`，只接受登記過的名稱、型別嚴格、檢查範圍），存檔後在本程序立即套用；`GET /admin/settings/runtime` 列出每個設定的預設、`.env`、覆寫與生效值
+- API 每 30 秒重讀；worker 每個 loop 每輪開始前重讀，tick 秒數改成每輪計算；排程抓取與正文縮減的 loop 改成一律啟動、每輪檢查開關，在後台開關不用重啟 worker
+- 後台新增「執行設定」頁（`/manage/runtime`）：依分組列出，留空沿用 `.env`／預設並顯示目前生效值與來源，開啟會刪資料的開關前先確認，存檔失敗保留草稿
+- 測試：覆寫優先順序、各型別、不合法的值、讀取失敗保留舊值、API 端點與存檔；worker 測試改成新的 loop 啟動方式，並補「開關關閉時不執行」；前端頁面測試
+- 文件：GLOBAL_SETTINGS 新增「執行設定」、README 與 `.env.example` 註明、FEATURES、CRAWLER_OPERATIONS、RUNBOOK
+
+### 沒做什麼
+
+- 密鑰、連線、`CORS_ORIGINS`、OAuth origin、`MANAGE_OWNER_USER_ID`、`LOG_LEVEL` 與部署主開關 `FEED_DISCOVERY_ENABLED` 仍只在 `.env`：前者是密鑰或啟動時就要的值，主開關是維運端的上限（後台另有自動探索開關）
+- 後台頁面是先做功能，整體後台的資訊架構會在接下來重新設計後台的 PR 一起整理
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2211 passed、5 skipped；前端 `ng test` 1000 passed、`ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式環境 worker 實際讀到後台覆寫（部署由使用者決定）

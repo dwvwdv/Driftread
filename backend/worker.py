@@ -41,6 +41,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from database import get_client
+from services import runtime_config
 from services.discovery import run_cycle
 from services.discovery_config import discovery_enabled
 from services.discovery_config import tick_seconds as discovery_tick_seconds
@@ -130,8 +131,10 @@ def _idle_seconds(next_at: datetime | None) -> float:
     return min(MAX_IDLE_SECONDS, max(MIN_IDLE_SECONDS, remaining))
 
 
-async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summary_of,
+async def _run_loop(stop: asyncio.Event, kind: str, interval, action, summary_of,
                     can_start=None) -> None:
+    """`interval` is seconds, or a function returning seconds so an admin
+    change to a tick setting applies from the next poll."""
     db = get_client()
     # Every loop reports the parsed env so the admin sees the worker's real
     # ARTICLE_RETENTION_ENABLED even while the retention loop is not running.
@@ -139,11 +142,14 @@ async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summa
     queue = JobQueue(db)
     done = asyncio.Event()
     pulse = asyncio.create_task(recorder.pulse(done))
-    logger.info("%s worker started (tick=%ds)", kind, interval)
+    logger.info("%s worker started (tick=%ds)", kind, interval() if callable(interval) else interval)
     try:
         while not stop.is_set():
             next_at = None
             try:
+                # Admin overrides of environment knobs (services/runtime_config.py).
+                if runtime_config.stale():
+                    await asyncio.to_thread(runtime_config.load, db)
                 # A disabled hot-reloaded feature keeps its heartbeat but
                 # leaves queued/running retry state intact until re-enabled.
                 # In particular, it never starts sampling or paid requests.
@@ -155,7 +161,8 @@ async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summa
                     break
                 # One round trip: expired-lease sweep, periodic singleton and
                 # claim. The API watchdog also sweeps leases while this sleeps.
-                job, next_at = await queue.poll(kind, recorder.worker_id, interval)
+                job, next_at = await queue.poll(
+                    kind, recorder.worker_id, interval() if callable(interval) else interval)
             except Exception:
                 logger.warning("%s queue or settings unavailable; no work started", kind)
                 job = None
@@ -213,22 +220,32 @@ async def _run_loop(stop: asyncio.Event, kind: str, interval: int, action, summa
         logger.info("%s worker stopped", kind)
 
 
+async def _refresh_allowed(db) -> bool:
+    return refresh_enabled()
+
+
+async def _retention_allowed(db) -> bool:
+    return retention_enabled()
+
+
 async def run_forever(stop: asyncio.Event | None = None) -> None:
     """Poll due feeds while persisting cycle outcomes and an independent heartbeat."""
-    await _run_loop(stop or asyncio.Event(), "refresh", tick_seconds(), refresh_due, summarize)
+    await _run_loop(stop or asyncio.Event(), "refresh", tick_seconds, refresh_due, summarize,
+                    can_start=_refresh_allowed)
 
 
 async def run_discovery_forever(stop: asyncio.Event | None = None) -> None:
     """Discovery is independent of refresh, including its ledger and heartbeat."""
-    await _run_loop(stop or asyncio.Event(), "discovery", discovery_tick_seconds(), run_cycle, asdict,
+    await _run_loop(stop or asyncio.Event(), "discovery", discovery_tick_seconds, run_cycle, asdict,
                     can_start=discovery_can_start)
 
 
 async def run_retention_forever(stop: asyncio.Event | None = None) -> None:
     """Opt-in bounded compaction uses its own timer and ledger, like refresh."""
     await _run_loop(
-        stop or asyncio.Event(), "retention", retention_tick_seconds(),
+        stop or asyncio.Event(), "retention", retention_tick_seconds,
         scheduled_compaction, lambda result: result.model_dump() if result else {},
+        can_start=_retention_allowed,
     )
 
 
@@ -281,15 +298,19 @@ async def main() -> int:
     _install_signal_handlers(stop)
 
     # Persisted enable flags are always monitored so operators can toggle
-    # review, article cap and article TTL without restarting the worker.
+    # review, article cap, article TTL, refresh and retention (now admin
+    # runtime settings) without restarting the worker. Discovery stays behind
+    # the deployment ceiling FEED_DISCOVERY_ENABLED, read from the environment.
+    try:
+        await asyncio.to_thread(runtime_config.load, get_client())
+    except Exception:
+        # Each loop reloads before its first cycle; start with the environment.
+        logger.warning("Runtime settings unavailable at startup; using the environment")
     loops = [run_storage_forever(stop), run_source_review_forever(stop),
-             run_article_cap_forever(stop), run_article_ttl_forever(stop)]
-    if refresh_enabled():
-        loops.append(run_forever(stop))
+             run_article_cap_forever(stop), run_article_ttl_forever(stop),
+             run_forever(stop), run_retention_forever(stop)]
     if discovery_enabled():
         loops.append(run_discovery_forever(stop))
-    if retention_enabled():
-        loops.append(run_retention_forever(stop))
 
     # return_exceptions=True is load-bearing: a bare gather propagates the first
     # exception and leaves the sibling task running and unawaited — an orphaned

@@ -8,7 +8,8 @@ from supabase import Client
 from database import get_client
 from routers.admin import require_api_key
 from services.feed_discovery import DiscoveryError
-from services.settings import AppSetting, list_settings, profile_seed_status, save_setting
+from services import runtime_config
+from services.settings import AppSetting, get_setting, list_settings, profile_seed_status, save_setting
 
 router = APIRouter(prefix="/admin/settings", tags=["admin", "settings"],
                    dependencies=[Depends(require_api_key)])
@@ -39,6 +40,38 @@ class ProfileSeedStatus(BaseModel):
 async def read_profile_seed_status(db: Client = Depends(get_client)) -> ProfileSeedStatus:
     """Enabled direction seeds that are not queued yet; see docs/GLOBAL_SETTINGS.md."""
     return ProfileSeedStatus(**await asyncio.to_thread(profile_seed_status, db))
+
+
+class RuntimeKnob(BaseModel):
+    name: str
+    kind: str
+    group: str
+    group_label: str
+    label: str
+    help: str
+    minimum: float | None = None
+    maximum: float | None = None
+    max_length: int | None = None
+    default: Any
+    environment: str | None = None
+    override: Any = None
+    effective: Any
+
+
+class RuntimeConfig(BaseModel):
+    version: int
+    knobs: list[RuntimeKnob]
+
+
+@router.get("/runtime", response_model=RuntimeConfig)
+async def read_runtime_config(db: Client = Depends(get_client)) -> RuntimeConfig:
+    """Every runtime knob: default, this API process's environment value, the
+    stored override and the effective value. See docs/GLOBAL_SETTINGS.md."""
+    setting = await asyncio.to_thread(get_setting, db, runtime_config.RUNTIME_OVERRIDES_KEY)
+    # Show what is stored, not a cache that may be up to one reload behind.
+    runtime_config.set_overrides(runtime_config.validate_overrides(setting.value.get("values") or {}))
+    return RuntimeConfig(version=setting.version,
+                         knobs=[RuntimeKnob(**row) for row in runtime_config.describe()])
 
 
 @router.put("/{key}", response_model=AppSetting)
