@@ -107,6 +107,28 @@ def cjk_terms(query: str) -> list[str]:
     return sorted(terms, key=len, reverse=True)
 
 
+def cjk_title_terms(title: str | None, query: str) -> list[str]:
+    """The query's CJK terms as they are written in `title`, matched after
+    folding: a Traditional query on a Simplified title returns the Simplified
+    words, so the frontend can mark them. Only terms that are written
+    differently from the query; the frontend already marks the rest."""
+    terms = cjk_terms(query)
+    if not title or not terms:
+        return []
+    folded = cjk_fold(title)
+    found: dict[str, int] = {}
+    for term in terms:
+        key = cjk_fold(term)
+        start = folded.find(key)
+        while start != -1:
+            written = title[start:start + len(key)]
+            if written != term:
+                found.setdefault(written, start)
+            start = folded.find(key, start + len(key))
+    # In title order, so the result does not depend on set iteration order.
+    return sorted(found, key=found.__getitem__)
+
+
 def cjk_snippet(text: str | None, query: str, *, before: int = 30, width: int = 100) -> str | None:
     """A snippet around the first CJK term of the query in `text`, with each
     term wrapped in <b>…</b> the way ts_headline marks a match.

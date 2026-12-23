@@ -239,6 +239,19 @@ describe('Search', () => {
     expect(root.querySelector('a[rowTitle]')?.textContent?.trim()).toBe('Rust 與 Go 的比較');
   });
 
+  it('marks the title words the server says a Traditional query matched', () => {
+    const page = setup();
+    page.query = '半導體';
+    page.submit();
+    detect();
+    articleResponses[0].next(
+      resultPage([articleResult(1, { title: '台湾半导体产业', title_terms: ['半导体'] })]),
+    );
+    detect();
+    const marks = Array.from(root.querySelectorAll('a[rowTitle] mark')).map((m) => m.textContent);
+    expect(marks).toEqual(['半导体']);
+  });
+
   it('explains the query syntax next to the box', () => {
     setup();
     const input = root.querySelector('input[type=search]') as HTMLInputElement;

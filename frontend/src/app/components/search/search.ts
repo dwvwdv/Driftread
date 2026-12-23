@@ -141,7 +141,7 @@ export class Search {
   articleRows = computed(() =>
     this.articleItems().map((article) => ({
       article,
-      titleSegments: markTerms(article.title, this.terms()),
+      titleSegments: markTerms(article.title, [...this.terms(), ...(article.title_terms ?? [])]),
       preview: stripHtml(article.snippet ?? article.summary),
       // Matched terms are shown highlighted when the server sent a snippet.
       segments: highlightSegments(article.snippet),
@@ -165,7 +165,7 @@ export class Search {
   feedRows = computed(() =>
     this.feedItems().map((feed) => ({
       feed,
-      titleSegments: markTerms(feed.title, this.terms()),
+      titleSegments: markTerms(feed.title, [...this.terms(), ...(feed.title_terms ?? [])]),
       preview: stripHtml(feed.snippet ?? feed.description),
       segments: highlightSegments(feed.snippet),
       health: subscriptionHealth(feed),
