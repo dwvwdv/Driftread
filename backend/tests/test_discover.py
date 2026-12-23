@@ -205,7 +205,8 @@ def test_discover_checks_existing_feeds_without_bulk_in_filter(client):
     new_url = "https://new.example.com/feed.xml"
     candidates = [
         DiscoveryCandidate(feed_url=known_url, title="Known", website_url="https://known.example.com"),
-        DiscoveryCandidate(feed_url=new_url, title="New", website_url="https://new.example.com"),
+        DiscoveryCandidate(feed_url=new_url, title="New", website_url="https://new.example.com",
+                           sample_titles=("Latest", "Older")),
     ]
 
     async def fake_discover_feeds(url):
@@ -232,6 +233,8 @@ def test_discover_checks_existing_feeds_without_bulk_in_filter(client):
     assert by_url[known_url]["already_exists"] is True
     assert by_url[known_url]["existing_feed_id"] == "11111111-1111-1111-1111-111111111111"
     assert by_url[new_url]["already_exists"] is False
+    assert by_url[new_url]["sample_titles"] == ["Latest", "Older"]
+    assert by_url[known_url]["sample_titles"] == []
     mock_db.table.return_value.select.return_value.in_.assert_not_called()
 
 

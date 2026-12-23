@@ -78,3 +78,16 @@ h2 {
     flex-direction: column;
   }
 }
+
+.samples {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-4);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+
+  li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

@@ -378,3 +378,20 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（966 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二六〇：發現頁的候選 feed 顯示最近的文章標題（PR_TBD，2026-12-22）
+
+### 為什麼
+
+發現頁只顯示候選 feed 的名稱與網址；一個網站常有好幾個 feed（全站、分類、留言以外的子 feed），匯入前看不出各自放了什麼
+
+### 做了什麼
+
+- `services/feed_discovery.py`：`DiscoveryCandidate` 新增 `sample_titles`，取自驗證 feed 時已經解析的內容（不多發請求），最多 3 筆、收斂空白、每筆最多 200 字、略過 `Untitled`
+- `POST /api/discover` 的每個候選回傳 `sample_titles`；前端發現頁的卡片在網址下方列出這些標題（插值顯示、超長截斷），清單帶有說明用的 `aria-label`
+- FEATURES 的 API 與 `/discover` 路由補上；backend 測試覆蓋標題的挑選與 API 回傳，前端 spec 覆蓋卡片上的清單
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2130 passed、4 skipped；前端 `ng test`（967 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面與真實網站的探測

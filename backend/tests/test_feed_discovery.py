@@ -952,3 +952,28 @@ async def test_ssrf_safe_client_respects_explicit_transport():
     sentinel = httpx.MockTransport(lambda request: httpx.Response(200))
     async with ssrf_safe_client(transport=sentinel) as client:
         assert client._transport is sentinel
+
+
+@pytest.mark.asyncio
+async def test_discover_feeds_returns_the_newest_item_titles():
+    feed = (
+        '<rss version="2.0"><channel><title>Blog</title><link>https://example.com/</link>'
+        '<item><title>First  post</title><link>https://example.com/1</link></item>'
+        '<item><link>https://example.com/2</link></item>'
+        '<item><title>Third</title><link>https://example.com/3</link></item>'
+        '<item><title>Fourth</title><link>https://example.com/4</link></item>'
+        '<item><title>Fifth</title><link>https://example.com/5</link></item>'
+        '</channel></rss>'
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=feed, headers={"content-type": "application/rss+xml"})
+
+    with (
+        patch("services.feed_discovery._is_safe_host", return_value=True),
+        patch("httpx.AsyncClient", new=_mock_client_factory(handler)),
+    ):
+        candidates = await discover_feeds("https://example.com/feed.xml")
+
+    # Whitespace collapsed, an untitled item skipped, at most three.
+    assert candidates[0].sample_titles == ("First post", "Third", "Fourth")

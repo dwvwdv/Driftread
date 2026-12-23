@@ -47,6 +47,14 @@
             <div class="card-body">
               <h2>{{ candidate.title || '(無標題)' }}</h2>
               <p class="url">{{ candidate.feed_url }}</p>
+              @if (candidate.sample_titles?.length) {
+                <!-- Third-party titles: interpolation only. -->
+                <ul class="samples" [attr.aria-label]="'「' + (candidate.title || hostOf(candidate.feed_url)) + '」最近的文章'">
+                  @for (title of candidate.sample_titles; track $index) {
+                    <li>{{ title }}</li>
+                  }
+                </ul>
+              }
             </div>
 
             <div class="card-actions">

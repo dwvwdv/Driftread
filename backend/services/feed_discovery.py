@@ -102,6 +102,18 @@ class DiscoveryCandidate:
     feed_url: str
     title: str | None
     website_url: str | None
+    # The newest few item titles from the validation fetch, so a reader can
+    # tell what a feed carries before importing it. Third-party text.
+    sample_titles: tuple[str, ...] = ()
+
+
+SAMPLE_TITLE_COUNT = 3
+_SAMPLE_TITLE_CHARS = 200
+
+
+def _sample_titles(parsed: ParsedFeed) -> tuple[str, ...]:
+    titles = (" ".join((a.title or "").split())[:_SAMPLE_TITLE_CHARS] for a in parsed.articles)
+    return tuple(t for t in titles if t and t != "Untitled")[:SAMPLE_TITLE_COUNT]
 
 
 @dataclass(frozen=True)
@@ -713,6 +725,7 @@ async def discover_feeds(
                         feed_url=safe_url,
                         title=parsed.title,
                         website_url=parsed.website_url,
+                        sample_titles=_sample_titles(parsed),
                     )
                 ]
             except ValueError:
@@ -733,6 +746,7 @@ async def discover_feeds(
                         feed_url=c.feed_url,
                         title=c.title or parsed.title,
                         website_url=parsed.website_url or safe_url,
+                        sample_titles=_sample_titles(parsed),
                     )
                 )
         if validated:
@@ -752,6 +766,7 @@ async def discover_feeds(
                         feed_url=candidate_url,
                         title=parsed.title,
                         website_url=parsed.website_url or root,
+                        sample_titles=_sample_titles(parsed),
                     )
                 )
         return validated
