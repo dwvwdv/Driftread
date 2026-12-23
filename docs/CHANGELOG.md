@@ -234,7 +234,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 與 master 上的原文 diff 只差結尾空行；`scripts/check_docs.py` 通過
 
-## 階段二六二：信息源頁可以複製 feed 網址（PR_TBD，2026-12-23）
+## 階段二六二：信息源頁可以複製 feed 網址（PR #324，2026-12-23）
 
 ### 為什麼
 
