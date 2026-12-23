@@ -109,6 +109,12 @@ describe('FeedList quick-subscribe', () => {
     expect(root.querySelectorAll('.card')[1].querySelector('.health')?.getAttribute('title')).toContain('抓取失敗');
   });
 
+  it('says the catalogue is empty, rather than that nothing matched, when there are no filters', () => {
+    setup([]);
+    expect(root.querySelector('ob-empty')?.textContent).toContain('目錄裡還沒有信息源。');
+    expect(root.querySelector('ob-empty a')?.getAttribute('href')).toBe('/discover');
+  });
+
   it('names the source on its subscribe button', () => {
     setup();
     const button = root.querySelector<HTMLButtonElement>('.subscribe-btn')!;

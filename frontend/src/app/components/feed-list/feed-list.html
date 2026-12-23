@@ -72,9 +72,11 @@
     </button>
   </ob-error>
 } @else if (feeds().length === 0) {
-  <ob-empty message="找不到符合條件的信息源。">
+  <ob-empty [message]="hasFilters || tag ? '找不到符合條件的信息源。' : '目錄裡還沒有信息源。'">
     @if (hasFilters) {
       <button type="button" class="ob-btn ob-btn--ghost" (click)="clearFilters()">清除條件</button>
+    } @else if (!tag) {
+      <a class="ob-btn ob-btn--ghost" routerLink="/discover">貼上網址加入第一個來源</a>
     }
   </ob-empty>
 } @else {
