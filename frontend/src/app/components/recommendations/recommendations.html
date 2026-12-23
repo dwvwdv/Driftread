@@ -129,6 +129,21 @@
       不喜歡會降低同類來源的推薦，跳過只是這陣子先不出現。<span class="ob-keyboard-only">快捷鍵：l 喜歡、d 不喜歡、x 跳過、o 看詳細、z 復原上一張</span>
     </p>
   </div>
+} @else if (feeds().length === 0) {
+  <!--
+    The API had nothing to offer: every catalogued source is already subscribed
+    to, rated or hidden for now, or the catalogue is still small. Another batch
+    would come back empty too, so point at the places that grow the pool.
+  -->
+  <ob-empty message="目前沒有可以推薦的新來源。">
+    <p class="hint">目錄裡的來源你大多已經訂閱或表態過，或目錄還很小。可以到「信息源」瀏覽，或在「發現」貼上網址加入新的來源。</p>
+    <a class="ob-btn ob-btn--ghost" routerLink="/">瀏覽信息源</a>
+    <a class="ob-btn ob-btn--ghost" routerLink="/discover">發現新來源</a>
+    <button type="button" class="ob-btn ob-btn--ghost" (click)="loadMore()">
+      <ob-icon name="refresh" [size]="16" />
+      再試一次
+    </button>
+  </ob-empty>
 } @else {
   <ob-empty message="這一批看完了。">
     <button type="button" class="ob-btn ob-btn--primary" (click)="loadMore()">
