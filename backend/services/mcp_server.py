@@ -41,13 +41,15 @@ def reading_stream(ctx: Context, limit: Annotated[int, Field(ge=1, le=100)] = 30
 
 @mcp.tool(annotations=READ_ONLY)
 def subscriptions(ctx: Context, limit: Annotated[int, Field(ge=1, le=100)] = 100) -> dict:
-    """List your active reading subscriptions with your personal display names."""
+    """List your active reading subscriptions with your personal display names
+    and when each last got a new article (null if none yet)."""
     user, db = _identity(ctx)
-    rows = (db.table("user_feeds").select("custom_title,feeds!inner(id,title,url,participation_mode)")
+    rows = (db.table("user_feeds").select("custom_title,feeds!inner(id,title,url,participation_mode,latest_article_at)")
             .eq("user_id",user.id).is_("muted_at","null")
             .eq("feeds.participation_mode","normal").order("feed_id").limit(limit).execute()).data
     return {"items":[{"id":r["feeds"]["id"],"title":r.get("custom_title") or r["feeds"]["title"],
-                      "url":r["feeds"]["url"]} for r in rows
+                      "url":r["feeds"]["url"],
+                      "latest_article_at":r["feeds"].get("latest_article_at")} for r in rows
                      if r.get("feeds",{}).get("participation_mode") == "normal"]}
 
 

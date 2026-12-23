@@ -67,7 +67,8 @@ async def test_official_sdk_client_interoperability():
     for method in ['select','eq','is_','order','limit']:
         getattr(chain,method).return_value = chain
     chain.execute.return_value = Mock(data=[{'custom_title':'Yours','feeds':{
-        'id':'feed','title':'Original','url':'https://example.test/rss','participation_mode':'normal'}}])
+        'id':'feed','title':'Original','url':'https://example.test/rss','participation_mode':'normal',
+        'latest_article_at':'2026-12-20T10:00:00+00:00'}}])
     db.table.return_value = chain
     rpc = Mock(spec=['execute']); rpc.execute.return_value = Mock(data=[{'id':'article','title':'Yours','content':'HIDDEN'}])
     db.rpc.return_value = rpc
@@ -89,6 +90,8 @@ async def test_official_sdk_client_interoperability():
                         assert subscriptions.isError is False
                         chain.eq.assert_any_call('user_id','sdk-owner')
                         chain.limit.assert_called_with(2)
+                        assert '2026-12-20T10:00:00+00:00' in str(subscriptions)
+                        assert 'latest_article_at' in chain.select.call_args.args[0]
                         search = await session.call_tool('search', {'query':'example','limit':2,'user_id':'attacker'})
                         assert search.isError is False
                         db.rpc.assert_called_once_with('personal_publication_search', {
