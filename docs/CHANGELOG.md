@@ -5,14 +5,15 @@
 
 > 註：`master` 是本專案的預設分支（CI 同時接受 `main` / `master`）。
 
-> **本檔只保留最近兩個十位段的階段（目前為階段三一一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
-> 跨入新的十位段時（例如寫下第一個「階段三三一」），把最舊的那一段（屆時為三一一～三二〇）整段搬到
+> **本檔只保留最近兩個十位段的階段（目前為階段三二一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
+> 跨入新的十位段時（例如寫下第一個「階段三四一」），把最舊的那一段（屆時為三二一～三三〇）整段搬到
 > `changelog-archive/stages-NN-NN.md` 並更新下方索引——**只搬不改**，歸檔內容就是當時的紀錄（相對連結補上 `../`）。
 > 彙整某段期間的變更時若跨過本檔最舊的階段，要連同對應的歸檔檔一起讀。
 > 撰寫規則（一個 PR 一個條目、review 修復併入同一條目）見 [AGENTS.md](../AGENTS.md) 的「Changelog 維護」。
 
 ## 歸檔索引
 
+- [階段三一一～三二〇（評審沒人領取的提醒、擴充兩步驟驗證說明、匯入起始來源、待辦改指向新驗證、手機版面三項、擴充帳號登入、升級驗收、個人 RSS 私人網址，2026-12-23）](changelog-archive/stages-311-320.md)
 - [階段三〇一～三一〇（後台側邊欄分組與儲存頁、設定拆頁、待審核數徽章、依帳號的兩步驟驗證、從前台進後台、管理員頁、候選分頁總數、來源設定表單、升級步驟、排隊中的候選可手動審核，2026-12-23）](changelog-archive/stages-301-310.md)
 - [階段二九一～三〇〇（待審核上限、探測同 feed 去重、候選最近標題、Go 格式錯誤字串、起始網站未入佇列提示、語言誤標修正、語言名稱、繁簡不分搜尋與標題標示、執行設定搬到後台，2026-12-23）](changelog-archive/stages-291-300.md)
 - [階段二八一～二九〇（CHANGELOG 歸檔、依最近有新文章排序、近期沒有新文章標示、最新一篇日期、搜尋來源狀態、MCP 訂閱最新時間、podcast 與 JSON Feed 附件連結、集數長度、標籤合併重複，2026-12-23）](changelog-archive/stages-281-290.md)
@@ -46,216 +47,6 @@
 - [階段一～十（PR #1–#24，2026-05-07 ~ 07-30）](changelog-archive/stages-01-10.md)
 
 ---
-
-## 階段三一一：候選審核提醒哪些評審一直沒有外部 Agent 領取（PR #373，2026-12-23）
-
-### 為什麼
-
-正式環境的 44 筆候選卡在外部 Agent 的「等待評審領取」好幾個小時，頁面上只看得到每張卡片的狀態，看不出是整體沒有 Agent 接上。#372 讓這些候選可以手動審核，但管理者要先知道原因，才會想到手動處理或改用 Jev。
-
-### 改了什麼
-
-- 候選審核頁在狀態訊息下方提示：這一頁有幾筆外部 Agent 評審處在「等待領取」超過一小時，並說明沒有透過管理 MCP 接上 Agent 時不會有人領，可以手動審核或到「AI 來源評審」改用 Jev。只用已讀到的評審資料計算，不新增 API。
-- CHANGELOG 歸檔階段二九一～三〇〇。
-
-### 沒做什麼
-
-- 沒有判斷是否真的有 MCP 連線在用（那要另外讀授權清單）；一小時內沒被領走就提示。
-
-### 驗證
-
-- 前端 `ng test` 1030 passed、`ng build` 通過
-- `scripts/check_docs.py` 通過
-
-## 階段三一二：瀏覽器擴充說明開了兩步驟驗證的帳號要在驗證後複製 token（PR #374，2026-12-23）
-
-### 為什麼
-
-#366 之後，開了兩步驟驗證的帳號只用密碼取得的 token（`aal1`）會被 API 拒絕。擴充把所有 401／403 都說成「登入已失效，請重新連線」，使用者重新貼同一種 token 只會一直失敗，看不出要先在網站輸入驗證碼。
-
-### 改了什麼
-
-- `offline-client.js` 在 401／403 時先讀 API 的 `detail`；是兩步驟驗證的那句時，說明「請在 Driftread 輸入驗證碼後，再複製一次 Access Token 連線」。其他情況照舊。仍然只清除失敗的那個帳號。
-- `extension/README.md` 的連線步驟補上這一點。
-
-### 沒做什麼
-
-- 擴充沒有自己的登入流程，token 仍由使用者從網站複製。
-
-### 驗證
-
-- `node --test extension/tests/*.test.js` 63 passed（新增兩步驟驗證、一般過期與沒有內容的 401／403 測試）
-- `scripts/check_docs.py` 通過
-
-## 階段三一三：後台概覽在目錄還空時提供「匯入起始來源」（PR #375，2026-12-23）
-
-### 為什麼
-
-正式環境重新開站後只有 1 個來源，RUNBOOK 第 5 步要管理者進 Server 用 `curl` 帶 `ADMIN_API_KEY` 匯入倉庫裡的中文種子。這和「設定能在後台直接調整、不用進 Server」的方向相反，也是目錄與猜你喜歡一直很空的原因之一。
-
-### 改了什麼
-
-- 新端點 `GET／POST /api/admin/discovery/starter-seeds`：GET 回傳內建種子的數量與目前使用中的來源數；POST 讀 image 內的 `backend/seeds/chinese_feeds.json` 與 `chinese_targets.json`，沿用既有的匯入與種子邏輯（依 URL upsert、網站仍走 SSRF 守門與 denylist）。請求內容不影響匯入什麼。
-- 後台概覽在使用中的來源少於 10 個時顯示「目錄還很空」卡片，按「匯入起始來源」後先確認，再顯示結果並重新整理概覽。
-- RUNBOOK、CRAWLER_OPERATIONS、FEATURES 補上這個入口。
-
-### 沒做什麼
-
-- 種子清單沒有擴充，內容仍是原本的 5 個來源與 4 個網站。
-- 不會自動匯入，仍由管理者決定要不要按。
-
-### 驗證
-
-- `pytest tests/test_admin_discovery.py` 77 passed（新增狀態與「只用內建檔案」的測試，並納入 API key 檢查的參數化）
-- `ng test` 1032 passed、`ng build` 無 warning
-- `scripts/check_docs.py` 通過
-
-## 階段三一四：待辦與來源評審文件改指向新的後台兩步驟驗證（PR #376，2026-12-23）
-
-### 為什麼
-
-#367 起後台改用帳號自己的驗證器代碼，但 `TODO.md` 的部署驗收項目還要求確認 Telegram 收件，`SOURCE_REVIEW.md` 也連到已標為舊做法的 RUNBOOK 段落，照著做會驗收一個已經移除的流程。
-
-### 改了什麼
-
-- `TODO.md`：註明 Telegram OTP 已由 #366／#367 取代；部署驗收項目改成驗證器代碼、前台入口與管理員名單，連到 RUNBOOK 新段落。
-- `SOURCE_REVIEW.md` 的部署手冊連結改指向新段落。
-
-### 沒做什麼
-
-- RUNBOOK 的舊 Telegram 段落保留（已標註舊做法，給還在舊版的部署對照）；`manage_login_state` 表也還留著。
-
-### 驗證
-
-- `scripts/check_docs.py` 通過
-
-## 階段三一五：手機上信息源頁的訂閱與回饋按鈕改成靠左排列（PR #377，2026-12-23）
-
-### 為什麼
-
-在正式站用 500px 寬看信息源頁時，按鈕區換到標題下方後仍沿用桌面的靠右排列：「訂閱」與「在這個來源裡搜尋」寬度不同，各自浮在不一樣的位置，回饋框也只有內容寬，看起來像版面壞掉。
-
-### 改了什麼
-
-- `feed-detail.scss`：640px 以下按鈕區佔滿整列、橫向靠左換行，回饋框佔滿一列。桌面版不變。
-
-### 沒做什麼
-
-- 沒有本機截圖驗證新樣式（沙箱裡沒有可連的後端資料）；問題是在正式站的舊版截圖確認的，部署後要再看一次。
-
-### 驗證
-
-- `ng build` 通過、無 warning
-- `scripts/check_docs.py` 通過
-
-## 階段三一六：觸控裝置上隱藏鍵盤快捷鍵按鈕與提示（PR #378，2026-12-23）
-
-### 為什麼
-
-在正式站用手機寬度檢查時，「猜你喜歡」卡片下方列著「快捷鍵：l 喜歡、d 不喜歡…」，信息源頁與閱讀頁也有「快捷鍵」按鈕。沒有鍵盤的手機按不到這些鍵，只是佔掉畫面，還讓人以為是沒用的功能。
-
-### 改了什麼
-
-- 新增全域 class `.ob-keyboard-only`，在 `(hover: none) and (pointer: coarse)`（沒有滑鼠或觸控板的觸控裝置）隱藏。
-- 套在 8 個頁面的「快捷鍵」按鈕（我的閱讀、搜尋、每日摘要、收藏、離線閱讀、信息源、閱讀頁）與「猜你喜歡」提示裡的快捷鍵那一句；「不喜歡會降低同類來源的推薦…」的說明照常顯示。
-
-### 沒做什麼
-
-- 快捷鍵本身沒有停用：接上實體鍵盤、媒體查詢不再判定為純觸控時按鈕會回來。
-- 沒有在真手機上截圖驗證（沙箱無法開本機頁面）；jsdom 不評估媒體查詢，所以也沒有單元測試。
-
-### 驗證
-
-- `ng test` 1032 passed、`ng build` 無 warning
-- `scripts/check_docs.py` 通過
-
-## 階段三一七：分頁標籤列旁邊不再出現垂直捲軸（PR #379，2026-12-23）
-
-### 為什麼
-
-正式站搜尋頁的「文章／來源」分頁列右側多了一條小的垂直捲軸。`ob-tabs` 的標籤用負 margin 壓在列的底線上，往下溢出 1px；`overflow-x: auto` 會讓 `overflow-y` 也變成 `auto`，瀏覽器就畫出垂直捲軸。所有用 `ob-tabs` 的頁面（搜尋、收藏、後台候選等）都一樣。
-
-### 改了什麼
-
-- `ui/tabs/tabs.ts`：底線改用 inset `box-shadow`，標籤不再用負 margin，並明確設 `overflow-y: hidden`。選中標籤的強調線照樣蓋在底線上，標籤多時仍可橫向捲動。
-
-### 沒做什麼
-
-- 沒有本機截圖驗證（沙箱沒有瀏覽器可開本機頁面）；問題是在正式站 500px 截圖確認的，部署後再看一次。
-
-### 驗證
-
-- `ng test` 1032 passed、`ng build` 無 warning
-- `scripts/check_docs.py` 通過
-
-## 階段三一八：瀏覽器擴充改用帳號登入並自動續期（PR #380，2026-12-23）
-
-### 為什麼
-
-擴充只能貼網站的 Supabase Access Token：要從開發者工具複製，約一小時就過期，開了兩步驟驗證的帳號還得先在網站輸入驗證碼。實際上等於每小時要重新連線一次，離線閱讀與一鍵加入 feed 很難日常使用。
-
-### 改了什麼
-
-- 設定頁新增 Email、密碼與驗證碼欄位；Access Token 收進「改貼 Access Token」作為後備。
-- `offline-client.js`：從 API 同源的 `env.js` 讀 Supabase 位址與 anon key（拒絕伺服器金鑰與非 HTTPS），用密碼登入建立擴充自己的 session；帳號有已驗證的 TOTP 時做 challenge／verify。access token 到期前一分鐘或遇到 401 時用 refresh token 續期一次並重試；續期失敗視同登入失效。同一輪同步的請求改讀最新 token，避免重送已輪替的 refresh token。
-- `storage-coordinator.js` 新增 `refresh` 動作，只更新同一個 connectionId 的 token。
-- 中斷連線、改連其他帳號或候選登入沒被採用時，呼叫 Supabase `/logout?scope=local` 結束擴充自己的 session（預設的 global 會連網站一起登出）；改用 token 連線時會清掉舊的 refresh token。
-- popup 改在 `connectionId` 變更時重繪，續期換 token 不會讓清單閃一下。
-- manifest 版本 0.3.0；README、SECURITY #45、CONSUMPTION_SURFACES、TODO 同步。
-
-### 沒做什麼
-
-- 沒有 OAuth／PKCE：Driftread 目前只有密碼登入。
-- 擴充 session 只在瀏覽器關閉時從本機消失；伺服器端的 refresh token 要等登出或到期。
-- 沒在真 Chrome 與真 Supabase 驗證登入流程（沙箱跑不了瀏覽器擴充）；Supabase Auth 的 REST 呼叫依官方 API 形狀寫，部署後要實際登入一次。
-
-### 驗證
-
-- `node --test extension/tests/*.test.js` 72 passed（新增 `sign-in.test.js` 6 個、`options-feedback.test.js` 3 個）
-- `scripts/check_docs.py` 通過
-
-## 階段三一九：升級步驟補上起始來源按鈕與擴充登入的驗收（PR #381，2026-12-23）
-
-### 為什麼
-
-RUNBOOK「從 2026-12-23 上午的版本升級」寫在 #375、#380 之前，部署後的驗收沒有提到後台的「匯入起始來源」與擴充的新登入方式，後者還沒在真 Chrome 驗證過，最需要部署後實際試一次。
-
-### 改了什麼
-
-- RUNBOOK 該段「部署後」加上兩步：目錄很空時按「匯入起始來源」、重新載入擴充並用 Email 登入一次。
-
-### 沒做什麼
-
-- 部署本身仍由使用者決定，這裡只更新文件。
-
-### 驗證
-
-- `scripts/check_docs.py` 通過
-
-## 階段三二〇：個人 RSS 可以產生私人網址，放進一般 RSS 閱讀器訂閱（PR #382，2026-12-23）
-
-### 為什麼
-
-`/me/rss` 需要 Authorization header，Feedly、Inoreader 等閱讀器帶不了，只能在每日閱讀頁下載一次性的檔案（`CONSUMPTION_SURFACES.md` 記為「未實作可放進一般 RSS reader 的永久 token URL」）。私人網址是 RSS 服務常見的做法。
-
-### 改了什麼
-
-- migration `20261223150000_personal_rss_links.sql`：`user_rss_links`（每個帳號一列，只存 token 的 SHA-256），RLS 開啟、沒有 policy，只給 service_role。
-- `routers/consumption.py`：`GET／POST／DELETE /api/me/rss/link`（狀態、產生或換掉、停用）與公開的 `GET /api/rss/personal/{token}`（先檢查格式、查無一律 404、每 IP 每分鐘 30 次、`last_used_at` 最多每小時寫一次）。
-- 前端 `personal-rss-link` 元件放在每日閱讀頁下方：產生後顯示一次網址與「複製」，重新產生先確認舊網址會失效，可停用；切換帳號會清掉畫面上的網址。
-- SECURITY #46、FEATURES、CONSUMPTION_SURFACES、RUNBOOK（升級段落改成五支 migration）。
-
-### 沒做什麼
-
-- 網址不會因為開啟兩步驟驗證或改密碼自動失效，要手動重新產生；被停權的帳號在這條路徑不會被擋（寫在 SECURITY #46 的限制）。
-- 沒有每個來源或資料夾的私人網址，只有一份個人總 RSS。
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2233 passed（新增 5 個測試函式）
-- `ng test` 1036 passed（新增 `personal-rss-link.spec.ts` 4 個）、`ng build` 無 warning
-- `scripts/check_docs.py` 通過
-- 未在正式環境驗證（新 migration 隨下次部署套用）
 
 ## 階段三二一：Angular 升到 21.2.28，修掉 sanitizer 繞過等安全公告（PR #383，2026-12-23）
 
@@ -450,3 +241,29 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 ### 驗證
 
 - `scripts/check_docs.py` 通過
+
+## 階段三三一：私人 RSS 網址的 token 不寫進存取紀錄（PR_TBD，2026-12-23）
+
+### 為什麼
+
+#382 的私人 RSS 網址把 token 放在路徑裡，閱讀器每幾分鐘輪詢一次，nginx 與 uvicorn 的 access log 每次都會記下完整網址。能讀 log 的人就能拿到可用的網址；SECURITY #46 當時把這列為限制。
+
+### 改了什麼
+
+- `backend/log_filters.py`：掛在 `uvicorn.access` logger 的 filter，把 `/api/rss/personal/<token>` 換成 `/api/rss/personal/[redacted]`；`main.py` 啟動時安裝（重複安裝不會掛兩次）。
+- `frontend/nginx.conf`：`/api/rss/personal/` 獨立一個 location，`access_log off`，其餘 proxy 設定與 `/api/` 相同（API 的每 IP 限流依賴 `X-Forwarded-For`）。
+- SECURITY #46 的限制改寫。
+
+### 沒做什麼
+
+- 沒有改用 header 或 query：RSS 閱讀器只能給網址；query 一樣會進 log。
+- 沒在本機跑 `nginx -t`（沙箱沒有 nginx）；新增的 location 照抄既有 `/api/` 區塊的指令。
+
+### 驗證
+
+- backend `pytest` 全部通過（新增 `tests/test_log_filters.py` 3 個）
+- `scripts/check_docs.py` 通過
+
+### 其他
+
+- 跨入新的十位段，階段三一一～三二〇搬到 `changelog-archive/stages-311-320.md`。

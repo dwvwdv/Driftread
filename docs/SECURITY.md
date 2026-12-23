@@ -453,7 +453,7 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 
 - **問題**：RSS 閱讀器不能帶 Authorization header，`/me/rss` 只能登入後下載檔案，無法在一般閱讀器訂閱
 - **修法**：`POST /api/me/rss/link`（需登入，開了兩步驟驗證的帳號要是 aal2）產生 `secrets.token_urlsafe(32)`，`user_rss_links` 只存 SHA-256；網址只在產生當下回傳一次。公開的 `GET /api/rss/personal/{token}` 先檢查 43 字元 base64url 格式才查資料庫，格式不符與查無一律 404，每 IP 每分鐘 30 次；只讀，內容與 `/me/rss` 相同（normal 來源、只有摘要與原文連結），回應帶 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex`、`Referrer-Policy: no-referrer`。每個帳號一條，重新產生在同一列換掉 hash，舊網址立即失效；`DELETE` 停用；刪除帳號時 cascade 刪除。表開 RLS、沒有 policy，anon／authenticated 都沒有權限
-- **限制**：token 在網址路徑裡，會出現在 nginx／API 的存取紀錄與閱讀器的設定中，這是 RSS 私人網址的共同取捨；拿到網址的人能讀這個帳號訂閱來源的最近摘要（看得出訂閱了哪些來源），不能寫入或讀其他資料。網址不會因為之後開啟兩步驟驗證或改密碼而失效，要手動重新產生或停用。被停權的帳號在這條路徑不會被擋（backend 用 service_role 查不到 `auth.users` 狀態）
+- **限制**：token 在網址路徑裡，會出現在閱讀器的設定與使用者自己的網路紀錄中，這是 RSS 私人網址的共同取捨（本站的 nginx 對這條路徑關閉 access log，API 的 uvicorn access log 以 `backend/log_filters.py` 把 token 換成 `[redacted]`）；拿到網址的人能讀這個帳號訂閱來源的最近摘要（看得出訂閱了哪些來源），不能寫入或讀其他資料。網址不會因為之後開啟兩步驟驗證或改密碼而失效，要手動重新產生或停用。被停權的帳號在這條路徑不會被擋（backend 用 service_role 查不到 `auth.users` 狀態）
 - **測試**：`backend/tests/test_consumption.py`（需登入、只存 hash、無 header 讀取只回擁有者的內容、重新產生與停用後舊網址 404、格式不符不查資料庫、限流）；前端 `personal-rss-link.spec.ts`（只在產生後顯示一次、重新產生先確認、切換帳號不顯示上一個帳號的網址）
 
 ## 目前的防線總覽
