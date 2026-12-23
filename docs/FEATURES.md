@@ -691,6 +691,7 @@ DELETE FROM discovery_targets
 | OPML outline 數 | 200 | `routers/opml.py::MAX_OPML_OUTLINES` |
 | OPML 匯入頻率 | 5 個檔案 / 600s / IP | `routers/opml.py::OPML_IMPORTS_PER_WINDOW` |
 | Rate limit | 20 req / 60s / IP / 端點 | `rate_limit.py` |
+| 個人 RSS 私人網址 | 30 req / 60s / IP；`last_used_at` 最多每小時寫一次；每帳號一條 | `routers/consumption.py::personal_rss` |
 | Rate limiter 追蹤上限 | 10,000 clients | `rate_limit.py::MAX_TRACKED_CLIENTS` |
 | 自動封存門檻 | 連續失敗 10 次 | `services/feed_refresh.py::AUTO_ARCHIVE_FAILURE_THRESHOLD`（`routers/admin.py` re-export）|
 | 排程掃描間隔 | 300 秒（`FEED_REFRESH_TICK_SECONDS`）| `services/feed_refresh.py::tick_seconds()` |

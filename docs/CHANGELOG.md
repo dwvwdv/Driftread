@@ -436,3 +436,17 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 
 - `node --test extension/tests/*.test.js` 74 passed（新增設定頁顯示與 `tokenEmail` 測試）
 - `scripts/check_docs.py` 通過
+
+## 階段三三〇：「生效中的限制與門檻」補上私人 RSS 網址的限流（PR #392，2026-12-23）
+
+### 為什麼
+
+#382 的私人 RSS 網址用自己的限流（每 IP 每分鐘 30 次，比預設的 20 次寬，讓閱讀器輪詢不易撞到），但 FEATURES 的限制表沒有列，查限制時會以為是預設值。
+
+### 改了什麼
+
+- `docs/FEATURES.md` 限制表新增一列。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過
