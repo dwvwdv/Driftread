@@ -46,7 +46,7 @@ RSS 2.0、Atom、JSON Feed 1.0／1.1（以 `{` 開頭的內容；`content_html` 
 
 ## 標題、作者與文章網址
 
-來源本身沒有標題時，以網站網址的主機名稱（去掉 `www.`）命名，連網站網址都沒有才是 `Untitled`；`ParsedFeed.has_title` 標出這是替代名稱，OPML 匯入時改用 outline 的名稱。來源標題只在匯入時寫入；仍叫 `Untitled` 的來源在排程抓取成功、feed 已有自己的標題時，會以那個標題更新一次（條件式更新，任何人設定過的標題都不動）。來源的描述與網站網址同理：空白時以 feed 提供的值補上一次（描述轉成純文字、最多 1000 字；網站網址只收 http(s)），已有值的不動。
+來源本身沒有標題時，以網站網址的主機名稱（去掉 `www.`）命名，連網站網址都沒有才是 `Untitled`；`ParsedFeed.has_title` 標出這是替代名稱，OPML 匯入時改用 outline 的名稱。來源標題只在匯入時寫入；仍叫 `Untitled` 的來源在排程抓取成功、feed 已有自己的標題時，會以那個標題更新一次（條件式更新，任何人設定過的標題都不動）。來源描述（RSS／RDF 的 channel `description`、Atom 的 `subtitle`、JSON Feed 的 `description`）在解析時就轉成純文字（確定是 HTML 才去標籤，實體一律解碼、空白收斂），所以各匯入路徑寫入與搜尋索引的都是文字；已經存進資料庫的舊描述不回頭改，前端顯示時另以 `plainText` pipe 處理。來源的描述與網站網址同理：空白時以 feed 提供的值補上一次（最多 1000 字；網站網址只收 http(s)），已有值的不動。
 
 項目的 `<link>`（Atom 的 link `href`）若是相對路徑（`/2024/05/post/`），`_absolute_link()` 以來源的網站網址（RSS 的 channel `<link>`、Atom 的 alternate link）補成絕對網址；只在網站網址是 http(s) 時處理，`<guid>`、Atom `<id>` 與已有 scheme 的網址不動。
 

@@ -9,10 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import html
 import json
 import logging
-import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -177,9 +175,10 @@ def _fill_feed_metadata(db: "Client", feed: dict, parsed) -> None:
     replaced. Best effort, like _name_untitled_feed.
     """
     changes: dict[str, str] = {}
-    description = " ".join((parsed.description or "").split())
+    description = (parsed.description or "").strip()
     if not feed.get("description") and description:
-        changes["description"] = html.unescape(re.sub(r"<[^>]+>", " ", description)).strip()[:1000]
+        # The parser has already turned it into plain text.
+        changes["description"] = description[:1000]
     website = (parsed.website_url or "").strip()
     if not feed.get("website_url") and urlsplit(website).scheme in ("http", "https"):
         changes["website_url"] = website[:2048]

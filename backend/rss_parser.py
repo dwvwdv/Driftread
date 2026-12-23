@@ -132,6 +132,8 @@ class ParsedFeed:
     website_url: str | None = None
     language: str | None = None
     articles: list[ParsedArticle] = field(default_factory=list)
+    # Plain text: sources' descriptions are shown and searched as text, and
+    # plenty of feeds put markup or doubly escaped entities in them.
     # False when `title` is a stand-in (the site's host, or "Untitled")
     # because the feed named itself nothing; a caller holding a better name,
     # such as an OPML outline's, should prefer that.
@@ -409,7 +411,7 @@ def _parse_rss(root: ET.Element) -> ParsedFeed:
         title=_feed_title(_title_text(channel.find("title")), _text(channel.find("link"))),
         has_title=bool(_title_text(channel.find("title"))),
         url=_text(channel.find("link")) or "",
-        description=_text(channel.find("description")),
+        description=_plain_text(_text(channel.find("description"))),
         website_url=_text(channel.find("link")),
         language=_text(channel.find("language")),
     )
@@ -472,7 +474,7 @@ def _parse_rdf(root: ET.Element) -> ParsedFeed:
         title=_feed_title(_title_text(channel.find(_tag(ns, "title"))), website_url),
         has_title=bool(_title_text(channel.find(_tag(ns, "title")))),
         url=website_url or "",
-        description=_text(channel.find(_tag(ns, "description"))),
+        description=_plain_text(_text(channel.find(_tag(ns, "description")))),
         website_url=website_url,
         language=_text(channel.find(_tag(DC_NS, "language"))),
     )
@@ -537,7 +539,7 @@ def _parse_json_feed(text: str) -> ParsedFeed:
         title=_feed_title(_plain_text(_json_str(data.get("title"))), website_url),
         has_title=bool(_plain_text(_json_str(data.get("title")))),
         url=website_url or "",
-        description=_json_str(data.get("description")),
+        description=_plain_text(_json_str(data.get("description"))),
         website_url=website_url,
         language=_json_str(data.get("language")),
     )
@@ -589,7 +591,7 @@ def _parse_atom(root: ET.Element) -> ParsedFeed:
     feed = ParsedFeed(
         title=title,
         url=website_url or "",
-        description=subtitle,
+        description=_plain_text(subtitle),
         website_url=website_url,
         has_title=bool(_title_text(root.find(_tag(ns, "title")))),
     )

@@ -254,3 +254,24 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - 前端 `ng test`（968 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器的剪貼簿權限
+
+## 階段二六三：來源描述在匯入時就存成純文字（PR_TBD，2026-12-23）
+
+### 為什麼
+
+階段二五九讓前端以純文字顯示來源描述，但資料庫裡存的仍是 feed 原樣給的 HTML 與轉義實體：`/search/feeds` 的描述索引收進 `p`、`amp` 這類字，API 與擴充拿到的描述也帶著標籤
+
+### 做了什麼
+
+- `rss_parser.py`：RSS、RSS 1.0、Atom 的 `subtitle` 與 JSON Feed 的來源描述都經過既有的 `_plain_text()`（確定是 HTML 才去標籤、實體解碼、空白收斂）；一般匯入、Auto-discover 匯入、後台匯入、OPML 匯入與評審資料包都拿到純文字
+- `services/feed_refresh.py` 補空白描述時直接用解析好的文字，移除重複的去標籤邏輯與用不到的 `html`／`re` import
+- 測試：解析層覆蓋轉義的 HTML、Atom 的 html subtitle 與本來就是文字的角括號；補描述的測試改用解析後的值
+- CRAWLER_OPERATIONS 補上
+
+### 沒做的事
+
+- 已存進資料庫的舊描述不回頭改：要改就得對 `feeds` 跑 backfill，前端顯示已經處理；空白描述仍由排程抓取補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2132 passed、4 skipped；`scripts/check_docs.py` 通過
