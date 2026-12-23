@@ -387,6 +387,18 @@ ChatGPT 刷新 MCP 工具列表後應有九個工具。先呼叫唯讀 `list_sou
 2. worker log 沒有 `Feed refresh paused`。
 3. 後台「總覽」：每來源文章上限已啟用、文章到期刪除預設停用（沒有設定列時不會自行刪除）、「資料庫容量與維護」顯示兩張表已調整 Autovacuum。
 4. Supabase Dashboard → Database → Advisors 跑一次，確認沒有新的公開存取或缺 grant。
+5. 精簡管線重新開站後 `driftread` 是空的（2026-12-23 查正式庫：0 個來源、0 篇文章），目錄與猜你喜歡會是空白。用倉庫裡的種子補上第一批來源（細節見 [CRAWLER_OPERATIONS](CRAWLER_OPERATIONS.md#中文內容)），`ADMIN_API_KEY` 取自 `.env`：
+
+   ```bash
+   curl -fsS -X POST https://你的網址/api/admin/feeds \
+     -H "X-API-Key: $ADMIN_API_KEY" -H 'Content-Type: application/json' \
+     --data @backend/seeds/chinese_feeds.json
+   curl -fsS -X POST https://你的網址/api/admin/discovery/targets \
+     -H "X-API-Key: $ADMIN_API_KEY" -H 'Content-Type: application/json' \
+     --data @backend/seeds/chinese_targets.json
+   ```
+
+   第一支只寫中繼資料並設為立即到期，worker 下一個 tick 抓第一批文章；第二支是網站種子，仍要探測與審核。兩支都以 URL upsert，重跑不會重複建立。
 
 **回滾**：`20261210000300_lean_pipeline` 之後不能只回退 image，見「精簡管線」的回滾說明。
 

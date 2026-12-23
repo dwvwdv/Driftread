@@ -523,3 +523,19 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - backend `pytest`（含真 PostgreSQL）2144 passed、4 skipped；`scripts/check_docs.py` 通過
 - 未驗證：對實際部署執行（正式環境尚未部署）
+
+## 階段二七八：升級清單補上空庫的第一批來源（PR #340，2026-12-23）
+
+### 為什麼
+
+正式庫在精簡管線重新開站後是空的（2026-12-23 唯讀查詢：0 個來源、0 篇文章）；照 RUNBOOK 升級完，目錄與猜你喜歡會是空白，種子檔與匯入端點只寫在 CRAWLER_OPERATIONS，升級清單沒提
+
+### 做了什麼
+
+- RUNBOOK「從 2026-10 版一次升級到 2026-12 版」的部署後檢查加上第 5 步：用 `backend/seeds/chinese_feeds.json` 與 `chinese_targets.json` 呼叫既有的 `POST /api/admin/feeds`、`POST /api/admin/discovery/targets`，附上 curl 指令與 upsert、立即到期的說明
+- 只改文件，沒有改成開機自動匯入：要不要上線就放這批來源是部署者的決定
+
+### 驗證
+
+- `scripts/check_docs.py` 通過；指令的端點、請求格式與種子檔的欄位已對照 `routers/admin.py`、`models.py`
+- 未驗證：對正式環境執行
