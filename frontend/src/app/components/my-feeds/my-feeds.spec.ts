@@ -1126,6 +1126,27 @@ describe('MyFeeds filter in the URL', () => {
     expect(setup({ sort: 'bogus' }).page.sort()).toBe('added');
   });
 
+  it('opens with the linked name filter and writes typing back without history', () => {
+    const { page, navigate } = setup({ q: 'rust' });
+    expect(page.nameFilter()).toBe('rust');
+    page.setNameFilter('go');
+    expect(page.nameFilter()).toBe('go');
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({
+      queryParams: { q: 'go' },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    page.setNameFilter('  ');
+    expect(navigate.mock.calls.at(-1)?.[1]?.queryParams).toEqual({ q: null });
+  });
+
+  it('clears the name filter when another account signs in', () => {
+    const { page, session, fixture } = setup({ q: 'rust' });
+    session.set({ user: { id: 'user-2' } });
+    fixture.detectChanges();
+    expect(page.nameFilter()).toBe('');
+  });
+
   it('starts a switched-to account unfiltered', () => {
     const { page, session, fixture } = setup({ only: 'duplicates' });
     session.set({ user: { id: 'user-2' } });

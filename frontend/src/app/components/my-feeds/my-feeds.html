@@ -149,8 +149,8 @@
           placeholder="篩選來源名稱或網址"
           maxlength="100"
           [value]="nameFilter()"
-          (input)="nameFilter.set($any($event.target).value)"
-          (keydown.escape)="nameFilter.set('')"
+          (input)="setNameFilter($any($event.target).value)"
+          (keydown.escape)="setNameFilter('')"
         />
       </label>
       <label class="sort">
