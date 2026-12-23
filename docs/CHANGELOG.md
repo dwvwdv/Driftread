@@ -404,3 +404,24 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - 本機以空環境變數 import 四個進入點成功
 - workflow YAML 可解析；新步驟在這個 PR 的 CI 上執行
 - `scripts/check_docs.py` 通過
+
+## 階段三三九：煙霧測試確認私人 RSS 路徑轉到新的 API（PR #401，2026-12-23）
+
+### 為什麼
+
+私人 RSS 在 nginx 有自己的 location（#393，為了不寫存取紀錄）。那段設定錯了，請求會落到前端的 `index.html` 並回 200，閱讀器拿到的是網頁，部署後也沒有任何檢查會發現。
+
+### 改了什麼
+
+- `scripts/smoke_check.py` 多一項：對一個從未發出的 43 字元 token 發 GET，回首頁表示 nginx 沒轉到 API，回 FastAPI 預設的 `Not Found` 表示後端還是沒有這個端點的舊映像，端點自己的 `Not found` 才算通過。
+- `fetch()` 遇到 HTTP 錯誤時也讀回應內容（上限 100 KB），才能分辨這兩種 404；仍然不印出內容。
+- RUNBOOK 第 5 步與升級驗收第 7 步同步更新。
+
+### 沒做什麼
+
+- 未知 token 只會走到格式檢查與一次查詢，不寫入任何資料；這一項仍是唯讀。
+
+### 驗證
+
+- `tests/test_smoke_check.py` 7 passed（新增 1 個）
+- `scripts/check_docs.py` 通過
