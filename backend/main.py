@@ -13,6 +13,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from backfill import run_backfills
 from errors import map_postgrest_error
+import log_filters
 from migrate import run_migrations
 from services.mcp_server import AuthenticatedMCP, reset_transport
 from services.admin_review_mcp import AuthenticatedReviewMCP, reset_review_transport
@@ -43,6 +44,8 @@ from routers import (
 )
 
 logging.basicConfig(level=logging.INFO)
+# Private RSS tokens travel in the URL path; keep them out of the access log.
+log_filters.install()
 
 # Comfortably above the largest legitimate body (the 5 MiB OPML upload cap in
 # routers/opml.py) plus multipart overhead. FastAPI/Starlette buffer a
