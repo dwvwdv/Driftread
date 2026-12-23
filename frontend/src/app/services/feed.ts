@@ -4,8 +4,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { FeedWithArticles, PaginatedFeeds } from '../models';
 
-/** Catalogue order: 最新收錄 (default), 文章最多 or 名稱 (GET /feeds?sort=). */
-export type FeedSort = 'newest' | 'articles' | 'title';
+/** Catalogue order: 最新收錄 (default), 文章最多, 最近有新文章 or 名稱 (GET /feeds?sort=). */
+export type FeedSort = 'newest' | 'articles' | 'updated' | 'title';
 
 @Injectable({ providedIn: 'root' })
 export class FeedService {

@@ -230,3 +230,26 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 ### 驗證
 
 - 兩份歸檔與 master 上的原文 diff 只差相對連結與結尾空行；`scripts/check_docs.py` 通過
+
+## 階段二八二：信息源目錄可以依最近有新文章排序（PR #344，2026-12-23）
+
+### 為什麼
+
+階段二一四加目錄排序時沒做「最近有新文章」，因為 `feeds` 沒有最新文章時間的欄位；正式環境已部署到最新版，可以再加 migration。挑來源時「還有沒有在更新」比收錄時間更有用
+
+### 做了什麼
+
+- migration `20261223100000_feed_latest_article.sql`：`feeds.latest_article_at`，由既有的 statement-level insert trigger 在更新 `article_count` 的同一個 UPDATE 裡寫入收到的最新 `timeline_at`（只往後移，刪文章不改），並回填既有資料；不多一次列寫入
+- `GET /feeds` 回傳 `latest_article_at`，`sort=updated` 依它由新到舊、沒有文章的排最後
+- 前端目錄排序多「最近有新文章」，卡片在文章數旁顯示最新一篇的日期；信息源頁改用這個欄位，舊 API 時退回列表第一篇
+- 測試：真 PostgreSQL 驗證 trigger 寫入、較舊文章不會往回移、刪除不改且計數仍精確；API 排序與欄位；前端卡片與信息源頁
+- FEATURES、RUNBOOK 補上
+
+### 部署
+
+- 新增 1 支 migration，正式環境下次部署由 API 開機自動套用；只加可為 NULL 的欄位，不重寫表
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2147 passed、5 skipped；前端 `ng test`（982 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：正式環境套用

@@ -173,3 +173,27 @@ def test_new_pipeline_functions_are_service_only(pg_database, role):
                 scalar(conn, statement, params)
     with connection(pg_database, 'service_role') as conn:
         assert scalar(conn, 'SELECT driftread.schema_storage_bytes()') > 0
+
+
+def test_insert_trigger_keeps_the_newest_article_time(pg_database):
+    with connection(pg_database, 'service_role') as conn:
+        conn.autocommit = True
+        fid = _feed(conn)
+        assert scalar(conn, 'SELECT latest_article_at FROM driftread.feeds WHERE id=%s', (fid,)) is None
+        rows = _rows('https://latest.example', 2)
+        rows[0]['published_at'] = '2026-12-01T10:00:00Z'
+        rows[1]['published_at'] = '2026-12-03T10:00:00Z'
+        scalar(conn, 'SELECT driftread.ingest_feed_items(%s,%s)', (fid, Json(rows)))
+        newest = scalar(conn, "SELECT latest_article_at = '2026-12-03T10:00:00Z' FROM driftread.feeds WHERE id=%s", (fid,))
+        assert newest is True
+        # An older article arriving later never moves it back.
+        older = _rows('https://latest.example/old', 1)
+        older[0]['published_at'] = '2026-11-01T10:00:00Z'
+        scalar(conn, 'SELECT driftread.ingest_feed_items(%s,%s)', (fid, Json(older)))
+        assert scalar(conn, "SELECT latest_article_at = '2026-12-03T10:00:00Z' FROM driftread.feeds WHERE id=%s", (fid,))
+        # Deletes leave it alone, and the count stays exact.
+        scalar(conn, "DELETE FROM driftread.articles WHERE feed_id=%s AND url=%s RETURNING 1", (fid, 'https://latest.example/1'))
+        assert scalar(conn, "SELECT latest_article_at = '2026-12-03T10:00:00Z' FROM driftread.feeds WHERE id=%s", (fid,))
+        assert _count(conn, fid) == [2, 2]
+        scalar(conn, 'DELETE FROM driftread.feeds WHERE id=%s RETURNING id', (fid,))
+

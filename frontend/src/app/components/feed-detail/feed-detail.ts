@@ -79,6 +79,8 @@ export class FeedDetail implements OnInit {
 
   /** When the newest article landed: how active the source is, at a glance. */
   protected readonly latestAt = computed(() => {
+    const stored = this.feed()?.latest_article_at;
+    if (stored) return stored;
     const first = this.articles()[0];
     return first ? (first.published_at ?? first.fetched_at) : null;
   });
