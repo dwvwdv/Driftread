@@ -44,6 +44,7 @@ describe('AdminCandidates queue paging', () => {
     held = null;
 
     const admin = {
+      reviewQueue: () => of(null),
       recentAdmissions: () => of({ items: [], limit: 10 }),
       latestSourceReviews: () => of({ items: [] }),
       listCandidates: (p: number, size: number) => {
@@ -287,6 +288,7 @@ describe('AdminCandidates source review', () => {
     const calls = { request: 0, retry: 0, resolve: [] as string[], read: 0 };
     const admin = {
       recentAdmissions: () => of({ items: [], limit: 10 }),
+      reviewQueue: () => of(null),
       listCandidates: () => of({ items: [candidate(1)], total: 1, page: 1, page_size: 20 }),
       latestSourceReviews: () => {
         calls.read++;
@@ -1239,6 +1241,7 @@ describe('AdminCandidates manual decision conflicts', () => {
           {
             provide: AdminService,
             useValue: {
+              reviewQueue: () => of(null),
               listCandidates: () =>
                 of({
                   items: ++reads === 1 ? [candidate(1)] : [],
@@ -1275,4 +1278,55 @@ describe('AdminCandidates manual decision conflicts', () => {
       expect(notices).toEqual([]);
     },
   );
+
+  it('shows each tab with its total and keeps the AI metrics folded under the reason', async () => {
+    const review = {
+      id: 'review-1',
+      candidate_id: 'candidate-1',
+      engine: 'jev',
+      model: 'jev-1.13.0',
+      status: 'awaiting_human',
+      result: {
+        decision: 'accept',
+        confidence: 0.95,
+        rationale: '內容具資訊價值',
+        reason_codes: ['informative'],
+        dimensions: { quality: 0.9, spam_probability: 0.01, relevance: 0.8 },
+      },
+      created_at: '2026-12-23T00:00:00Z',
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [AdminCandidates],
+      providers: [
+        provideRouter([]),
+        {
+          provide: AdminService,
+          useValue: {
+            reviewQueue: () => of({ pending: 44, awaiting: 3, held: 5 }),
+            listCandidates: () => of({ items: [candidate(1)], total: 1, page: 1, page_size: 20 }),
+            latestSourceReviews: () => of({ items: [{ ...review, candidate_id: candidate(1).id }] }),
+            recentAdmissions: () => of({ items: [], limit: 10 }),
+          },
+        },
+        { provide: ConfirmService, useValue: { ask: () => Promise.resolve(true) } },
+        { provide: ToastService, useValue: { info: () => {}, warning: () => {}, success: () => {} } },
+      ],
+    });
+    const fixture = TestBed.createComponent(AdminCandidates);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    const tabs = Array.from(element.querySelectorAll('.status-tabs button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(tabs).toEqual(['待審核（44）', '待複審（3）', '已保留（5）']);
+    const details = element.querySelector('details.review-details') as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(details.querySelector('.metrics')).not.toBeNull();
+    expect(element.querySelector('.rationale')?.textContent).toContain('內容具資訊價值');
+    expect(element.querySelector('.rationale')?.closest('details')).toBeNull();
+  });
 });

@@ -53,7 +53,7 @@
       [attr.aria-pressed]="status() === 'pending'"
       (click)="changeStatus('pending')"
     >
-      待審核
+      {{ tabLabel('待審核', 'pending') }}
     </button>
     <button
       type="button"
@@ -63,7 +63,7 @@
       [attr.aria-pressed]="status() === 'awaiting_human'"
       (click)="changeStatus('awaiting_human')"
     >
-      待複審
+      {{ tabLabel('待複審', 'awaiting') }}
     </button>
     <button
       type="button"
@@ -73,7 +73,7 @@
       [attr.aria-pressed]="status() === 'held'"
       (click)="changeStatus('held')"
     >
-      已保留
+      {{ tabLabel('已保留', 'held') }}
     </button>
   </div>
   <label class="ob-checkbox"
@@ -256,24 +256,6 @@
                   ) {
                     <p class="secondary">原始 AI 結果 · 已有人工決定，以下保留評審依據。</p>
                   }
-                  <dl class="metrics">
-                    <div>
-                      <dt>信心</dt>
-                      <dd>{{ percent(result.confidence) }}%</dd>
-                    </div>
-                    <div>
-                      <dt>品質</dt>
-                      <dd>{{ percent(result.dimensions.quality) }}%</dd>
-                    </div>
-                    <div>
-                      <dt>垃圾機率</dt>
-                      <dd>{{ percent(result.dimensions.spam_probability) }}%</dd>
-                    </div>
-                    <div>
-                      <dt>相關性</dt>
-                      <dd>{{ percent(result.dimensions.relevance) }}%</dd>
-                    </div>
-                  </dl>
                   <div class="rationale">
                     <strong>{{ review.engine === 'jev' ? '規則說明' : '評審理由' }}</strong>
                     <p>
@@ -285,13 +267,35 @@
                       }}
                     </p>
                   </div>
-                  @if (result.reason_codes.length) {
-                    <div class="reason-codes" aria-label="判斷依據">
-                      @for (code of result.reason_codes; track $index) {
-                        <span class="ob-chip">{{ reasonLabel(code) }}</span>
-                      }
-                    </div>
-                  }
+                  <!-- Numbers and codes back the decision up; most reviews need only the reason above. -->
+                  <details class="review-details">
+                    <summary>評審指標與依據</summary>
+                    <dl class="metrics">
+                      <div>
+                        <dt>信心</dt>
+                        <dd>{{ percent(result.confidence) }}%</dd>
+                      </div>
+                      <div>
+                        <dt>品質</dt>
+                        <dd>{{ percent(result.dimensions.quality) }}%</dd>
+                      </div>
+                      <div>
+                        <dt>垃圾機率</dt>
+                        <dd>{{ percent(result.dimensions.spam_probability) }}%</dd>
+                      </div>
+                      <div>
+                        <dt>相關性</dt>
+                        <dd>{{ percent(result.dimensions.relevance) }}%</dd>
+                      </div>
+                    </dl>
+                    @if (result.reason_codes.length) {
+                      <div class="reason-codes" aria-label="判斷依據">
+                        @for (code of result.reason_codes; track $index) {
+                          <span class="ob-chip">{{ reasonLabel(code) }}</span>
+                        }
+                      </div>
+                    }
+                  </details>
                 } @else {
                   <p>
                     {{

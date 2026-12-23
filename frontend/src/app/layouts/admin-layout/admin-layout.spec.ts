@@ -45,7 +45,7 @@ describe('AdminLayout navigation', () => {
   });
 
   it('shows the review queue count on the candidates link without adding to its name visibly', async () => {
-    const element = render(() => of({ pending: 44, awaiting: 3 }));
+    const element = render(() => of({ pending: 44, awaiting: 3, held: 0 }));
     await TestBed.inject(Router).navigateByUrl('/');
     TestBed.tick();
     const link = Array.from(element.querySelectorAll('.items a')).find((a) =>
@@ -57,7 +57,7 @@ describe('AdminLayout navigation', () => {
   });
 
   it('shows no badge when the queue is empty or cannot be read', async () => {
-    for (const counts of [{ pending: 0, awaiting: 0 }, null]) {
+    for (const counts of [{ pending: 0, awaiting: 0, held: 2 }, null]) {
       TestBed.resetTestingModule();
       const element = render(() => of(counts));
       await TestBed.inject(Router).navigateByUrl('/');
