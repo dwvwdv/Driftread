@@ -309,7 +309,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；前端 `ng test`（986 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
 
-## 階段二八六：唯讀 MCP 的訂閱清單帶上最新一篇的時間（PR_TBD，2026-12-23）
+## 階段二八六：唯讀 MCP 的訂閱清單帶上最新一篇的時間（PR #348，2026-12-23）
 
 ### 為什麼
 
