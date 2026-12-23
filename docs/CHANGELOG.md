@@ -556,3 +556,20 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - 前端 `ng test`（981 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二八〇：env.js 不再把金鑰印兩次，RUNBOOK 記下正式網址（PR #342，2026-12-23）
+
+### 為什麼
+
+2026-12-23 部署後檢查正式站的 `env.js`：範本開頭的註解裡也寫了 `${SUPABASE_URL}`／`${SUPABASE_ANON_KEY}`，envsubst 連註解一起替換，anon key 在檔案裡出現兩次；註解裡的破折號在 nginx 沒有帶 charset 時顯示成亂碼。anon key 本來就是公開的，不是外洩，但檔案內容與註解的說法不符
+
+### 做了什麼
+
+- `frontend/env.template.js` 的註解改成純 ASCII、不含任何占位符，並寫明原因
+- `backend/tests/test_frontend_env_guard.py` 新增：渲染後金鑰只出現一次、整份是 ASCII（需要 envsubst，CI 有）
+- RUNBOOK 的「前提」記下正式網址與部署日期，一般部署第 5 步的煙霧測試填入正式網址
+
+### 驗證
+
+- backend 相關測試通過（envsubst 的案例在本機略過、CI 執行）；以等效的字串替換確認渲染結果金鑰只出現一次且為 ASCII；`scripts/check_docs.py` 通過
+- 正式站在 2026-12-23 以瀏覽器確認 `/api/health`、`/api/feeds`、`/api/search/articles` 與首頁正常；沙箱的網路不允許直接連線正式網址，`smoke_check.py` 未能從這裡執行

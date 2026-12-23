@@ -57,3 +57,15 @@ def test_renders_browser_keys(tmp_path, key):
     rendered = (tmp_path / "env.js").read_text()
     assert "https://abc.supabase.co" in rendered
     assert f"supabaseAnonKey: '{key}'" in rendered
+
+
+@pytest.mark.skipif(shutil.which("envsubst") is None, reason="envsubst (gettext) not installed")
+def test_rendered_env_js_names_the_key_once_and_is_ascii(tmp_path):
+    key = _jwt("anon")
+    assert _render(tmp_path, key).returncode == 0
+    rendered = (tmp_path / "env.js").read_text(encoding="utf-8")
+    # The template's comment used to carry the placeholders too, so the key
+    # was printed twice, and an em dash showed as mojibake without a charset.
+    assert rendered.count(key) == 1
+    assert rendered.isascii()
+
