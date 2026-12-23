@@ -138,7 +138,12 @@
           </ul>
         }
 
-        <p class="count">{{ feed.article_count }} 篇文章</p>
+        <p class="count">
+          {{ feed.article_count }} 篇文章
+          @if (health().get(feed.id); as h) {
+            <span class="ob-chip ob-chip--warning health" [title]="h.detail">{{ h.label }}</span>
+          }
+        </p>
       </li>
     }
   </ul>
