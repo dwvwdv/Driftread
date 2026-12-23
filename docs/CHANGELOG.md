@@ -300,3 +300,23 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 
 - backend `pytest`（含真 PostgreSQL）2173 passed、5 skipped；前端 `ng test` 990 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用 migration（部署由使用者決定）
+
+## 階段二九四：標題裡的 Go 樣板錯誤字樣不再顯示（PR_TBD，2026-12-23）
+
+### 為什麼
+
+正式環境的待審核候選出現「Ryan Prior%!s(<nil>)%!s(<nil>)」：網站的 Go 樣板少了欄位，把格式錯誤印進 feed 標題。同一份 feed 的文章標題也可能帶著，進了目錄就一直顯示
+
+### 做了什麼
+
+- `rss_parser.py` 的 `_plain_text()` 解碼實體後去掉 `_FORMAT_ERROR_RE` 比對到的字樣：`%!` 加上可選的動詞字母，後面接 `(<nil>)`、`(MISSING)`、`(NOVERB)`、`(BAD…)` 或 `(EXTRA …)`；只比對 Go 實際會印的這幾種，「100%! sure (really)」這類一般文字不受影響
+- 標題、摘要與來源描述都經過 `_plain_text()`，探測候選的標題也來自同一個解析結果
+- CRAWLER_OPERATIONS 補上一句
+
+### 沒做什麼
+
+- 不改已經入庫的標題與候選；文章下次重抓時依既有規則以新標題更新
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2174 passed、5 skipped；`scripts/check_docs.py` 通過

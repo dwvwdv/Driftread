@@ -964,3 +964,15 @@ def test_podcast_link_names_the_episode_length(duration, label):
         '<enclosure url="https://p.example/1.mp3" type="audio/mpeg"/></item></channel></rss>'
     )
     assert f">{label}</a>" in parse_feed(rss).articles[0].content
+
+
+def test_go_template_errors_are_dropped_from_titles():
+    rss = (
+        '<rss version="2.0"><channel><title>Ryan Prior%!s(&lt;nil&gt;)%!s(&lt;nil&gt;)</title>'
+        '<item><title>Post %!d(MISSING) one</title><link>https://r.example/1</link></item>'
+        '<item><title>100%! sure (really)</title><link>https://r.example/2</link></item>'
+        '</channel></rss>'
+    )
+    feed = parse_feed(rss)
+    assert feed.title == "Ryan Prior"
+    assert [a.title for a in feed.articles] == ["Post one", "100%! sure (really)"]
