@@ -332,6 +332,25 @@ describe('Search', () => {
     expect(root.querySelector('ob-list-row [rowMeta]')?.textContent).toContain('已訂閱');
   });
 
+  it('shows a source result\'s newest article date and flags one that keeps failing', () => {
+    const p = setup();
+    p.query = 'rust';
+    p.submit();
+    p.onTab(1);
+    feedResponses[0].next(
+      resultPage([
+        { ...feedResult(1), article_count: 3, latest_article_at: '2026-12-20T10:00:00Z' },
+        { ...feedResult(2), article_count: 3, last_ok_at: null, last_fetch_result: { outcome: 'http_error', at: '2026-12-22T00:00:00Z' } },
+      ]),
+    );
+    detect();
+    const lines = Array.from(root.querySelectorAll('ob-list-row [rowLines] > span:first-child')).map((el) =>
+      el.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(lines[0]).toContain('最新 2026-12-20');
+    expect(lines[1]).toContain('抓取失敗');
+  });
+
   it('does not re-fetch the feeds tab a second time for the same query and filter', () => {
     const p = setup();
     p.query = 'rust';

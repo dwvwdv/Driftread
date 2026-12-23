@@ -287,3 +287,24 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - 前端 `ng test`（985 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二八五：搜尋的來源結果顯示最新一篇與抓取狀態（PR #347，2026-12-23）
+
+### 為什麼
+
+目錄、信息源頁、猜你喜歡與我的訂閱都會顯示最新一篇的日期與「抓取失敗」「近期沒有新文章」，搜尋頁的來源結果是另一個訂閱入口，卻什麼都看不到：`search_feeds()` 的回傳欄位是固定的，沒有這些資料
+
+### 做了什麼
+
+- `routers/search.py`：取得一頁來源結果後，以一次 `feeds` 的 `.in_("id", …)` 查詢補上 `latest_article_at`、`last_ok_at`、`last_fetch_result`（一頁最多 100 筆）；查詢失敗時照常回傳結果，只是沒有這三個欄位
+- 前端搜尋頁的來源結果顯示「最新 YYYY-MM-DD」與既有的 warning chip；`subscriptionHealth()` 的參數改成只要求它讀的欄位（`HealthInput`），搜尋結果沒有 `archived_at` 也能用
+- 測試：API 補上欄位、查詢失敗時仍回應；前端日期與標示；FEATURES 補上
+
+### 沒做的事
+
+- 沒有改 `search_feeds()` 的回傳型別：改了之後，ledger 清空重跑時較舊的 migration 以 `CREATE OR REPLACE` 定義原本的型別會失敗（`backend/tests` 的重跑測試擋下），而舊 migration 不能修改，所以改成多一次有界查詢
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；前端 `ng test`（986 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
+- 未驗證：實際瀏覽器畫面

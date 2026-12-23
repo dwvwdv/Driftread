@@ -191,6 +191,12 @@
                   ・ {{ row.feed.language }}
                 }
                 ・ {{ row.feed.article_count }} 篇文章
+                @if (row.feed.latest_article_at) {
+                  ・ 最新 {{ row.feed.latest_article_at | date: 'yyyy-MM-dd' }}
+                }
+                @if (row.health; as h) {
+                  <span class="ob-chip ob-chip--warning health" [title]="h.detail">{{ h.label }}</span>
+                }
               </span>
               @if (row.segments.length) {
                 <!-- Matches wrapped by interpolation, never [innerHTML]. -->

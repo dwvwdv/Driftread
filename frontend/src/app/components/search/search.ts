@@ -58,6 +58,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * when they happen to be signed in, since the auth interceptor attaches a
  * bearer token to every request regardless.
  */
+import { subscriptionHealth } from '../../shared/subscription-health';
 @Component({
   selector: 'app-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -165,6 +166,7 @@ export class Search {
       titleSegments: markTerms(feed.title, this.terms()),
       preview: stripHtml(feed.snippet ?? feed.description),
       segments: highlightSegments(feed.snippet),
+      health: subscriptionHealth(feed),
     })),
   );
   private feedCursor = signal<string | null>(null);

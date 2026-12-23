@@ -155,6 +155,10 @@ export interface FeedSearchResult {
   article_count: number;
   created_at: string;
   rank: number;
+  /** Activity, as in the catalogue; absent from an older API. */
+  latest_article_at?: string | null;
+  last_ok_at?: string | null;
+  last_fetch_result?: Feed['last_fetch_result'];
 }
 
 export interface PaginatedFeedSearchResults {
