@@ -233,8 +233,8 @@ Driftread 的開發順序以「發現來源 → 訂閱 → 持續閱讀 → 回�
       `GET /feeds/categories`／新增的 `GET /feeds/languages`（migration 014），不是寫死清單）
 - [ ] 使用受控 category/tag vocabulary，處理同義詞、大小寫與多語標籤。
       （大小寫與全半形重複已在寫入時合併：`services/discovery_candidates.py` 的 `normalize_tags()`；
-      分類可在後台「信息源管理 → 分類整理」手動改名合併（`/admin/feeds/categories*`），收錄時也會提示既有分類；
-      標籤的同義詞與多語仍未處理）
+      分類與標籤可在後台「信息源管理」頁尾的「分類整理」「標籤整理」手動改名合併（`/admin/feeds/categories*`、
+      `/admin/feeds/tags*`），收錄時也會提示既有分類；自動的同義詞對應仍未做）
 - [ ] 清楚區分來源標籤、使用者自訂資料夾與推薦偏好，避免三者混用。
 
 ### 推薦回饋持久化

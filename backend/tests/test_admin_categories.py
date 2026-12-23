@@ -52,3 +52,29 @@ def test_an_empty_target_clears_the_category(client):
     _use(c, fake)
     assert c.post("/api/admin/feeds/categories/rename", json={"from": "生活", "to": ""}, headers=KEY).json() == {"updated": 1}
     assert fake.rows("feeds")[4]["category"] is None
+
+
+def _tagged():
+    return FakeDB(feeds=[
+        {"id": "1", "tags": ["AI", "開發"]}, {"id": "2", "tags": ["人工智慧", "AI"]},
+        {"id": "3", "tags": ["人工智慧"]}, {"id": "4", "tags": []},
+    ])
+
+
+def test_tag_counts_and_merge_keep_one_copy_per_source(client):
+    c, _ = client
+    fake = _tagged()
+    _use(c, fake)
+    assert c.get("/api/admin/feeds/tags", headers=KEY).json()["items"] == [
+        {"tag": "AI", "count": 2}, {"tag": "人工智慧", "count": 2}, {"tag": "開發", "count": 1},
+    ]
+    assert c.post("/api/admin/feeds/tags/rename", json={"from": "人工智慧", "to": "AI"}, headers=KEY).json() == {"updated": 2}
+    assert [r["tags"] for r in fake.rows("feeds")] == [["AI", "開發"], ["AI"], ["AI"], []]
+
+
+def test_an_empty_tag_target_removes_the_tag(client):
+    c, _ = client
+    fake = _tagged()
+    _use(c, fake)
+    assert c.post("/api/admin/feeds/tags/rename", json={"from": "開發", "to": ""}, headers=KEY).json() == {"updated": 1}
+    assert fake.rows("feeds")[0]["tags"] == ["AI"]

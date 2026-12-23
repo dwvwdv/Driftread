@@ -319,3 +319,24 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - backend `pytest` 全部通過（新增 `tests/test_admin_categories.py` 4 個）
 - `ng test` 1041 passed（新增 `admin-categories.spec.ts` 3 個）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三三五：後台也能整理標籤（PR_TBD，2026-12-23）
+
+### 為什麼
+
+#396 只處理分類。標籤一樣是自由輸入，「AI」「人工智慧」會同時存在，前台的標籤篩選同樣分散；寫入時的 `normalize_tags()` 只合併大小寫與全半形。
+
+### 改了什麼
+
+- `GET /api/admin/feeds/tags` 與 `POST /api/admin/feeds/tags/rename`：逐一更新含該標籤的來源，改名後再經 `normalize_tags()`，合併時每個來源只留一份；留空移除該標籤。
+- 「分類整理」元件改成可用於分類或標籤，信息源管理頁尾多一個「標籤整理」。
+
+### 沒做什麼
+
+- 標籤改名是逐筆更新（PostgREST 無法直接做陣列取代），自架規模的目錄沒問題；沒有新增 migration。
+
+### 驗證
+
+- backend `pytest` 通過（`tests/test_admin_categories.py` 新增 2 個）
+- `ng test` 1042 passed、`ng build` 無 warning
+- `scripts/check_docs.py` 通過

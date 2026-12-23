@@ -382,6 +382,8 @@ pending 候選的 `referring_feed_count`，所以這個門檻對「事後累積�
 | PATCH | `/admin/feeds/{feed_id}/unarchive` | 解除封存 |
 | GET | `/admin/feeds/categories` | 所有來源（含已封存）的分類與各自的來源數，多的排前面 |
 | POST | `/admin/feeds/categories/rename` | `{from, to}` 把某個分類在所有來源改名；改成既有名稱即合併，`to` 留空清除分類。回 `{updated}` |
+| GET | `/admin/feeds/tags` | 所有來源（含已封存）的標籤與各自的來源數 |
+| POST | `/admin/feeds/tags/rename` | `{from, to}` 把某個標籤在所有來源改名；改成既有標籤即合併（每個來源只留一份），`to` 留空移除標籤。回 `{updated}` |
 | GET | `/admin/feeds/unhealthy` | 健康度低於門檻的 feed，差的排前面。`threshold` 預設 50、`limit` 預設 200（上限 1000） |
 | GET | `/admin/feeds/archived` | 已封存的 feed，`limit` 預設 200（上限 1000） |
 | PATCH | `/admin/feeds/{feed_id}/source` | 更新來源角色、signal_group、first_party、正文政策與文章上限覆寫 `article_cap`（100–100000，明確 null 改回全域設定）；回傳管理用來源資料；見 [SOURCE_MODEL.md](SOURCE_MODEL.md) |
