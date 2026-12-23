@@ -276,7 +276,7 @@ OPML 匯入建立新來源時以 feed 自己的標題為準（outline 名稱可�
 
 - backend `pytest`（含真 PostgreSQL）2132 passed、4 skipped；`scripts/check_docs.py` 通過
 
-## 階段二六四：擴充在網頁沒宣告 feed 時可以請伺服器探測（PR_TBD，2026-12-23）
+## 階段二六四：擴充在網頁沒宣告 feed 時可以請伺服器探測（PR #326，2026-12-23）
 
 ### 為什麼
 
