@@ -301,7 +301,7 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 - backend `pytest`（含真 PostgreSQL）2173 passed、5 skipped；前端 `ng test` 990 passed、`ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：正式環境套用 migration（部署由使用者決定）
 
-## 階段二九四：標題裡的 Go 樣板錯誤字樣不再顯示（PR_TBD，2026-12-23）
+## 階段二九四：標題裡的 Go 樣板錯誤字樣不再顯示（PR #356，2026-12-23）
 
 ### 為什麼
 
