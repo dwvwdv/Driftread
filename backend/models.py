@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 ParticipationMode = Literal["normal", "signal_only", "private"]
@@ -711,3 +711,13 @@ class DiscoveryStats(BaseModel):
     candidates_rejected: int = 0
     candidates_imported: int = 0
     sources_enabled: int = 0
+
+
+class CategoryRename(BaseModel):
+    """POST /admin/feeds/categories/rename. `from` is a Python keyword, so the
+    field is `from_` with the JSON name `from`."""
+    model_config = ConfigDict(populate_by_name=True)
+
+    from_: str = Field(alias="from", min_length=1, max_length=100)
+    to: str = Field(default="", max_length=100)
+

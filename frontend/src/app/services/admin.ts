@@ -658,6 +658,16 @@ export class AdminService {
     );
   }
 
+  /** Every category spelling on the catalogue (archived sources included). */
+  categoryCounts(): Observable<{ items: { category: string; count: number }[] }> {
+    return this.get('/admin/feeds/categories', '讀取分類失敗');
+  }
+
+  /** Rename one category on every source; onto an existing one merges them. */
+  renameCategory(from: string, to: string): Observable<{ updated: number }> {
+    return this.post('/admin/feeds/categories/rename', { from, to }, '分類改名失敗');
+  }
+
   // ── Plumbing ──────────────────────────────────────────────────────────────
 
   private get<T>(path: string, context: string, params?: HttpParams): Observable<T> {

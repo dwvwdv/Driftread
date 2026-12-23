@@ -296,3 +296,26 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 
 - `ng test` 1038 passed（新增按鈕捲動測試）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三三四：後台可以整理分類，把同一主題的不同寫法合併（PR #396，2026-12-23）
+
+### 為什麼
+
+分類是自由輸入（匯入、收錄、來源編輯各打一次），「科技」「Technology」「技術」很容易同時存在，前台的分類篩選就會分散成好幾個選項。#384 讓收錄時看得到既有分類，但已經分散的分類沒有辦法整理。
+
+### 改了什麼
+
+- `GET /api/admin/feeds/categories`：所有來源（含已封存，避免恢復後舊寫法又出現）的分類與來源數。
+- `POST /api/admin/feeds/categories/rename`：`{from, to}`，`to` 經同一套第三方文字清理；改成既有名稱就是合併，留空清除分類。
+- 後台「信息源管理」頁尾新增可展開的「分類整理」：打開才讀取，每個分類一列，可輸入新名稱（有既有分類的提示），套用前確認並說明會不會合併。
+- FEATURES API 表、TODO 受控 vocabulary 項目的進度。
+
+### 沒做什麼
+
+- 標籤（tags）沒有整理工具；同義詞自動對應仍未做。
+
+### 驗證
+
+- backend `pytest` 全部通過（新增 `tests/test_admin_categories.py` 4 個）
+- `ng test` 1041 passed（新增 `admin-categories.spec.ts` 3 個）、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
