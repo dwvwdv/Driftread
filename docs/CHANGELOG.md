@@ -325,7 +325,7 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 - backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；`scripts/check_docs.py` 通過
 - 未驗證：實際 MCP 用戶端（ChatGPT／Claude）呼叫
 
-## 階段二八七：podcast 的音檔附件在文章頁變成可以點的連結（PR_TBD，2026-12-23）
+## 階段二八七：podcast 的音檔附件在文章頁變成可以點的連結（PR #349，2026-12-23）
 
 ### 為什麼
 
