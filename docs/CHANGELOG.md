@@ -377,3 +377,28 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - 前端 `ng test` 994 passed、`ng build` 通過；`scripts/check_docs.py` 通過
+
+## 階段二九八：搜尋不分繁簡（PR #360，2026-12-23）
+
+### 為什麼
+
+讀者用繁體輸入，但不少中文來源是簡體：正式環境唯一的來源「阮一峰的网络日志」整份都是簡體，搜「半導體」「密碼學」什麼都找不到，只有改打簡體才行
+
+### 做了什麼
+
+- migration `20261223130000_cjk_fold_search.sql`：新增 `driftread.cjk_fold()`（`translate()`，一個繁體字換一個簡體字），`search_document()` 先 fold 再切二元詞，並照 `20261222130000_search_title_weight` 的作法 drop／加回 `articles`、`feeds` 的 `search_vector`、重建 index 與 `article_publications` view；結尾 `NOTIFY pgrst`
+- `services/cjk_fold_data.py`：字表，取自 OpenCC（Apache License 2.0）的 `TSCharacters` 合成 `TWVariantsRev`，每字取第一個候選，約 4100 字；檔頭記來源與授權
+- `services/search_text.py`：新增 `cjk_fold()`；`websearch_query()` 先 fold；`cjk_snippet()` 在 fold 後的文字找詞、在原文標示（一字換一字，位置相同），繁體查詢會在簡體摘要上標出命中
+- 測試：fold 的單元測試、snippet 跨繁簡標示；真 PostgreSQL 比對整張字表的 SQL 與 Python 結果，繁體查詢找到簡體文章、異體字「臺」也能 fold；既有查詢改寫的期待值改成 fold 後的形式
+- FEATURES（全文搜尋的繁簡段落與已知限制）、RUNBOOK（部署與回滾）
+
+### 沒做什麼
+
+- 只換字、不換詞：「軟體」找不到「软件」、「資訊」找不到「信息」。詞彙轉換要詞典與斷詞，SQL 端做不到一致的規則，留待之後評估
+- 前端的標題標示不 fold：字表放進前端 bundle 約 8 KB，換來的只是簡體標題上的標示
+- 一對多的字（「乾」「幹」→「干」）可能多出不相關的命中，接受
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2186 passed、5 skipped；`scripts/check_docs.py` 通過
+- 未驗證：正式環境套用 migration（部署由使用者決定）

@@ -174,7 +174,7 @@ def test_cjk_query_is_rewritten_for_the_bigram_index(client, path):
     mock_db.rpc.return_value.execute.return_value = MagicMock(data=[])
     resp = c.get(path, params={"q": "半導體"})
     assert resp.status_code == 200
-    assert mock_db.rpc.call_args[0][1]["p_query"] == ' "半導 導體" '
+    assert mock_db.rpc.call_args[0][1]["p_query"] == ' "半导 导体" '  # folded to Simplified, like the index
 
 
 def test_cjk_results_get_a_marked_snippet_around_the_match(client):
