@@ -141,7 +141,7 @@ Jev 使用官方固定 API endpoint，問題拆分為品質、主題相關性與
 
 清單 offset 會隨評審完成而移動；每批處理後從 offset=0 重讀，避免跳過候選。ready 清單也包含租約過期、仍可重領的任務。一般業務錯誤回 MCP `isError=true`，結構化碼包含 `NOT_FOUND`、`FORBIDDEN`、`REVIEW_CONFLICT`、`UNAVAILABLE`，不必解析自然語言；格式錯誤仍由 SDK 驗證。批次以逐筆 `ok`／狀態碼區分業務結果，重試失敗項目即可。
 
-評審者身分由伺服器指定，不相信模型或客戶端傳入的引擎名稱。專用 key 不能處理人工 resolve、解除人工覆寫或變更設定。Browser REST 走後台管理 session（管理員帳號＋驗證器代碼）；原有腳本管理 key 的 API 契約保留，詳見 [部署手冊](RUNBOOK.md#後台-telegram-兩步驟驗證)。
+評審者身分由伺服器指定，不相信模型或客戶端傳入的引擎名稱。專用 key 不能處理人工 resolve、解除人工覆寫或變更設定。Browser REST 走後台管理 session（管理員帳號＋驗證器代碼）；原有腳本管理 key 的 API 契約保留，詳見 [部署手冊](RUNBOOK.md#後台改用帳號自己的兩步驟驗證pr-367)。
 
 ### ChatGPT Web OAuth（#100）
 

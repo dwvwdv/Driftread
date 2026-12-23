@@ -343,3 +343,22 @@
 - `pytest tests/test_admin_discovery.py` 77 passed（新增狀態與「只用內建檔案」的測試，並納入 API key 檢查的參數化）
 - `ng test` 1032 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三一四：待辦與來源評審文件改指向新的後台兩步驟驗證（PR #376，2026-12-23）
+
+### 為什麼
+
+#367 起後台改用帳號自己的驗證器代碼，但 `TODO.md` 的部署驗收項目還要求確認 Telegram 收件，`SOURCE_REVIEW.md` 也連到已標為舊做法的 RUNBOOK 段落，照著做會驗收一個已經移除的流程。
+
+### 改了什麼
+
+- `TODO.md`：註明 Telegram OTP 已由 #366／#367 取代；部署驗收項目改成驗證器代碼、前台入口與管理員名單，連到 RUNBOOK 新段落。
+- `SOURCE_REVIEW.md` 的部署手冊連結改指向新段落。
+
+### 沒做什麼
+
+- RUNBOOK 的舊 Telegram 段落保留（已標註舊做法，給還在舊版的部署對照）；`manage_login_state` 表也還留著。
+
+### 驗證
+
+- `scripts/check_docs.py` 通過
