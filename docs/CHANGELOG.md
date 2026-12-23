@@ -320,7 +320,7 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 - `ng test` 1041 passed（新增 `admin-categories.spec.ts` 3 個）、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
 
-## 階段三三五：後台也能整理標籤（PR_TBD，2026-12-23）
+## 階段三三五：後台也能整理標籤（PR #397，2026-12-23）
 
 ### 為什麼
 
