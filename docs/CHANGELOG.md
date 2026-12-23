@@ -402,3 +402,22 @@
 
 - `ng test` 1032 passed、`ng build` 無 warning
 - `scripts/check_docs.py` 通過
+
+## 階段三一七：分頁標籤列旁邊不再出現垂直捲軸（PR_TBD，2026-12-23）
+
+### 為什麼
+
+正式站搜尋頁的「文章／來源」分頁列右側多了一條小的垂直捲軸。`ob-tabs` 的標籤用負 margin 壓在列的底線上，往下溢出 1px；`overflow-x: auto` 會讓 `overflow-y` 也變成 `auto`，瀏覽器就畫出垂直捲軸。所有用 `ob-tabs` 的頁面（搜尋、收藏、後台候選等）都一樣。
+
+### 改了什麼
+
+- `ui/tabs/tabs.ts`：底線改用 inset `box-shadow`，標籤不再用負 margin，並明確設 `overflow-y: hidden`。選中標籤的強調線照樣蓋在底線上，標籤多時仍可橫向捲動。
+
+### 沒做什麼
+
+- 沒有本機截圖驗證（沙箱沒有瀏覽器可開本機頁面）；問題是在正式站 500px 截圖確認的，部署後再看一次。
+
+### 驗證
+
+- `ng test` 1032 passed、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
