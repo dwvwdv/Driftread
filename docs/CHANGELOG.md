@@ -425,3 +425,26 @@ README 的「主要功能」還寫著可以註冊，沒提到兩步驟驗證、�
 
 - `tests/test_smoke_check.py` 7 passed（新增 1 個）
 - `scripts/check_docs.py` 通過
+
+## 階段三四〇：前端開發工具依賴更新，正式 bundle 的套件弱點歸零（PR_TBD，2026-12-23）
+
+### 為什麼
+
+`npm audit` 從早上的 1 筆增加到 41 筆（含 3 筆 critical），全是建置與測試工具（`tar`、`cross-spawn`、`proxy-addr`、`hono`、`vitest` 等），另有 `--omit=dev` 仍算進來的 `parse5`（`@angular/cdk` 的依賴）。這些不進使用者下載的 bundle，但會在 CI 與開發機上執行。
+
+### 改了什麼
+
+- 用 npm 11 重新解析 `frontend/package-lock.json`，範圍內升級：全部 41 → 18（critical 0）；`npm audit --omit=dev` 0 筆。
+- 執行期套件維持原版本：`@angular/*` 21.2.28／`@angular/cdk` 21.2.14／`@supabase/auth-js` 2.105.4／`rxjs` 7.8.2／`tslib` 2.8.1；重新解析曾把 `auth-js` 帶到 2.121、`tslib` 帶到 2.9，這兩個退回原版本，`ng build` 的 Initial total 與之前相同（423.26 kB）。`package.json` 只把 `tslib` 的下限寫成實際使用的 `^2.8.1`。
+- RUNBOOK 新增「更新前端依賴」：npm 10.9 解析失敗的原因與做法。
+
+### 沒做什麼
+
+- 其餘 18 筆都要升到 Angular 22（`@angular/build`、`@angular/cli` 的主版本）才能修，屬於大版本升級，不在這個 PR。
+- `@supabase/auth-js` 的升級涉及登入與兩步驟驗證，留給之後單獨的 PR。
+
+### 驗證
+
+- 以 npm 10.9（與 CI／Docker 相同）`npm ci` 成功
+- `ng test` 1044 passed、`ng build` 無 warning
+- `scripts/check_docs.py` 通過
