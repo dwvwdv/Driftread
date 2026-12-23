@@ -197,6 +197,16 @@
                 <button
                   type="button"
                   class="ob-btn ob-btn--ghost ob-btn--sm"
+                  [attr.aria-label]="'來源設定：' + feed.title"
+                  [attr.data-source-for]="feed.id"
+                  [disabled]="savingSource()"
+                  (click)="editSource(feed)"
+                >
+                  來源設定
+                </button>
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--ghost ob-btn--sm"
                   [attr.aria-label]="(isBusy(feed.id) ? '更新中：' : '更新文章：') + feed.title"
                   [disabled]="isBusy(feed.id)"
                   (click)="refresh(feed.id, feed.title)"
