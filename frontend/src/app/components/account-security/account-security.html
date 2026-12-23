@@ -29,6 +29,12 @@
           已開啟，自
           {{ factors()[0].createdAt | date: 'yyyy/MM/dd' }} 起每次登入都要輸入驗證器上的代碼。
         </p>
+        <p class="note" data-rss-link-note>
+          個人 RSS 的私人訂閱網址不需要登入，開啟驗證也不會讓它失效；不確定網址有沒有外流的話，到<a
+            routerLink="/me/digest"
+            >每日閱讀</a
+          >重新產生。
+        </p>
         <div class="actions">
           <button
             type="button"

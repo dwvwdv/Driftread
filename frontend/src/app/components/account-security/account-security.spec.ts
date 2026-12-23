@@ -76,6 +76,7 @@ describe('AccountSecurity', () => {
     expect(toast.success).toHaveBeenCalled();
     expect(element.querySelector('[data-totp-secret]')).toBeNull();
     expect(element.querySelector('[data-mfa-state="on"]')).not.toBeNull();
+    expect(element.querySelector('[data-rss-link-note] a')?.getAttribute('href')).toBe('/me/digest');
   });
 
   it('drops the shown key when setup is cancelled', async () => {
