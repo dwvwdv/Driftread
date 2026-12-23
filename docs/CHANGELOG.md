@@ -308,3 +308,19 @@ RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代�
 
 - backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；前端 `ng test`（986 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
 - 未驗證：實際瀏覽器畫面
+
+## 階段二八六：唯讀 MCP 的訂閱清單帶上最新一篇的時間（PR_TBD，2026-12-23）
+
+### 為什麼
+
+透過唯讀 MCP 讓助理整理訂閱時，常見的問題是「哪些來源已經很久沒更新」；`subscriptions` 工具只回名稱與網址，助理得對每個來源再讀文章才知道。階段二八二已有 `feeds.latest_article_at`
+
+### 做了什麼
+
+- `services/mcp_server.py` 的 `subscriptions` 多回 `latest_article_at`（還沒有文章時為 null），工具說明一併更新；仍只讀呼叫者自己未靜音且 normal 的訂閱
+- `tests/test_mcp.py` 的官方 SDK 互通測試確認欄位與查詢；CONSUMPTION_SURFACES 補上
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2150 passed、5 skipped；`scripts/check_docs.py` 通過
+- 未驗證：實際 MCP 用戶端（ChatGPT／Claude）呼叫

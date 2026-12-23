@@ -15,7 +15,7 @@
 
 | Tool | 行為 |
 |------|------|
-| `subscriptions` | 個人未靜音且 normal 的訂閱、個人名稱；limit 1–100 |
+| `subscriptions` | 個人未靜音且 normal 的訂閱、個人名稱與最新一篇的時間（`latest_article_at`，還沒有文章時為 null）；limit 1–100 |
 | `reading_stream` | 個人活躍訂閱最近文章摘要；limit 1–100 |
 | `search` | 個人活躍訂閱的 publication 全文索引搜尋；query 1–200 字元、limit 1–100 |
 | `article` | 個人活躍訂閱的單篇 publication；只在 rights 允許時附正文 |
