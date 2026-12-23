@@ -101,3 +101,37 @@ def test_control_rest_auth_validation_and_pause_rejects_manual_run(client, monke
     with patch('routers.admin_discovery.run_cycle') as run:
         assert http.post('/api/admin/discovery/run', headers=key).status_code == 503
     run.assert_not_called()
+
+
+def test_control_reports_the_review_backlog(monkeypatch):
+    monkeypatch.setenv('FEED_DISCOVERY_ENABLED', 'true')
+    database = FakeDB(
+        app_settings=[{'key': 'discovery.control', 'value': {'enabled': True}, 'version': 1}],
+        discovery_candidates=[{'id': str(i), 'status': status, 'feed_url': f'https://x{i}.example/f'}
+                              for i, status in enumerate(('pending', 'pending', 'rejected'))],
+    )
+    assert control.read_control(database)['backlog'] == {
+        'enabled': True, 'max_pending': 100, 'pending': 2, 'paused': False, 'version': 0,
+    }
+    database.rows('app_settings').append(
+        {'key': 'discovery.backlog', 'value': {'enabled': True, 'max_pending': 2}, 'version': 3})
+    backlog = control.read_control(database)['backlog']
+    assert backlog['paused'] is True and backlog['version'] == 3
+
+
+def test_unreadable_backlog_still_returns_the_switch(monkeypatch):
+    monkeypatch.setenv('FEED_DISCOVERY_ENABLED', 'true')
+    with patch('services.discovery_control.pending_review_count', side_effect=RuntimeError('down')):
+        state = control.read_control(db())
+    assert state['enabled'] is True and state['backlog'] is None
+
+
+@pytest.mark.parametrize('value', [{'enabled': True, 'max_pending': 0}, {'enabled': 'yes', 'max_pending': 5},
+                                   {'enabled': True, 'max_pending': 10001}, {'enabled': True}])
+def test_backlog_setting_validation(value):
+    from services.settings import validate_setting_value
+    if value == {'enabled': True}:
+        assert validate_setting_value('discovery.backlog', value).max_pending == 100
+        return
+    with pytest.raises(ValidationError):
+        validate_setting_value('discovery.backlog', value)

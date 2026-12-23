@@ -23,7 +23,7 @@ from services.discovery_probe import probe_due, summarize_probes
 from services.feed_discovery import user_agent
 from services.link_harvest import build_host_index, harvest_due, summarize_harvest
 from services.settings import load_source_review_settings
-from services.discovery_control import DiscoveryPaused, while_enabled
+from services.discovery_control import DiscoveryPaused, backlog_state, while_enabled
 
 if TYPE_CHECKING:
     from supabase import Client
@@ -51,6 +51,8 @@ class CycleSummary:
     probe: dict = field(default_factory=lambda: dict(_EMPTY_PROBE))
     auto_promoted: int = 0
     imported: int = 0
+    # True when the review backlog limit skipped this cycle's probe.
+    backlog_paused: bool = False
     errors: list[str] = field(default_factory=list)
 
 
@@ -85,6 +87,7 @@ async def _run_cycle(
     harvest = dict(_EMPTY_HARVEST)
     probe = dict(_EMPTY_PROBE)
     auto_promoted = imported = 0
+    backlog_paused = False
     errors: list[str] = []
 
     # Both harvest stages make outbound requests — the blogroll hop and the
@@ -134,13 +137,28 @@ async def _run_cycle(
             errors.append("harvest")
             logger.exception("Article harvest stage failed")
 
+    # The probe is the stage that proposes candidates. While enough of them
+    # already wait for review, skip it (docs/GLOBAL_SETTINGS.md「待審核上限」);
+    # harvesting only grows the frontier and keeps running, and promotion
+    # below still drains approved candidates.
     try:
-        probe = summarize_probes(
-            await probe_due(db, limit=probe_limit, max_concurrency=max_concurrency)
-        )
+        backlog = await asyncio.to_thread(backlog_state, db)
+        backlog_paused = backlog["paused"]
     except Exception:
-        errors.append("probe")
-        logger.exception("Probe stage failed")
+        errors.append("backlog")
+        backlog_paused = True
+        logger.exception("Could not read the review backlog — skipping the probe")
+
+    if backlog_paused:
+        logger.info("Review backlog limit reached — probe skipped this cycle")
+    else:
+        try:
+            probe = summarize_probes(
+                await probe_due(db, limit=probe_limit, max_concurrency=max_concurrency)
+            )
+        except Exception:
+            errors.append("probe")
+            logger.exception("Probe stage failed")
 
     try:
         # Model review owns automated admission while enabled. Human approvals
@@ -165,5 +183,6 @@ async def _run_cycle(
         probe=probe,
         auto_promoted=auto_promoted,
         imported=imported,
+        backlog_paused=backlog_paused,
         errors=errors,
     )

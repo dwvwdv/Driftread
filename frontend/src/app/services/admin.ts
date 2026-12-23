@@ -60,12 +60,23 @@ export interface DiscoverySourceInput {
 }
 
 export type CleanupKind = 'feeds' | 'articles';
+/** Review-backlog limit: the probe stops while `pending` ≥ `max_pending`. */
+export interface DiscoveryBacklog {
+  enabled: boolean;
+  max_pending: number;
+  pending: number;
+  paused: boolean;
+  /** Version of the `discovery.backlog` setting, for saving it. */
+  version: number;
+}
 export interface DiscoveryControl {
   enabled: boolean;
   effective_enabled: boolean;
   deployment_enabled: boolean;
   version: number;
   updated_at: string | null;
+  /** null when the count could not be read; absent from an older API. */
+  backlog?: DiscoveryBacklog | null;
 }
 export type CleanupAction = 'stage' | 'restore' | 'delete';
 export interface CleanupItem {

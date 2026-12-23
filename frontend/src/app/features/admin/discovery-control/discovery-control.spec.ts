@@ -17,7 +17,7 @@ describe('DiscoveryControlPanel', () => {
       imports: [DiscoveryControlPanel],
       providers: [
         { provide: AdminService, useValue: admin },
-        { provide: ToastService, useValue: { success: vi.fn() } },
+        { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn() } },
       ],
     });
     const fixture = TestBed.createComponent(DiscoveryControlPanel);
@@ -26,6 +26,8 @@ describe('DiscoveryControlPanel', () => {
       busy: () => boolean;
       load(): void;
       toggle(): void;
+      saveBacklog(): void;
+      backlogDraft: { enabled: boolean; max_pending: number };
     };
     fixture.detectChanges();
     return { fixture, page };
@@ -79,5 +81,55 @@ describe('DiscoveryControlPanel', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('部署尚未開放');
     expect(fixture.nativeElement.querySelector('button.ob-btn--primary').disabled).toBe(true);
+  });
+  it('shows the review backlog and saves its limit with the setting version', () => {
+    const backlog = { enabled: true, max_pending: 50, pending: 50, paused: true, version: 2 };
+    const saved = new Subject<unknown>();
+    const saveGlobalSetting = vi.fn().mockReturnValue(saved);
+    const discoveryControl = vi
+      .fn()
+      .mockReturnValueOnce(of({ ...state(true), backlog }))
+      .mockReturnValue(
+        of({ ...state(true), backlog: { ...backlog, max_pending: 80, paused: false, version: 3 } }),
+      );
+    const { fixture, page } = setup({ discoveryControl, saveGlobalSetting });
+    const line = fixture.nativeElement.querySelector('[data-backlog]');
+    expect(line.textContent).toContain('待審核候選 50 個，上限 50 個');
+    expect(line.textContent).toContain('探測暫停中');
+    expect(page.backlogDraft).toEqual({ enabled: true, max_pending: 50 });
+    page.backlogDraft.max_pending = 80;
+    page.saveBacklog();
+    expect(saveGlobalSetting).toHaveBeenCalledWith(
+      'discovery.backlog',
+      { enabled: true, max_pending: 80 },
+      2,
+    );
+    saved.next({});
+    fixture.detectChanges();
+    expect(discoveryControl).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('[data-backlog]').textContent).not.toContain(
+      '暫停中',
+    );
+  });
+  it('keeps an edited limit after a failed save and rejects an invalid one', () => {
+    const backlog = { enabled: true, max_pending: 100, pending: 3, paused: false, version: 1 };
+    const saveGlobalSetting = vi.fn().mockReturnValue(new Subject());
+    const failing = new Subject<unknown>();
+    saveGlobalSetting.mockReturnValueOnce(failing);
+    const { page } = setup({
+      discoveryControl: () => of({ ...state(true), backlog }),
+      saveGlobalSetting,
+    });
+    page.backlogDraft.max_pending = 0;
+    page.saveBacklog();
+    expect(saveGlobalSetting).not.toHaveBeenCalled();
+    page.backlogDraft.max_pending = 20;
+    page.saveBacklog();
+    failing.error(new Error('conflict'));
+    expect(page.backlogDraft.max_pending).toBe(20);
+  });
+  it('says when the backlog count cannot be read', () => {
+    const { fixture } = setup({ discoveryControl: () => of({ ...state(true), backlog: null }) });
+    expect(fixture.nativeElement.textContent).toContain('無法讀取待審核數量');
   });
 });

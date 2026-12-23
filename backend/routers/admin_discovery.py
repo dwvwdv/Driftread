@@ -459,6 +459,7 @@ async def run_discovery_cycle(
         auto_promoted=summary.auto_promoted,
         imported=summary.imported,
         paused=summary.paused,
+        backlog_paused=summary.backlog_paused,
     )
 
 

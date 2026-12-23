@@ -5,14 +5,15 @@
 
 > 註：`master` 是本專案的預設分支（CI 同時接受 `main` / `master`）。
 
-> **本檔只保留最近兩個十位段的階段（目前為階段二七一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
-> 跨入新的十位段時（例如寫下第一個「階段二九一」），把最舊的那一段（屆時為二七一～二八〇）整段搬到
+> **本檔只保留最近兩個十位段的階段（目前為階段二八一起）**；更早的階段依十位段原文歸檔在 [changelog-archive/](changelog-archive/)。
+> 跨入新的十位段時（例如寫下第一個「階段三〇一」），把最舊的那一段（屆時為二八一～二九〇）整段搬到
 > `changelog-archive/stages-NN-NN.md` 並更新下方索引——**只搬不改**，歸檔內容就是當時的紀錄（相對連結補上 `../`）。
 > 彙整某段期間的變更時若跨過本檔最舊的階段，要連同對應的歸檔檔一起讀。
 > 撰寫規則（一個 PR 一個條目、review 修復併入同一條目）見 [AGENTS.md](../AGENTS.md) 的「Changelog 維護」。
 
 ## 歸檔索引
 
+- [階段二七一～二八〇（抓取失敗的說明、到發現頁找新 feed、一次取消停止更新的訂閱、猜你喜歡排後失敗來源、最新一篇日期、部署煙霧測試、空庫第一批來源、空目錄的下一步、env.js 註解，2026-12-23）](changelog-archive/stages-271-280.md)
 - [階段二六一～二七〇（CHANGELOG 歸檔、複製 feed 網址、描述存成純文字、擴充請伺服器探測、清理第三方標題與網址、來源健康提示、猜你喜歡排後沒有文章的來源、訂閱篩選寫進網址、抓取失敗標示，2026-12-23）](changelog-archive/stages-261-270.md)
 - [階段二五一～二六〇（CHANGELOG 歸檔、嵌入影片改成連結、沒寫時區的日期、RSS 混編帶分類與作者、沒有標題的來源、Untitled 來源補名稱、補描述與網站網址、描述純文字、發現頁最近標題，2026-12-22）](changelog-archive/stages-251-260.md)
 - [階段二四一～二五〇（CHANGELOG 歸檔、RSS 1.0 與 JSON Feed、影音與 podcast 摘要、發現頁說明、Atom 純文字正文、正文相對網址與 srcset、延遲載入圖片，2026-12-22）](changelog-archive/stages-241-250.md)
@@ -42,179 +43,6 @@
 - [階段一～十（PR #1–#24，2026-05-07 ~ 07-30）](changelog-archive/stages-01-10.md)
 
 ---
-
-## 階段二七一：抓取失敗的說明寫出網站的回應（PR #333，2026-12-23）
-
-### 為什麼
-
-「抓取失敗」的說明一律寫「可能網址已失效或網站暫時無法連線」；抓取紀錄其實存了 HTTP 狀態碼，404 代表該找新網址，403 是網站擋抓取，5xx 是對方暫時出錯，讀者要做的事不一樣
-
-### 做了什麼
-
-- `shared/subscription-health.ts`：最近一次失敗是 `http_error` 且有 `http_status` 時，說明改寫成網站的回應（404／410、401／403、429、5xx），其他狀態與其他失敗照舊
-- 這段判斷由我的訂閱、信息源頁、目錄與猜你喜歡共用，四處一起更新
-- spec 覆蓋各狀態碼與沒有狀態碼的情況；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（975 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二七二：抓取失敗的說明也分辨內容已不是 feed 與逾時（PR #334，2026-12-23）
-
-### 為什麼
-
-階段二七一只處理 HTTP 狀態碼；網站改版後回 200 但內容變成一般網頁（`parse_failed`），或一直不回應（`fetch_timeout`），說明仍是泛泛的「可能網址已失效」，前者其實要去找新的 feed 網址
-
-### 做了什麼
-
-- `subscriptionHealth()` 改由 `failureReason()` 依失敗結果挑說明：`parse_failed` 說內容已經不是 feed、`fetch_timeout` 說一直沒有在時限內回應；`fetch_failed` 等其他結果照舊
-- spec 覆蓋三種結果；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（976 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二七三：停止更新或抓取失敗的來源可以直接到發現頁找新 feed（PR #335，2026-12-23）
-
-### 為什麼
-
-我的訂閱與信息源頁會說明來源已停止更新或抓取失敗（例如網站回應 404），建議「改訂其他網址」，但讀者得自己複製網站網址、打開發現頁貼上
-
-### 做了什麼
-
-- `shared/subscription-health.ts` 新增 `replacementSearchSite()`：已停止更新或抓取失敗、且網站網址是 http(s) 時回傳網站網址；近期沒有文章的不提供
-- 我的訂閱的卡片與信息源頁的提示加上「到發現頁找這個網站的新 feed」，連到 `/discover?url=`（只預先填入，不會自動探測）
-- spec 覆蓋判斷規則、兩處連結與沒有網站網址時不顯示；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（978 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二七四：我的訂閱可以一次取消訂閱全部已停止更新的來源（PR #336，2026-12-23）
-
-### 為什麼
-
-已封存的來源不會再有新文章，我的訂閱會標出它們並提供「只看這些來源」，但取消訂閱仍要一張卡片一張卡片按，每次各跳一則提示
-
-### 做了什麼
-
-- 「需要留意的來源」提示裡，有已停止更新的來源時多一個「取消訂閱 N 個已停止更新的」按鈕，確認對話框說明已讀與收藏不受影響
-- 以 `forkJoin` 逐一呼叫既有的 `DELETE /me/feeds/{id}`（每個失敗各自接住），完成後只移除成功的、同步 `SubscriptionService`，並以一則提示說明數量與失敗數；送出時記下帳號，切換帳號後回來的結果不套用
-- 沒有新增批次端點：數量通常不多，既有端點已有隔離測試
-- spec 覆蓋部分失敗時的列表、同步與提示；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（979 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器操作
-
-## 階段二七五：猜你喜歡也把持續抓取失敗的來源排到最後（PR #337，2026-12-23）
-
-### 為什麼
-
-階段二六七把沒有文章的來源排到最後，階段二七〇讓卡片標出抓取失敗；但持續抓取失敗的來源仍照常參與評分，常常被推薦，然後卡片自己標著「抓取失敗」
-
-### 做了什麼
-
-- `routers/recommendations.py` 新增 `_held_back()`：沒有文章，或最近一次抓取失敗（與前端 `subscription-health.ts` 相同的失敗結果）且 2 天以上沒有成功（或從未成功）的列，只用來補足名額
-- 一次失敗但不久前才成功過的來源照常推薦
-- 測試覆蓋失敗多天、從未成功、短暫失敗與健康四種列；FEATURES 的推薦邏輯補上
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2139 passed、4 skipped；`scripts/check_docs.py` 通過
-
-## 階段二七六：信息源頁顯示最新一篇的日期（PR #338，2026-12-23）
-
-### 為什麼
-
-決定要不要訂閱一個來源時，最想知道的是它還有沒有在更新；信息源頁只顯示文章總數，要往下看第一篇的日期才知道
-
-### 做了什麼
-
-- `feed-detail` 的中繼資料列在文章數旁顯示「最新一篇 YYYY-MM-DD」，取已載入列表的第一篇（列表本來就依時間由新到舊），沒有發布時間時用抓到的時間；沒有文章時不顯示
-- spec 覆蓋有文章與沒有文章兩種情況；FEATURES 補上
-
-### 沒做的事
-
-- 目錄卡片沒有加：`feeds` 沒有最新文章時間的欄位，要加欄位得新增 migration，等正式環境部署後再考慮
-
-### 驗證
-
-- 前端 `ng test`（980 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二七七：部署後的唯讀煙霧測試腳本（PR #339，2026-12-23）
-
-### 為什麼
-
-RUNBOOK 的部署後檢查只有看 `docker compose logs`；容器健康不代表網站從外面看得到、`env.js` 填對了、API 經過 nginx 轉得到。正式環境即將一次套用 16 支 migration，需要一個部署完馬上跑、結果一眼看懂的檢查
-
-### 做了什麼
-
-- 新增 `scripts/smoke_check.py`：對首頁、`env.js`、`/api/health`、`/api/feeds`、`/api/recommendations` 各發一個 GET，逐項印 OK／FAIL 與原因，任何失敗以 1 結束
-- 只讀公開端點、不需要金鑰、不印出回應內容；`env.js` 若含伺服器金鑰（與 frontend 容器拒絕發佈的同一組樣式）會標出但不印出金鑰；猜你喜歡回 429 視為路由正常
-- 只用標準函式庫，主機上不必安裝套件
-- `backend/tests/test_smoke_check.py` 覆蓋全部通過、伺服器金鑰、未渲染的 `env.js`、API 失敗、連不上與參數錯誤
-- RUNBOOK 的一般部署與 2026-10→12 升級的部署後檢查加入這一步，AGENTS.md 的專案結構補上
-
-### 驗證
-
-- backend `pytest`（含真 PostgreSQL）2144 passed、4 skipped；`scripts/check_docs.py` 通過
-- 未驗證：對實際部署執行（正式環境尚未部署）
-
-## 階段二七八：升級清單補上空庫的第一批來源（PR #340，2026-12-23）
-
-### 為什麼
-
-正式庫在精簡管線重新開站後是空的（2026-12-23 唯讀查詢：0 個來源、0 篇文章）；照 RUNBOOK 升級完，目錄與猜你喜歡會是空白，種子檔與匯入端點只寫在 CRAWLER_OPERATIONS，升級清單沒提
-
-### 做了什麼
-
-- RUNBOOK「從 2026-10 版一次升級到 2026-12 版」的部署後檢查加上第 5 步：用 `backend/seeds/chinese_feeds.json` 與 `chinese_targets.json` 呼叫既有的 `POST /api/admin/feeds`、`POST /api/admin/discovery/targets`，附上 curl 指令與 upsert、立即到期的說明
-- 只改文件，沒有改成開機自動匯入：要不要上線就放這批來源是部署者的決定
-
-### 驗證
-
-- `scripts/check_docs.py` 通過；指令的端點、請求格式與種子檔的欄位已對照 `routers/admin.py`、`models.py`
-- 未驗證：對正式環境執行
-
-## 階段二七九：空目錄與空的我的閱讀給出下一步（PR #341，2026-12-23）
-
-### 為什麼
-
-剛上線的站目錄是空的，但信息源頁照樣說「找不到符合條件的信息源」，像是篩選出錯；我的閱讀沒有訂閱時只連到目錄，那時目錄可能也是空的
-
-### 做了什麼
-
-- `feed-list`：沒有任何條件時的空結果改說「目錄裡還沒有信息源」，並連到發現頁貼網址加入第一個來源；有條件時維持原本的訊息與「清除條件」
-- `reading-stream`：沒有訂閱時的空狀態多一個「試試猜你喜歡」
-- spec 覆蓋空目錄的訊息與連結；FEATURES 補上
-
-### 驗證
-
-- 前端 `ng test`（981 passed）與 `ng build` 通過；`scripts/check_docs.py` 通過
-- 未驗證：實際瀏覽器畫面
-
-## 階段二八〇：env.js 不再把金鑰印兩次，RUNBOOK 記下正式網址（PR #342，2026-12-23）
-
-### 為什麼
-
-2026-12-23 部署後檢查正式站的 `env.js`：範本開頭的註解裡也寫了 `${SUPABASE_URL}`／`${SUPABASE_ANON_KEY}`，envsubst 連註解一起替換，anon key 在檔案裡出現兩次；註解裡的破折號在 nginx 沒有帶 charset 時顯示成亂碼。anon key 本來就是公開的，不是外洩，但檔案內容與註解的說法不符
-
-### 做了什麼
-
-- `frontend/env.template.js` 的註解改成純 ASCII、不含任何占位符，並寫明原因
-- `backend/tests/test_frontend_env_guard.py` 新增：渲染後金鑰只出現一次、整份是 ASCII（需要 envsubst，CI 有）
-- RUNBOOK 的「前提」記下正式網址與部署日期，一般部署第 5 步的煙霧測試填入正式網址
-
-### 驗證
-
-- backend 相關測試通過（envsubst 的案例在本機略過、CI 執行）；以等效的字串替換確認渲染結果金鑰只出現一次且為 ASCII；`scripts/check_docs.py` 通過
-- 正式站在 2026-12-23 以瀏覽器確認 `/api/health`、`/api/feeds`、`/api/search/articles` 與首頁正常；沙箱的網路不允許直接連線正式網址，`smoke_check.py` 未能從這裡執行
 
 ## 階段二八一：CHANGELOG 歸檔階段二五一～二七〇（PR #343，2026-12-23）
 
@@ -400,3 +228,29 @@ podcast feed 的節目本身只放在 `<enclosure>`；解析器只取節目說�
 ### 驗證
 
 - backend `pytest`（含真 PostgreSQL）2161 passed、5 skipped；`scripts/check_docs.py` 通過
+
+## 階段二九一：待審核候選到達上限時自動停止探測（PR #353，2026-12-23）
+
+### 為什麼
+
+使用者要求：「後台加個設置，待審核數量到達N時，自動停止探測 / 該功能預設啟用，可在後台隨時關閉，另外N也可以在後台自行設定」。正式環境部署後約一個半小時就累積 44 個待審核候選，審核跟不上時繼續探測只會讓佇列越來越長
+
+### 做了什麼
+
+- 新的全域設定 `discovery.backlog`（`services/settings.py` 的 `DiscoveryBacklogValue`）：`enabled` 預設 true、`max_pending` 預設 100（1–10000）。沒有資料列就用預設，所以不需要 migration
+- `services/discovery_control.py` 新增 `pending_review_count()`（`status = 'pending'` 的精確數量）與 `backlog_state()`；`GET /admin/discovery/control` 與 MCP `get_discovery_control` 多回一個 `backlog`，讀取失敗時為 null 而不影響開關本身
+- `services/discovery.py` 每輪在探測前讀一次：已達上限就跳過探測，`CycleSummary`／`DiscoveryCycleSummary` 多一個 `backlog_paused`；採集、自動入庫與已核准候選的入庫照常，所以審核後數字下降、下一輪自動恢復。讀不到就視同已達上限，記 `backlog` 錯誤
+- 後台「自動探索」卡片顯示待審核數與上限（達上限時以警示色說明探測暫停中），可勾選關閉並修改上限，用 `PUT /admin/settings/discovery.backlog` 帶版本存檔，失敗時保留草稿
+- 文件：GLOBAL_SETTINGS 新增「待審核上限」、FEATURES、ADMIN_CLEANUP 的 MCP 表、RUNBOOK 部署說明
+- 依規則把階段二七一～二八〇歸檔到 `changelog-archive/stages-271-280.md`
+
+### 沒做什麼
+
+- 只停止探測：目錄與外連採集只增加待探索網址，不產生候選，繼續跑；使用者說的是「停止探測」
+- 不計入 `awaiting_human`（模型評審後的人工覆核），那是來源評審自己的佇列
+- 預設 100：正式環境目前 44 個，一般一天的審核量內；可在後台隨時調整
+
+### 驗證
+
+- backend `pytest`（含真 PostgreSQL）2170 passed、5 skipped；前端 `ng test` 989 passed、`ng build` 通過（414.54 kB）；`scripts/check_docs.py` 通過
+- 未驗證：正式環境 worker 實際跳過探測（需部署後觀察 `worker_runs` 的 `backlog_paused`）
