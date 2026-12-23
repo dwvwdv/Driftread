@@ -11,34 +11,42 @@
 </ob-page-header>
 
 @if (editing(); as feed) {
-  <form (ngSubmit)="saveSource()" aria-labelledby="source-form-heading">
+  <form class="source-form" (ngSubmit)="saveSource()" aria-labelledby="source-form-heading">
     <h2 id="source-form-heading" tabindex="-1">來源設定：{{ feed.title }}</h2>
-    <p>一般來源提供閱讀；訊號來源只參與熱度；私有來源僅限管理者存取。</p>
-    <label>來源角色
-      <select class="ob-select" name="role" [(ngModel)]="sourceRole" [disabled]="savingSource()">
-        <option value="normal">一般閱讀</option>
-        <option value="signal_only">僅作訊號</option>
-        <option value="private">私有</option>
-      </select>
-    </label>
-    <label>閱讀內容
-      <select class="ob-select" name="fulltext" [(ngModel)]="fulltextPolicy" [disabled]="savingSource()">
-        <option value="rss">來源提供的內容</option>
-        <option value="summary_only">僅摘要與原文連結</option>
-      </select>
-    </label>
-    <label>訊號群組
-      <input class="ob-input" name="group" [(ngModel)]="signalGroup" maxlength="100" [disabled]="savingSource()" />
-    </label>
+    <div class="fields">
+      <label class="field">
+        <span class="ob-label">來源角色</span>
+        <select class="ob-select" name="role" [(ngModel)]="sourceRole" [disabled]="savingSource()">
+          <option value="normal">一般閱讀</option>
+          <option value="signal_only">僅作訊號</option>
+          <option value="private">私有</option>
+        </select>
+        <span class="hint">一般來源提供閱讀；訊號來源只參與熱度；私有來源僅限管理者存取。</span>
+      </label>
+      <label class="field">
+        <span class="ob-label">閱讀內容</span>
+        <select class="ob-select" name="fulltext" [(ngModel)]="fulltextPolicy" [disabled]="savingSource()">
+          <option value="rss">來源提供的內容</option>
+          <option value="summary_only">僅摘要與原文連結</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="ob-label">訊號群組</span>
+        <input class="ob-input" name="group" [(ngModel)]="signalGroup" maxlength="100" [disabled]="savingSource()" />
+        <span class="hint">鏡像或同集團來源使用相同訊號群組，避免重複計算熱度。</span>
+      </label>
+      <label class="field">
+        <span class="ob-label">文章上限（篇）</span>
+        <input class="ob-input" name="articleCap" type="number" min="100" max="100000" step="1"
+          placeholder="留空使用全域設定" [(ngModel)]="articleCap" [disabled]="savingSource()" />
+        <span class="hint">超過上限時排程會刪除最舊的文章；收藏、稍後讀與人工事件引用的文章不刪除也不計入。</span>
+      </label>
+    </div>
     <label class="ob-checkbox"><input type="checkbox" name="firstParty" [(ngModel)]="firstParty" [disabled]="savingSource()" />第一手來源</label>
-    <p>鏡像或同集團來源使用相同訊號群組，避免重複計算熱度。</p>
-    <label>文章上限（篇）
-      <input class="ob-input" name="articleCap" type="number" min="100" max="100000" step="1"
-        placeholder="留空使用全域設定" [(ngModel)]="articleCap" [disabled]="savingSource()" />
-    </label>
-    <p>超過上限時排程會刪除最舊的文章；收藏、稍後讀與人工事件引用的文章不刪除也不計入。</p>
-    <button type="submit" class="ob-btn ob-btn--primary" [disabled]="savingSource()">{{ savingSource() ? '儲存中…' : '儲存' }}</button>
-    <button type="button" class="ob-btn ob-btn--ghost" [disabled]="savingSource()" (click)="cancelSource()">取消</button>
+    <div class="actions">
+      <button type="submit" class="ob-btn ob-btn--primary ob-btn--sm" [disabled]="savingSource()">{{ savingSource() ? '儲存中…' : '儲存' }}</button>
+      <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [disabled]="savingSource()" (click)="cancelSource()">取消</button>
+    </div>
   </form>
 }
 
@@ -87,16 +95,19 @@
                   @if (feed.last_fetched_at) {
                     ・最近抓取 {{ feed.last_fetched_at | date: 'yyyy-MM-dd HH:mm' }}
                   }
-                </span>
-                <span>{{ fetchStatus(feed) }}</span>
-                @if (feed.last_fetch_result; as result) {
-                  @if (result.entries_seen !== undefined) {
-                    <span>解析 {{ result.entries_seen }} 筆・缺少網址 {{ result.missing_url ?? 0 }} 筆・批內重複 {{ result.duplicate_entries ?? 0 }} 筆・新增 {{ result.new_articles ?? 0 }} 篇</span>
+                  @if (feed.next_fetch_at) {
+                    ・下次抓取 {{ feed.next_fetch_at | date: 'yyyy-MM-dd HH:mm' }}
                   }
-                }
-                @if (feed.next_fetch_at) {
-                  <span>下次抓取 {{ feed.next_fetch_at | date: 'yyyy-MM-dd HH:mm' }}</span>
-                }
+                </span>
+                <span>
+                  {{ fetchStatus(feed) }}
+                  @if (feed.last_fetch_result; as result) {
+                    @if (result.entries_seen !== undefined) {
+                      <!-- Parser counts are for diagnosing a feed; kept on the status line, not their own row. -->
+                      <span class="detail">（解析 {{ result.entries_seen }} 筆・缺少網址 {{ result.missing_url ?? 0 }} 筆・批內重複 {{ result.duplicate_entries ?? 0 }} 筆・新增 {{ result.new_articles ?? 0 }} 篇）</span>
+                    }
+                  }
+                </span>
               </div>
               <div rowMeta>
                 <button

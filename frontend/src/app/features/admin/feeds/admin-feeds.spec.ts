@@ -282,6 +282,17 @@ describe('AdminFeeds active paging', () => {
     })).toBe('已人工核准，等待重新抓取');
   });
 
+  it('lays the source form out as labelled fields with their notes', () => {
+    const { fixture, reader } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
+    reader.editSource(feed(1));
+    fixture.detectChanges();
+    const form: HTMLElement = fixture.nativeElement.querySelector('form.source-form');
+    const labels = [...form.querySelectorAll('.field > .ob-label')].map((l) => l.textContent?.trim());
+    expect(labels).toEqual(['來源角色', '閱讀內容', '訊號群組', '文章上限（篇）']);
+    expect(form.querySelector('.field select[name="role"]')).not.toBeNull();
+    expect(form.textContent).toContain('避免重複計算熱度');
+  });
+
   it('names the source in each row button', () => {
     const { fixture } = setup({ items: [feed(1)], total: 1, page: 1, page_size: 50 });
     const labels = [...fixture.nativeElement.querySelectorAll('button[aria-label]')].map((b: Element) =>
