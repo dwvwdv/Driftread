@@ -86,14 +86,15 @@ export class AdminLayout {
       items: [
         { path: 'discovery-profiles', label: '探測方向', icon: 'star' },
         { path: 'pending-sources', label: '待探索來源', icon: 'search' },
-        { path: 'frontier', label: '探測與目錄', icon: 'external' },
+        { path: 'frontier', label: '探測與目錄', icon: 'restore' },
       ],
     },
     {
       label: '設定',
       items: [
         { path: 'runtime', label: '執行設定', icon: 'refresh' },
-        { path: 'mcp-connections', label: 'MCP 連線', icon: 'lock' },
+        { path: 'admins', label: '管理員', icon: 'lock' },
+        { path: 'mcp-connections', label: 'MCP 連線', icon: 'external' },
       ],
     },
   ];

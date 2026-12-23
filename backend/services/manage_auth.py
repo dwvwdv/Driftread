@@ -155,3 +155,83 @@ def revoke(user: AuthUser, token: str | None):
                     (uid, sid))
         cur.execute("""UPDATE driftread.review_oauth_grants SET revoked_at=coalesce(revoked_at,now())
             WHERE owner_user_id=%s AND auth_session_id=%s""", (uid, sid))
+
+
+# ── Admin list ──────────────────────────────────────────────────────────────
+# Callers have already passed require_session(): only an admin in a verified
+# console session reaches these. Emails come from auth.users and are shown only
+# to admins.
+
+_HAS_MFA = """EXISTS(SELECT 1 FROM auth.mfa_factors f
+    WHERE f.user_id=u.id AND f.status='verified')"""
+
+
+def _owner_id() -> str | None:
+    configured = os.getenv("MANAGE_OWNER_USER_ID", "").strip()
+    try:
+        return str(UUID(configured)) if configured else None
+    except (ValueError, TypeError):
+        return None
+
+
+def list_admins(user: AuthUser) -> list[dict]:
+    owner = _owner_id()
+    me = str(UUID(user.id))
+    result: list[dict] = []
+    with connection() as cur:
+        if owner:
+            cur.execute(f"SELECT u.id, u.email, {_HAS_MFA} AS has_mfa FROM auth.users u WHERE u.id=%s",
+                        (owner,))
+            row = cur.fetchone()
+            if row:
+                result.append({"user_id": str(row["id"]), "email": row["email"], "owner": True,
+                               "has_mfa": row["has_mfa"], "created_at": None, "is_me": owner == me})
+        cur.execute(f"""SELECT u.id, u.email, {_HAS_MFA} AS has_mfa, a.created_at
+            FROM driftread.admin_users a JOIN auth.users u ON u.id=a.user_id
+            ORDER BY a.created_at, u.email""")
+        for row in cur.fetchall():
+            uid = str(row["id"])
+            if uid == owner:
+                continue
+            result.append({"user_id": uid, "email": row["email"], "owner": False,
+                           "has_mfa": row["has_mfa"], "created_at": row["created_at"], "is_me": uid == me})
+    return result
+
+
+def add_admin(user: AuthUser, email: str) -> dict:
+    owner = _owner_id()
+    with connection() as cur:
+        cur.execute("""SELECT id, email FROM auth.users
+            WHERE lower(email)=lower(%s) AND is_anonymous IS FALSE""", (email.strip(),))
+        rows = cur.fetchall()
+        if len(rows) != 1:
+            raise HTTPException(404, "找不到這個 Email 的帳號")
+        target = str(rows[0]["id"])
+        if target == owner:
+            raise HTTPException(409, "這個帳號已經是管理員")
+        cur.execute("""INSERT INTO driftread.admin_users(user_id, created_by) VALUES(%s,%s)
+            ON CONFLICT (user_id) DO NOTHING RETURNING created_at""", (target, str(UUID(user.id))))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(409, "這個帳號已經是管理員")
+        cur.execute(f"SELECT {_HAS_MFA} AS has_mfa FROM auth.users u WHERE u.id=%s", (target,))
+        has_mfa = cur.fetchone()["has_mfa"]
+    return {"user_id": target, "email": rows[0]["email"], "owner": False, "has_mfa": has_mfa,
+            "created_at": row["created_at"], "is_me": False}
+
+
+def remove_admin(user: AuthUser, target: UUID) -> None:
+    target_id = str(target)
+    if target_id == _owner_id():
+        raise HTTPException(400, "固定管理員由 MANAGE_OWNER_USER_ID 設定，不能在這裡移除")
+    if target_id == str(UUID(user.id)):
+        raise HTTPException(400, "不能移除自己的後台權限")
+    with connection() as cur:
+        cur.execute("DELETE FROM driftread.admin_users WHERE user_id=%s RETURNING user_id", (target_id,))
+        if not cur.fetchone():
+            raise HTTPException(404, "這個帳號不是管理員")
+        # Every console request re-checks the list, but an issued source-review
+        # OAuth grant is checked against its Supabase session only, so end both.
+        cur.execute("DELETE FROM driftread.manage_sessions WHERE user_id=%s", (target_id,))
+        cur.execute("""UPDATE driftread.review_oauth_grants SET revoked_at=now()
+            WHERE owner_user_id=%s AND revoked_at IS NULL""", (target_id,))

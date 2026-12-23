@@ -432,8 +432,15 @@ VACUUM 不能在交易內執行，所以人工 `VACUUM (ANALYZE)`／`VACUUM FULL
 
 - **問題**：後台只允許 `MANAGE_OWNER_USER_ID` 一個帳號，第二步是寄到固定 Telegram 私人 chat 的 OTP。使用者希望有後台權限的帳號能從前台直接進後台，並用 #42 的依帳號兩步驟驗證
 - **修法**：管理員是 `MANAGE_OWNER_USER_ID`（一定是）或 `driftread.admin_users` 裡的帳號（RLS 零 policy、撤銷所有 Data API roles，只由 `DATABASE_URL` 直連讀取）。`POST /manage/auth/elevate` 要求管理員帳號、`aal2` 的 Supabase session、JWT `amr` 有 5 分鐘內的 `totp`（前端每次進後台都要求重新輸入代碼），且 Supabase session 仍存在，才發 8 小時的管理 session；帳號沒開兩步驟驗證回 403，不提供只用密碼的路徑。`require_session` 與來源評審 OAuth 同意改用同一個 `manage_auth.admin()`：每個請求都重新確認仍是管理員且仍是 `aal2`，被移除的管理員或關掉兩步驟驗證的 session 立即失效。`GET /manage/auth/access` 只回 `{is_admin}`，前台據此顯示「後台」連結；真正授權仍在 elevate 與每個後台請求。`/manage/auth/request`、`/verify` 與 Vault／pg_net 送信路徑移除
-- **限制**：驗證碼的錯誤次數限制由 Supabase Auth 負責，不再有本服務自己的鎖定計數。登出後台不要求仍是管理員，讓被移除的帳號也能結束自己的 session。`admin_users` 目前只能直接在資料庫新增；`manage_login_state` 表保留但不再使用
+- **限制**：驗證碼的錯誤次數限制由 Supabase Auth 負責，不再有本服務自己的鎖定計數。登出後台不要求仍是管理員，讓被移除的帳號也能結束自己的 session。`admin_users` 的管理見 #44；`manage_login_state` 表保留但不再使用
 - **測試**：`backend/tests/test_manage_auth.py` 覆蓋舊端點已移除、非管理員 403、沒開兩步驟驗證 403、代碼超過 5 分鐘 401、owner 與名單權限、`/access` 與限流；`backend/tests/test_manage_auth_postgres.py` 以真 PostgreSQL 覆蓋 session 綁定、失去 `aal2` 或管理員身分後立即失效、移除後仍可登出、Supabase session 撤銷與表權限；前端 `admin-unlock.spec.ts`、`manage-session.spec.ts`、`public-layout.spec.ts` 覆蓋進後台的各個步驟與「後台」連結
+
+### #44 — 後台的管理員名單（12-23）
+
+- **問題**：#43 讓 `admin_users` 決定誰能進後台，但只能直接改資料庫
+- **修法**：`/manage/auth/admins` 的列出、加入、移除只接受後台管理 session（`require_session`），`ADMIN_API_KEY` 不能改變誰是管理員。加入只接受已存在、非匿名的帳號，以 Email 不分大小寫比對，不建立帳號；加入不代表能進後台，對方仍要自己開兩步驟驗證。固定管理員（`MANAGE_OWNER_USER_ID`）與自己不能移除，避免把最後一個能進後台的人移掉。移除時同一個交易刪掉對方的管理 session，並撤銷對方的來源評審 OAuth grant：後台請求本來就會重新確認名單，但 OAuth token 只比對 Supabase session，不撤銷的話 ChatGPT 連線會繼續可用。名單的 Email 只回給管理員
+- **限制**：沒有稽核紀錄頁，只記 `created_by`
+- **測試**：`backend/tests/test_manage_auth_postgres.py` 覆蓋列出、Email 不分大小寫、匿名帳號與不存在的 404、重複 409、固定管理員與自己不能移除、移除後管理 session 消失；`backend/tests/test_manage_auth.py` 覆蓋沒有管理 session（含只帶機器 key）時 401 與參數驗證；前端 `admin-admins.spec.ts`
 
 ## 目前的防線總覽
 

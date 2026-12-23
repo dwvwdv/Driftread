@@ -40,8 +40,8 @@ describe('AdminLayout navigation', () => {
     const links = Array.from(element.querySelectorAll('.items a')).map((a) =>
       a.getAttribute('href'),
     );
-    expect(links.length).toBe(12);
-    expect(new Set(links).size).toBe(12);
+    expect(links.length).toBe(13);
+    expect(new Set(links).size).toBe(13);
   });
 
   it('shows the review queue count on the candidates link without adding to its name visibly', async () => {

@@ -76,6 +76,11 @@ export const ADMIN_ROUTES: Routes = [
     loadComponent: () => import('./runtime/admin-runtime').then((m) => m.AdminRuntime),
   },
   {
+    path: 'admins',
+    title: '管理員 — Driftread 後台',
+    loadComponent: () => import('./admins/admin-admins').then((m) => m.AdminAdmins),
+  },
+  {
     path: 'import',
     title: '匯入 — Driftread 後台',
     loadComponent: () => import('./import/admin-import').then((m) => m.AdminImport),

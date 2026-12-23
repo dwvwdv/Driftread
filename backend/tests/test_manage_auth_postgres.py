@@ -107,3 +107,62 @@ def test_management_tables_not_accessible_to_data_api_roles(setup):
         assert query("SELECT relrowsecurity FROM pg_class WHERE oid=%s::regclass", (f'driftread.{table}',))[0]['relrowsecurity']
     for name in ['20261012020000_manage_telegram_auth.sql', '20261223140000_admin_accounts.sql']:
         query((Path(__file__).parents[1] / 'migrations' / name).read_text())  # ledger-independent rerun
+
+
+def _account(email, anonymous=False):
+    uid = str(uuid4())
+    query("INSERT INTO auth.users(id,email,is_anonymous) VALUES(%s,%s,%s)", (uid, email, anonymous))
+    return uid
+
+
+def test_admin_list_add_and_remove(setup):
+    query("UPDATE auth.users SET email='owner@example.com' WHERE id=%s", (setup.id,))
+    query("INSERT INTO auth.mfa_factors VALUES(%s,%s,'verified')", (str(uuid4()), setup.id))
+    listed = manage.list_admins(setup)
+    assert [(a["email"], a["owner"], a["has_mfa"], a["is_me"]) for a in listed] == [
+        ("owner@example.com", True, True, True)]
+
+    helper = _account("Helper@Example.com")
+    added = manage.add_admin(setup, " helper@example.COM ")
+    assert added["user_id"] == helper and added["has_mfa"] is False
+    assert str(query("SELECT created_by FROM driftread.admin_users WHERE user_id=%s", (helper,))[0]["created_by"]) == setup.id
+    assert [a["email"] for a in manage.list_admins(setup)] == ["owner@example.com", "Helper@Example.com"]
+
+    for email, status in [("helper@example.com", 409), ("owner@example.com", 409), ("nobody@example.com", 404)]:
+        with pytest.raises(HTTPException) as exc:
+            manage.add_admin(setup, email)
+        assert exc.value.status_code == status
+    _account("guest@example.com", anonymous=True)
+    with pytest.raises(HTTPException) as exc:
+        manage.add_admin(setup, "guest@example.com")
+    assert exc.value.status_code == 404
+
+    manage.remove_admin(setup, UUID(helper))
+    assert [a["email"] for a in manage.list_admins(setup)] == ["owner@example.com"]
+    with pytest.raises(HTTPException) as exc:
+        manage.remove_admin(setup, UUID(helper))
+    assert exc.value.status_code == 404
+
+
+def test_owner_and_self_cannot_be_removed(setup):
+    with pytest.raises(HTTPException) as exc:
+        manage.remove_admin(setup, UUID(setup.id))
+    assert exc.value.status_code == 400
+    helper = _account("helper@example.com")
+    query("INSERT INTO driftread.admin_users(user_id) VALUES(%s)", (helper,))
+    me = AuthUser(helper, session_id=str(uuid4()), aal="aal2")
+    with pytest.raises(HTTPException) as exc:
+        manage.remove_admin(me, UUID(helper))
+    assert exc.value.status_code == 400
+
+
+def test_removing_an_admin_ends_its_console_sessions(setup, monkeypatch):
+    helper, helper_sid = _account("helper@example.com"), str(uuid4())
+    query("INSERT INTO auth.sessions(id,user_id) VALUES(%s,%s)", (helper_sid, helper))
+    query("INSERT INTO driftread.admin_users(user_id) VALUES(%s)", (helper,))
+    other = AuthUser(helper, session_id=helper_sid, aal="aal2",
+                     amr=[{"method": "totp", "timestamp": int(time.time())}])
+    manage.elevate(other)
+    manage.remove_admin(setup, UUID(helper))
+    assert not query("SELECT 1 FROM driftread.manage_sessions WHERE user_id=%s", (helper,))
+
